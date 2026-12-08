@@ -437,6 +437,8 @@ export const atmoTime = { value: 0 };
 export interface PostFx {
   render: () => void;
   setSize: (w: number, h: number) => void;
+  /** Adds a screen effect (e.g. speed blur) after bloom and before the film grade. */
+  addEffect: (pass: Pass) => void;
 }
 
 const FS_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -555,7 +557,8 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   composer.addPass(atmo);
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.35, 0.55, 0.9);
   composer.addPass(bloom);
-  composer.addPass(new ShaderPass(GradeShader));
+  const grade = new ShaderPass(GradeShader);
+  composer.addPass(grade);
   composer.addPass(new OutputPass());
   let last = performance.now();
   const resize = (w: number, h: number) => {
@@ -573,6 +576,7 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       composer.render();
     },
     setSize: resize,
+    addEffect: (pass: Pass) => composer.insertPass(pass, composer.passes.indexOf(grade)),
   };
 }
 

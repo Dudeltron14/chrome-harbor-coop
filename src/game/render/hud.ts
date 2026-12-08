@@ -110,9 +110,17 @@ const BELT_ICONS: Record<UtilityToolId, { name: string; path: string }> = {
   drill: { name: 'DRILL', path: 'M1 3 H7 V7 H1 Z M3 7 H5 L5.6 11 H2.4 Z M7 4.2 H9 V5.8 H7 Z M9 4.6 H11.5 V5.4 H9 Z' },
 };
 
+/**
+ * One channel per event: cargo pickups / trunk loads get a tag on the cargo itself and every cash payout gets the
+ * big payout popup (render/feedbackFx.ts), and a job stage change flashes the objective card. Those lines stay in
+ * the sim's event log but are not repeated in the feed.
+ */
+const FX_OWNED = /^(Picked up |Loaded .+ into .+ trunk|Unloaded .+ from trunk|Opened .+ trunk|Closed .+ trunk|FREIGHT PALLET LOADED!|PASSENGER ON BOARD!)|\+\$\d/;
+
 /** Feed copy for heat events: the compass meter already shows the level, so keep only the reason. */
 const feedText = (text: string): string | null => {
   if (/^HEAT \d\/5$/.test(text) || /^Heat cooling in Outskirts/.test(text)) return null;
+  if (FX_OWNED.test(text)) return null;
   return text.replace(/^HEAT \d\/5\s+—\s+/, '');
 };
 

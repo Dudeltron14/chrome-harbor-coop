@@ -227,14 +227,26 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     bodyGroup.add(hl, tl);
   }
 
-  // Boost flames & damage smoke
+  // Boost flame: a soft additive torch out of the tailpipe (hot white core inside an orange plume), so it reads
+  // as fire, not as solid yellow spikes. Built pointing down -Z from the pipe tip; syncVehicleRig flickers it.
   const boostFlames: THREE.Mesh[] = [];
-  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb703 });
-  for (const sx of [-0.48, 0.48]) {
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.85, 6), flameMat);
-    flame.rotation.x = -Math.PI / 2;
-    flame.position.set(sx, wheelR, -l * 0.5 - 0.45);
+  const flameTipZ = -l * 0.5 - 0.2;
+  for (const layer of [
+    { r: 0.17, len: 1.05, color: 0xff6a1f, opacity: 0.55 },
+    { r: 0.085, len: 0.62, color: 0xfff1c4, opacity: 0.9 },
+  ]) {
+    const geo = new THREE.ConeGeometry(layer.r, layer.len, 8, 1, true);
+    geo.translate(0, layer.len * 0.5, 0); // wide base at the pipe, tip trailing behind
+    geo.rotateX(Math.PI / 2);
+    geo.rotateZ(Math.PI); // keep the seam underneath
+    const flame = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({ color: layer.color, transparent: true, opacity: layer.opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })
+    );
+    flame.position.set(-w * 0.3, wheelR - 0.1, flameTipZ);
+    flame.rotation.y = Math.PI;
     flame.visible = false;
+    flame.renderOrder = 6;
     bodyGroup.add(flame);
     boostFlames.push(flame);
   }
@@ -330,9 +342,13 @@ export function syncVehicleRig(rig: VehicleRig, v: VehicleState, elapsed: number
 
   for (const p of rig.frontWheelPivots) p.rotation.y = -v.steerAngle * 0.45;
   for (const w of rig.wheelMeshes) w.rotation.x = v.wheelSpin;
-  for (const f of rig.boostFlames) {
+  for (let i = 0; i < rig.boostFlames.length; i++) {
+    const f = rig.boostFlames[i];
     f.visible = v.boosting;
-    if (v.boosting) f.scale.set(1, 0.8 + Math.sin(elapsed * 45) * 0.25, 1);
+    if (v.boosting) {
+      const flick = 0.75 + Math.sin(elapsed * 47 + i * 1.7) * 0.18 + Math.sin(elapsed * 83 + i) * 0.1;
+      f.scale.set(0.9 + flick * 0.15, 0.9 + flick * 0.15, flick);
+    }
   }
   rig.smokeMesh.visible = v.health < v.maxHealth * 0.45 || v.disabled;
   if (rig.smokeMesh.visible) {
@@ -541,7 +557,15 @@ export function addOccludedSilhouette(rig: AgentRig): void {
   }
 }
 
-export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = false): void {
+/** Hands at the bottom corners of a bulk load held in front of the chest (see BULK_CARRY in feedbackFx). */
+const BULK_ARM_PITCH = -0.48;
+const BULK_ARM_SPREAD = 0.23;
+
+/**
+ * `bulkCarry`: the active hand slot holds bulk cargo (a freight pallet, a duffel): the arms reach forward and
+ * out to grip its bottom corners, the stride shortens and the torso leans back against the weight.
+ */
+export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = false, bulkCarry = false): void {
   rig.root.visible = a.alive && a.vehicleId === null && !(a.isLocal && hideLocalInFPS);
   if (!rig.root.visible) return;
   rig.root.position.set(a.pos.x, a.pos.y, a.pos.z);
@@ -550,15 +574,20 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
 
   const speed = Math.hypot(a.vel.x, a.vel.z);
   const moving = Math.min(1, Math.max(0, (speed - 0.2) / 2));
-  const stride = 0.55 + 0.2 * Math.min(1, speed / 7); // longer stride when sprinting
+  const stride = bulkCarry ? 0.38 : 0.55 + 0.2 * Math.min(1, speed / 7); // longer stride when sprinting, short under a load
   const swing = Math.sin(a.walkPhase) * stride * moving;
   rig.leftLeg.rotation.x = swing;
   rig.rightLeg.rotation.x = -swing;
   // bob twice per stride, lean slightly into the run
   rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving;
-  rig.body.rotation.x = 0.08 * moving * Math.min(1, speed / 6);
+  rig.body.rotation.x = bulkCarry ? -0.05 : 0.08 * moving * Math.min(1, speed / 6);
   const holding = a.slots[a.activeSlot] !== null;
-  if (holding) {
+  if (holding && bulkCarry) {
+    rig.rightArm.rotation.x = BULK_ARM_PITCH;
+    rig.leftArm.rotation.x = BULK_ARM_PITCH;
+    rig.rightArm.rotation.z = BULK_ARM_SPREAD;
+    rig.leftArm.rotation.z = -BULK_ARM_SPREAD;
+  } else if (holding) {
     // carry pose: both forearms forward as if holding the item
     rig.rightArm.rotation.x = -1.0;
     rig.leftArm.rotation.x = -1.0;

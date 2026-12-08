@@ -58,7 +58,7 @@ const FOOT_LENS_CAR_GAP = 3.2;
 const BESIDE_CAR_GAP = 3.3;
 /** Room (metres) an on-foot lens wants from any wall beside it before it counts as fully clear. */
 const FOOT_LENS_WALL_GAP = 2.4;
-/** Default vertical field of view; the chase preset widens it a little with speed. */
+/** Default vertical field of view; the chase preset widens it with speed. */
 const BASE_FOV = 58;
 /** Rate (1/s) at which the lens blends from one framing preset to the next (driving, on foot, loading). */
 const PRESET_BLEND_RATE = 5.5;
@@ -111,6 +111,9 @@ export class CameraRig {
   /** Speed / impact camera shake: running phase and the current amplitude (metres), applied after the pose. */
   private shakeTime = 0;
   private shakeAmp = 0;
+  /** Smoothed -1..1 turn lean of the chase lens (swing to the outside of a bend + horizon roll). */
+  private chaseLean = 0;
+  private lastChaseYaw = 0;
   /** Vehicle framed by the trunk-loading shot and which rear corner the lens sits at (+1 right, -1 left). */
   private trunkShotId: string | null = null;
   private trunkSide = 1;
@@ -780,23 +783,34 @@ export class CameraRig {
         this.frameKind = 'chase';
         this.hidesLocalBody = false;
         // Chase preset: high and far enough that the car fills about the bottom quarter of the frame and the
-        // lane, traffic and junction ahead read over its roof. As speed rises the boom stretches back, the aim
-        // slides further up the road (look-ahead) and the lens widens a touch.
+        // lane, traffic and junction ahead read over its roof. As speed rises (relative to the car's own top
+        // speed) the lens drops lower and tucks in closer behind the bumper while the field of view opens wide,
+        // so the road rushes past the frame edges; the aim slides further up the road (look-ahead).
         const spec = VEHICLE_ARCHETYPES[localVehicle.archetype];
         const vehH = spec?.height ?? 1.5;
         const vehL = spec?.length ?? 4.6;
-        const speedTarget = Math.min(1, Math.abs(localVehicle.speed) / 22);
+        const topSpeed = Math.max(12, (spec?.maxSpeed ?? 24) * 0.92);
+        const speedTarget = Math.min(1, Math.max(0, (Math.abs(localVehicle.speed) - 3) / (topSpeed - 3)));
         this.chaseSpeedK = prevFrame === 'chase' ? this.chaseSpeedK + (speedTarget - this.chaseSpeedK) * (1 - Math.exp(-2.2 * dt)) : speedTarget;
         const sk = this.chaseSpeedK;
-        const dist = 3.6 + vehL * 0.95 + sk * 2.2;
-        const height = vehH + 1.95 + vehL * 0.2 + sk * 0.5;
-        const ahead = 12 + vehL * 0.6 + sk * 14;
-        targetPos.set(localVehicle.pos.x - vFwdX * dist, localVehicle.pos.y + height, localVehicle.pos.z - vFwdZ * dist);
-        targetLook.set(localVehicle.pos.x + vFwdX * ahead, localVehicle.pos.y - 0.5 + sk * 0.4, localVehicle.pos.z + vFwdZ * ahead);
-        // Speed feel: the lens opens up with speed (and a little more on boost) and a faint road shake creeps
-        // in near top speed; a hard hit kicks the shake briefly.
-        this.fovTarget = BASE_FOV + sk * 10 + (localVehicle.boosting ? 4 : 0);
-        const shakeTarget = 0.035 * sk * sk * (localVehicle.grounded ? 1 : 0.3) + 0.16 * Math.min(1, localVehicle.impactFlash) + (localVehicle.boosting ? 0.02 : 0);
+        const sk2 = sk * sk;
+        const dist = 3.6 + vehL * 0.95 - sk2 * 1.5;
+        const height = vehH + 1.95 + vehL * 0.2 - sk2 * 1.05;
+        const ahead = 12 + vehL * 0.6 + sk * 12;
+        // Lean into turns: the lens swings out a little to the outside of the bend and rolls with it
+        const yawRate = prevFrame === 'chase' && dt > 0 ? wrapAngle(localVehicle.yaw - this.lastChaseYaw) / dt : 0;
+        this.lastChaseYaw = localVehicle.yaw;
+        const leanTarget = Math.max(-1, Math.min(1, yawRate / 1.6)) * (0.35 + 0.65 * sk);
+        this.chaseLean += (leanTarget - this.chaseLean) * (1 - Math.exp(-4 * dt));
+        const sideX = Math.cos(localVehicle.yaw);
+        const sideZ = -Math.sin(localVehicle.yaw);
+        const swing = -this.chaseLean * 0.9; // trail to the outside of the bend
+        targetPos.set(localVehicle.pos.x - vFwdX * dist + sideX * swing, localVehicle.pos.y + height, localVehicle.pos.z - vFwdZ * dist + sideZ * swing);
+        targetLook.set(localVehicle.pos.x + vFwdX * ahead, localVehicle.pos.y - 0.5 + sk * 0.9, localVehicle.pos.z + vFwdZ * ahead);
+        // Speed feel: the lens opens up hard with speed (and more on boost) and a road shake creeps in near top
+        // speed; a hard hit kicks the shake briefly.
+        this.fovTarget = BASE_FOV + sk2 * 17 + sk * 3 + (localVehicle.boosting ? 6 : 0);
+        const shakeTarget = 0.05 * sk2 * (localVehicle.grounded ? 1 : 0.3) + 0.16 * Math.min(1, localVehicle.impactFlash) + (localVehicle.boosting ? 0.03 : 0);
         this.shakeAmp += (shakeTarget - this.shakeAmp) * (1 - Math.exp(-(shakeTarget > this.shakeAmp ? 14 : 4) * dt));
         this.shakeTime += dt;
         // Teleports, respawns and resets snap instead of sweeping the lens across town.
@@ -842,6 +856,8 @@ export class CameraRig {
         this.camera.translateX((Math.sin(t * 23.1) * 0.6 + Math.sin(t * 37.7 + 1.3) * 0.4) * a);
         this.camera.translateY((Math.sin(t * 29.3 + 0.7) * 0.6 + Math.sin(t * 47.9 + 2.1) * 0.4) * a);
       }
+      // Roll the horizon into the bend (a few degrees at most)
+      if (Math.abs(this.chaseLean) > 1e-3) this.camera.rotateZ(-this.chaseLean * 0.05);
       return;
     }
     // Driver and first-person views cut (the lens is inside the cab or the head).
@@ -849,4 +865,8 @@ export class CameraRig {
     this.presetBlend = 0;
     this.applyPose(this.currentPos, this.currentLook, this.currentPos, dt, false);
   }
+}
+
+function wrapAngle(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a));
 }

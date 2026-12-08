@@ -9,6 +9,7 @@ import type { CommandResponse, HarnessCommand } from '../commands';
  *
  *   npm run record -- freight           # -> agent-captures/video/freight.webm
  *   npm run record -- freight --headed
+ *   npm run record -- freight --stills=agent-captures/stills   # also save PNG frames at the key beats
  *
  * The page runs paused (`?paused=1`); this script advances the sim in small slices through the
  * harness `runCommand` API and lets the browser render between slices, so the video shows the
@@ -32,7 +33,15 @@ async function launch(headed: boolean): Promise<Browser> {
 }
 
 class Driver {
-  constructor(private page: Page) {}
+  private stillN = 0;
+  constructor(private page: Page, private stillsDir: string | null = null) {}
+
+  /** Save the current rendered frame as a PNG (only with --stills=<dir>). */
+  async still(name: string): Promise<void> {
+    if (!this.stillsDir) return;
+    this.stillN++;
+    await this.page.screenshot({ path: path.join(this.stillsDir, `${String(this.stillN).padStart(2, '0')}_${name}.png`) });
+  }
 
   async run(cmd: HarnessCommand): Promise<CommandResponse> {
     const res = (await this.page.evaluate((c) => window.__HARBOR_HEAT_DEBUG__!.runCommand(c), cmd)) as CommandResponse;
@@ -46,8 +55,9 @@ class Driver {
       if (!el) {
         el = document.createElement('div');
         el.id = 'agent-caption';
+        // A small chapter chip under the compass, clear of the game's own HUD (hotbar, prompt, controls strip)
         el.style.cssText =
-          'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99;background:rgba(0,0,0,.72);color:#fde68a;font:700 18px monospace;padding:6px 16px;border-radius:6px;border:1px solid rgba(253,230,138,.5)';
+          'position:fixed;left:50%;top:44px;transform:translateX(-50%);z-index:99;background:rgba(12,8,20,.6);color:rgba(253,230,138,.85);font:700 11px monospace;letter-spacing:.08em;text-transform:uppercase;padding:3px 10px;border-radius:3px;pointer-events:none';
         document.body.appendChild(el);
       }
       el.textContent = t;
@@ -55,7 +65,10 @@ class Driver {
   }
 
   /** Autopilot toward a target in short slices so every slice gets rendered into the video. */
-  async goto(target: string, opts: { fast?: boolean; radius?: number; maxSec?: number } = {}): Promise<string> {
+  async goto(
+    target: string,
+    opts: { fast?: boolean; radius?: number; maxSec?: number; onSlice?: (elapsedSec: number, obs: NonNullable<CommandResponse['obs']>) => Promise<void> } = {}
+  ): Promise<string> {
     let elapsed = 0;
     const maxSec = opts.maxSec ?? 240;
     while (elapsed < maxSec) {
@@ -64,6 +77,7 @@ class Driver {
       elapsed += SLICE_SEC;
       if (status !== 'timeout') return status;
       await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+      if (opts.onSlice && res.obs) await opts.onSlice(elapsed, res.obs);
     }
     return 'timeout';
   }
@@ -106,14 +120,19 @@ async function freight(d: Driver): Promise<string[]> {
   if (!pallet) throw new Error('pallet not found at pickup');
   must(await d.goto(pallet.id, { radius: 2 }), 'walk to pallet');
   await press('interact');
-  await d.wait(0.5);
+  await d.wait(0.3);
+  await d.still('pickup');
+  await d.wait(0.3);
 
   await d.caption('Load it into the van trunk');
   must(await d.goto(`rear:${vanId}`, { radius: 1.2 }), 'walk to rear bumper');
   await press('interact');
   await d.wait(0.5);
+  await d.still('load_preview');
   await press('interact');
-  await d.wait(0.8);
+  await d.wait(0.6);
+  await d.still('loading');
+  await d.wait(0.2);
 
   await d.caption('Back in the van: deliver to the docks');
   // Agents are pushed out of car bodies, so a van's centre is ~3 m from where you can stand at its side.
@@ -121,16 +140,35 @@ async function freight(d: Driver): Promise<string[]> {
   await press('enter_exit');
   await d.wait(0.5);
   const before = (await obs()).wallet.clean;
+  let lastFast = -99;
+  let fastShots = 0;
   // the job target disappears the moment the pallet is delivered, so "unknown_target" here means done
-  const drive = await d.goto('job', { fast: true, maxSec: 300 });
+  const drive = await d.goto('job', {
+    fast: true,
+    maxSec: 300,
+    onSlice: async (sec, ob) => {
+      // a few frames at speed for the speed-feel check
+      const kmh = ob.vehicle?.speedKmh ?? 0;
+      if (kmh >= 60 && sec - lastFast > 5 && fastShots < 4) {
+        lastFast = sec;
+        fastShots++;
+        await d.still(`fast_${kmh}kmh`);
+      }
+    },
+  });
   log.push(`drive to dropoff: ${drive}`);
   if (drive !== 'arrived' && drive !== 'unknown_target') throw new Error(`drive to dropoff -> ${drive}`);
+  await d.caption('Delivered at the docks');
+  await d.wait(0.3);
+  await d.still('payout_burst');
   await d.wait(0.6);
+  await d.still('payout');
+  await d.wait(0.6);
+  await d.still('payout_settled');
   const paid = (await obs()).wallet.clean - before;
   log.push(`paid: +$${paid}`);
   if (paid <= 0) throw new Error('no payout');
-  await d.caption(`Delivered! +$${paid} clean cash`);
-  await d.wait(2.5);
+  await d.wait(1.6);
   return log;
 }
 
@@ -140,6 +178,9 @@ async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const name = argv.find((a) => !a.startsWith('--')) ?? 'freight';
   const headed = argv.includes('--headed');
+  const stillsArg = argv.find((a) => a.startsWith('--stills='));
+  const stillsDir = stillsArg ? path.resolve(stillsArg.slice('--stills='.length)) : null;
+  if (stillsDir) mkdirSync(stillsDir, { recursive: true });
   const loop = LOOPS[name];
   if (!loop) throw new Error(`unknown loop "${name}". Available: ${Object.keys(LOOPS).join(', ')}`);
 
@@ -156,7 +197,7 @@ async function main(): Promise<void> {
     await page.goto(`${base}/?paused=1&room=rec-${Date.now()}`);
     await page.waitForFunction(() => Boolean(window.__HARBOR_HEAT_DEBUG__), null, { timeout: 60_000 });
     await page.evaluate(() => window.__HARBOR_HEAT_DEBUG__!.renderNow());
-    const d = new Driver(page);
+    const d = new Driver(page, stillsDir);
     await d.caption(`AI agent plays: ${name}`);
     await d.wait(1.5);
     const log = await loop(d);

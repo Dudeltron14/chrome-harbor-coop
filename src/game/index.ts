@@ -143,6 +143,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   );
 
   const feedbackFx = new FeedbackFx(scene, container);
+  postFx.addEffect(feedbackFx.speedPass);
   bindAudioUnlock();
 
   const vehicleRigs = new Map<string, VehicleRig>();
@@ -289,6 +290,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         agentRigs.delete(id);
       }
     }
+    const bulkIds = new Set(snap.items.filter((i) => i.category === 'bulk' && i.holderId).map((i) => i.id));
     for (const a of snap.agents) {
       let rig = agentRigs.get(a.id);
       if (!rig) {
@@ -297,7 +299,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         scene.add(rig.root);
         agentRigs.set(a.id, rig);
       }
-      syncAgentRig(rig, a, cameraRig.hidesLocalBody);
+      const held = a.slots[a.activeSlot];
+      syncAgentRig(rig, a, cameraRig.hidesLocalBody, held !== null && bulkIds.has(held));
     }
 
     // Sync physical items
