@@ -336,6 +336,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     syncSceneMeshes();
     cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], 1 / 60);
     skyDome.position.copy(cameraRig.camera.position);
+    hud.updateObjectiveMarker(cameraRig.camera);
     updateLighting();
     postFx.render();
   };
@@ -363,7 +364,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     },
     setHeat: (heat) => {
       sim.career.heat = 0;
-      sim.addHeat(heat, 'Debug heat test');
+      sim.addHeat(heat);
       renderOnce();
     },
     toggleMap: (open) => {
@@ -441,6 +442,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     syncSceneMeshes();
     cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], frameDt);
     skyDome.position.copy(cameraRig.camera.position);
+    hud.updateObjectiveMarker(cameraRig.camera);
     updateLighting();
     postFx.render();
   };

@@ -164,20 +164,24 @@ export class GameSimulation {
   }
 
   public provokeBotChase(): void {
-    this.addHeat(3, 'Manual pursuit test triggered!');
+    this.addHeat(3, 'Police are on your tail!');
     for (const a of this.agents) {
       if (a.isBot && !a.isFleetDriver) a.botHostileToLocal = true;
     }
   }
 
-  public addHeat(amount: number, reason: string): void {
+  /** Raise Heat. `reason` is player-facing text; omit it (e.g. for test/cheat setup) to log just the level. */
+  public addHeat(amount: number, reason?: string): void {
     const prev = this.career.heat;
     this.career.heat = Math.min(5, this.career.heat + amount);
     if (this.career.heat !== prev) {
       updateBridgeRoadblocks(this.career, this.city);
-      this.sandbox.pushEvent(`HEAT ${this.career.heat}/5 — ${reason}`, 'alert');
+      this.sandbox.pushEvent(reason ? `HEAT ${this.career.heat}/5 — ${reason}` : `HEAT ${this.career.heat}/5`, 'alert');
       if (this.career.heat >= 3 && prev < 3) {
-        this.sandbox.pushEvent('BRIDGE ALERT: Police barricaded 2 of 3 City Exit Bridges! Look for the GREEN gantry or take the Canal Stunt Jump!', 'alert');
+        const total = this.city.bridges.filter((b) => b.kind === 'city_exit').length;
+        const locked = this.career.blockedBridgeIds.length;
+        // Short banner-style alert: the HUD shows lines starting with "BRIDGES LOCKED" as a timed banner.
+        this.sandbox.pushEvent(`BRIDGES LOCKED ${locked}/${total} — FIND THE GREEN GANTRY`, 'alert');
       }
     }
   }
@@ -777,7 +781,7 @@ export class GameSimulation {
       if (attacker && victim && hit.impactSpeed > 7.5) {
         if (attacker.isLocal && victim.isBot) {
           if (victim.isPolice) {
-            this.addHeat(1, 'Rammed Cyber-Precinct Police Cruiser!');
+            this.addHeat(1, 'Rammed a police cruiser!');
           } else if (!victim.isFleetDriver) {
             victim.botHostileToLocal = true;
           }

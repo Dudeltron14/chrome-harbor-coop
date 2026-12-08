@@ -163,7 +163,7 @@ export function tickCareerEconomy(
         timeRemainingSec: 55,
         active: true,
       };
-      pushEvent(`BRICK PHONE ALERT: POLICE/RIVAL RAID ON ${front.name}! Defend or evacuate to Outskirts!`, 'alert');
+      pushEvent(`RAID ON ${front.name.toUpperCase()} — DEFEND IT OR LIE LOW`, 'alert');
       raidTriggered = true;
     }
   }

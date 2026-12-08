@@ -10,6 +10,7 @@ import type {
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import { formatGameClock } from '../modes/economy';
 import type { SimSnapshot } from '../sim/simulation';
+import { Vector3, type Camera } from 'three';
 
 export interface HudCallbacks {
   onToggleCamera: () => void;
@@ -35,6 +36,12 @@ export interface HudCallbacks {
 /** Event-feed lines are shown for this long after they appear, fading out over the last EVENT_FADE_SEC. */
 const EVENT_SHOW_SEC = 6;
 const EVENT_FADE_SEC = 1.5;
+/** Alert banners (bridge lockdown, raid) are short, centred and timed instead of sitting in the feed. */
+const BANNER_SHOW_SEC = 4.5;
+const BANNER_FADE_SEC = 0.8;
+const isBannerEvent = (text: string): boolean => /^(BRIDGES LOCKED|RAID ON )/.test(text);
+/** Player-facing route text: real arrow glyph instead of ASCII "->". */
+const prettyRoute = (s: string): string => s.replace(/\s*->\s*/g, ' → ');
 
 /** Heat pips ramp from amber to hot magenta-red so the level reads at a glance even when empty. */
 const HEAT_RAMP = ['#ffd23f', '#ffa53a', '#ff7a3d', '#ff4a4a', '#ff1f6b'];
@@ -102,6 +109,10 @@ export class GameHUD {
   private callbacks: HudCallbacks;
   private compassBar: HTMLDivElement;
   private compassAlerts: HTMLDivElement;
+  private bannerEl: HTMLDivElement;
+  private edgeArrow: HTMLDivElement;
+  private bannerSig = '';
+  private readonly projVec = new Vector3();
   private topLeft: HTMLDivElement;
   private topRight: HTMLDivElement;
   private bottomLeft: HTMLDivElement;
@@ -124,7 +135,6 @@ export class GameHUD {
   private latestSnap: SimSnapshot | null = null;
   private lastModalSig = '';
   private objSig = '';
-  private objChangedAt = -1e9;
 
   constructor(container: HTMLElement, city: CityConfig, callbacks: HudCallbacks, showDebugButtons = false) {
     this.city = city;
@@ -143,6 +153,15 @@ export class GameHUD {
     this.compassAlerts = document.createElement('div');
     this.compassAlerts.className = 'sr-compass-alerts';
     this.root.appendChild(this.compassAlerts);
+    // Timed alert banner (bridge lockdown / raid) under the compass
+    this.bannerEl = document.createElement('div');
+    this.bannerEl.className = 'sr-banner';
+    this.root.appendChild(this.bannerEl);
+    // Screen-edge arrow pointing at an off-screen objective (positioned by updateObjectiveMarker)
+    this.edgeArrow = document.createElement('div');
+    this.edgeArrow.className = 'sr-edge';
+    this.edgeArrow.style.display = 'none';
+    this.root.appendChild(this.edgeArrow);
 
     // Top-Left: Current Objective card (freight / raid / waypoint) + fading Event Feed
     this.topLeft = document.createElement('div');
@@ -598,7 +617,7 @@ export class GameHUD {
     this.compassBar.innerHTML = `
       <div class="sr-cmp-row">
         <span class="sr-cardinal"><b>${cardinal}</b>${String(Math.round(deg) % 360).padStart(3, '0')}°</span>
-        <span class="sr-district" title="${esc(snap.currentDistrict)}">${esc(shortDistrict(snap.currentDistrict))}</span>
+        <span class="sr-district"><span class="sr-chrome" title="${esc(snap.currentDistrict)}">${esc(shortDistrict(snap.currentDistrict))}</span></span>
         <span class="sr-heat-wrap ${heat >= 3 ? 'sr-heat-hot' : ''}"><span class="sr-heat-lbl">HEAT</span>${heatPips}</span>
         ${snap.inOutskirts ? '<span class="sr-zone sr-zone-safe">SAFE ZONE</span>' : '<span class="sr-zone sr-zone-city">CITY</span>'}
       </div>
@@ -622,7 +641,7 @@ export class GameHUD {
       const verb = fj.kind === 'taxi' ? (fj.pickedUp ? 'Drop off at' : 'Pick up fare at') : fj.pickedUp ? 'Deliver to' : 'Pick up at';
       objKicker = fj.kind === 'taxi' ? 'NIGHT CAB' : 'FREIGHT JOB';
       objMain = `${verb} <b>${esc(target || 'destination')}</b>`;
-      objSub = `${esc(fj.title)} <span class="sr-obj-pay">$${fj.payoutClean.toLocaleString()}</span>`;
+      objSub = `${esc(prettyRoute(fj.title))} <span class="sr-obj-pay">$${fj.payoutClean.toLocaleString()}</span>`;
       objTone = 'job';
     } else if (wp) {
       objKicker = 'WAYPOINT';
@@ -635,7 +654,7 @@ export class GameHUD {
         : '';
     briefEl.className = `sr-brief sr-obj-${objTone}`;
     briefEl.innerHTML = `
-      <div class="sr-band"><span class="sr-band-title">${objKicker}</span><span class="sr-stripes"></span>${navHtml}</div>
+      <div class="sr-obj-head"><span class="sr-obj-kicker sr-chrome">${objKicker}</span><span class="sr-stripes"></span>${navHtml}</div>
       <div class="sr-obj-body">
         <div class="sr-obj-main">${objMain}</div>
         ${objSub ? `<div class="sr-obj-sub">${objSub}</div>` : ''}
@@ -644,42 +663,54 @@ export class GameHUD {
     `;
     // A changed objective flashes the card itself instead of repeating it in the feed
     const objSig = `${objKicker}|${objMain}`;
-    const now = typeof performance !== 'undefined' ? performance.now() : 0;
     if (objSig !== this.objSig) {
       const first = this.objSig === '';
       if (!first && objTone !== 'idle') briefEl.animate?.([{ filter: 'brightness(2.2)', transform: 'translateX(-6px)' }, { filter: 'brightness(1)', transform: 'translateX(0)' }], { duration: 450, easing: 'ease-out' });
       this.objSig = objSig;
-      if (!first) this.objChangedAt = now;
     }
-    const objSettling = now - this.objChangedAt < 4000;
+
+    // Alert banner: newest bridge-lockdown / raid line, shown briefly in its own slab under the compass
+    const banner = snap.hud.eventLog.find((e) => isBannerEvent(e.text) && e.age < BANNER_SHOW_SEC);
+    const bannerSig = banner ? String(banner.id) : '';
+    if (bannerSig !== this.bannerSig) {
+      this.bannerSig = bannerSig;
+      if (banner) {
+        const [head, tail] = banner.text.split(/\s+—\s+/);
+        this.bannerEl.innerHTML = `<span class="sr-banner-head">${esc(head)}</span>${tail ? `<span class="sr-banner-tail">${esc(tail)}</span>` : ''}`;
+        this.bannerEl.animate?.([{ transform: 'translateX(-50%) scaleX(0.2)', opacity: 0 }, { transform: 'translateX(-50%) scaleX(1)', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+      }
+    }
+    this.bannerEl.style.display = banner ? 'flex' : 'none';
+    if (banner) this.bannerEl.style.opacity = Math.max(0, Math.min(1, (BANNER_SHOW_SEC - banner.age) / BANNER_FADE_SEC)).toFixed(2);
 
     // Event feed: newest 3 lines, each fades out a few seconds after it appears. Lines the objective card
     // already shows are dropped, and the onboarding hint waits until there is no fresh objective to read.
     const logEl = this.topLeft.querySelector('#sr-log') as HTMLDivElement;
-    logEl.innerHTML = snap.hud.eventLog
-      .filter((e) => e.age < EVENT_SHOW_SEC)
-      .filter((e) => !(fj && e.text.startsWith('ACCEPTED CONTRACT')))
-      .filter((e) => !(e.text.startsWith('Welcome to') && (objTone !== 'idle' || objSettling)))
+    // Repeats of the same line collapse into one entry with a x2/x3 count.
+    const feed: { text: string; tone: string; age: number; count: number }[] = [];
+    for (const e of snap.hud.eventLog) {
+      if (e.age >= EVENT_SHOW_SEC || (fj && e.text.startsWith('ACCEPTED CONTRACT')) || e.text.startsWith('Welcome to') || isBannerEvent(e.text)) continue;
+      const same = feed.find((f) => f.text === e.text);
+      if (same) same.count++;
+      else feed.push({ text: e.text, tone: e.tone, age: e.age, count: 1 });
+    }
+    logEl.innerHTML = feed
       .slice(0, 3)
       .map((e) => {
         const op = Math.max(0, Math.min(1, (EVENT_SHOW_SEC - e.age) / EVENT_FADE_SEC));
-        return `<div class="sr-log-item sr-tone-${e.tone}" style="opacity:${op.toFixed(2)}">${esc(e.text)}</div>`;
+        return `<div class="sr-log-item sr-tone-${e.tone}" style="opacity:${op.toFixed(2)}">${esc(e.text)}${e.count > 1 ? ` <b class="sr-log-count">×${e.count}</b>` : ''}</div>`;
       })
       .join('');
 
-    // Top-Right wallet: weekday band, LED clock + on/off-the-clock chip, then the two cash readouts
+    // Top-Right wallet: a small cash-register plate. Head = weekday + one-word clock state; LCD window = clock + cash.
     const metaEl = this.topRight.querySelector('#sr-top-meta') as HTMLDivElement;
     const paused = snap.career.clockPausedInOutskirts;
     const clock = formatGameClock(snap.career);
     const weekday = WEEKDAYS[(snap.career.day - 1) % WEEKDAYS.length] ?? `DAY ${snap.career.day}`;
     metaEl.innerHTML = `
-      <div class="sr-band"><span class="sr-band-title">${weekday} · WEEK ${snap.career.week}</span><span class="sr-stripes"></span></div>
-      <div class="sr-clock-row">
-        <span class="sr-clock ${paused ? 'sr-clock-held' : ''}" id="sr-clock">${sevenSeg(clock, 22)}<span class="sr-vh">${clock}</span></span>
-        ${paused
-          ? '<span class="sr-clock-state sr-clock-off" title="The work-day clock only runs in the City">CLOCK<br>STOPPED</span>'
-          : '<span class="sr-clock-state sr-clock-on">ON THE<br>CLOCK</span>'}
-      </div>
+      <div class="sr-reg-head"><span class="sr-reg-day">${weekday} · WK ${snap.career.week}</span>${paused
+        ? '<span class="sr-clk-state sr-clk-paused" title="The work-day clock only runs in the City">PAUSED</span>'
+        : '<span class="sr-clk-state sr-clk-live" title="Work-day clock is running"><i></i>LIVE</span>'}</div>
     `;
 
     const fundsEl = this.topRight.querySelector('#sr-funds') as HTMLDivElement;
@@ -688,10 +719,13 @@ export class GameHUD {
     const dirty = `$${snap.career.dirtyCash.toLocaleString()}`;
     const foot: string[] = [`<span>RENT $${snap.career.dailyRent.toLocaleString()}/DAY</span>`];
     if (debt > 0) foot.push(`<span class="sr-debt">OWED $${debt.toLocaleString()}</span>`);
-    if (snap.peerCount > 1) foot.push(`<span>${snap.peerCount} CREW ONLINE</span>`);
+    if (snap.peerCount > 1) foot.push(`<span>${snap.peerCount} CREW</span>`);
     fundsEl.innerHTML = `
-      <div class="sr-fund-row"><span class="sr-fund-label sr-lbl-clean">CLEAN</span><span class="sr-cash sr-cash-clean">${cashLed(clean, 17)}<span class="sr-vh">${clean}</span></span></div>
-      <div class="sr-fund-row"><span class="sr-fund-label sr-lbl-dirty">DIRTY</span><span class="sr-cash sr-cash-dirty">${cashLed(dirty, 17)}<span class="sr-vh">${dirty}</span></span></div>
+      <div class="sr-lcd">
+        <div class="sr-lcd-row"><span class="sr-lcd-lbl">TIME</span><span class="sr-clock ${paused ? 'sr-clock-held' : ''}" id="sr-clock">${sevenSeg(clock, 17)}<span class="sr-vh">${clock}</span></span></div>
+        <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-clean">CLEAN</span><span class="sr-cash sr-cash-clean">${cashLed(clean, 13)}<span class="sr-vh">${clean}</span></span></div>
+        <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-dirty">DIRTY</span><span class="sr-cash sr-cash-dirty">${cashLed(dirty, 13)}<span class="sr-vh">${dirty}</span></span></div>
+      </div>
       <div class="sr-fund-foot">${foot.join('')}</div>
     `;
 
@@ -719,11 +753,11 @@ export class GameHUD {
 
     const beltBadges = (Object.keys(snap.localAgent.utilityBelt) as UtilityToolId[])
       .filter((k) => snap.localAgent.utilityBelt[k])
-      .map((k) => `<span class="sr-belt-pill">${k.toUpperCase()}</span>`)
-      .join('');
+      .map((k) => k.toUpperCase())
+      .join(' · ');
 
     this.bottomLeft.innerHTML = `
-      <div class="sr-band"><span class="sr-band-title">HANDS</span><span class="sr-stripes"></span>${beltBadges ? `<span class="sr-belt">${beltBadges}</span>` : ''}</div>
+      <div class="sr-band"><span class="sr-band-title">HANDS</span><span class="sr-stripes"></span>${beltBadges ? `<span class="sr-belt" title="Gear on your belt">✓ ${beltBadges}</span>` : ''}</div>
       <div class="sr-slots">${slotHtml}</div>
     `;
 
@@ -771,7 +805,7 @@ export class GameHUD {
     }
   }
 
-  /** Heading tape: ±75° of ticks around the current heading, with the objective as a gold chevron (clamped to the edge when behind). */
+  /** Heading tape: ±75° of ticks around the current heading, with the objective as a large chevron (clamped to the edge when outside the tape). */
   private renderTape(deg: number, rel: number | null): string {
     const span = 150;
     const half = span / 2;
@@ -786,14 +820,78 @@ export class GameHUD {
         : `<span class="sr-tape-tick" style="left:${pct.toFixed(2)}%"></span>`);
     }
     if (rel !== null) {
-      const off = Math.abs(rel) > half;
-      const pct = ((Math.max(-half + 4, Math.min(half - 4, rel)) + half) / span) * 100;
+      const off = Math.abs(rel) > half - 6;
+      const pct = ((Math.max(-half + 6, Math.min(half - 6, rel)) + half) / span) * 100;
       const glyph = off
         ? `<svg viewBox="0 0 12 12"><path d="${rel < 0 ? 'M9 1 L3 6 L9 11 Z' : 'M3 1 L9 6 L3 11 Z'}" fill="currentColor"/></svg>`
         : '<svg viewBox="0 0 12 12"><path d="M1 2 L11 2 L6 10 Z" fill="currentColor"/></svg>';
       parts.push(`<span class="sr-tape-obj ${off ? 'sr-tape-obj-off' : ''}" style="left:${pct.toFixed(2)}%">${glyph}</span>`);
     }
     return `<div class="sr-tape"><span class="sr-tape-center"></span>${parts.join('')}</div>`;
+  }
+
+  /**
+   * Screen-edge objective arrow: after the camera has moved this frame, project the pinned waypoint;
+   * when it is behind the camera or outside the view, show a clamped arrow + distance at the screen edge.
+   */
+  public updateObjectiveMarker(camera: Camera): void {
+    const snap = this.latestSnap;
+    const wp = snap?.career.pinnedWaypoint;
+    const host = this.root.parentElement;
+    if (!snap || !wp || !host || this.root.style.display === 'none') {
+      this.edgeArrow.style.display = 'none';
+      return;
+    }
+    const dist = Math.hypot(wp.x - snap.localAgent.pos.x, wp.z - snap.localAgent.pos.z);
+    if (dist < 14) {
+      // Already on top of it: the beacon pad and the prompt take over
+      this.edgeArrow.style.display = 'none';
+      return;
+    }
+    const W = host.clientWidth;
+    const H = host.clientHeight;
+    camera.updateMatrixWorld();
+    const view = this.projVec.set(wp.x, 5, wp.z).applyMatrix4(camera.matrixWorldInverse);
+    const behind = view.z > -0.5;
+    let nx: number;
+    let ny: number;
+    if (!behind) {
+      const ndc = this.projVec.set(wp.x, 5, wp.z).project(camera);
+      if (Math.abs(ndc.x) < 0.92 && Math.abs(ndc.y) < 0.9) {
+        this.edgeArrow.style.display = 'none';
+        return;
+      }
+      nx = ndc.x;
+      ny = ndc.y;
+    } else {
+      // Behind the camera: push it to the side it is on (or straight down when dead behind)
+      const sx = view.x;
+      nx = Math.abs(sx) < 0.01 ? 0 : Math.sign(sx) * 2;
+      ny = Math.abs(sx) < 0.01 ? -2 : -0.4;
+    }
+    // Clamp onto an inset rectangle that keeps clear of the compass (top) and the bottom panels
+    const left = 46;
+    const right = W - 46;
+    const top = 120;
+    const bottom = H - 150;
+    const cx = W / 2;
+    const cy = (top + bottom) / 2;
+    const dx = nx * (W / 2);
+    const dy = -ny * (H / 2);
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const tx = Math.abs(ux) > 1e-6 ? ((ux > 0 ? right : left) - cx) / ux : Infinity;
+    const ty = Math.abs(uy) > 1e-6 ? ((uy > 0 ? bottom : top) - cy) / uy : Infinity;
+    const t = Math.min(tx, ty);
+    const px = cx + ux * t;
+    const py = cy + uy * t;
+    const angle = (Math.atan2(uy, ux) * 180) / Math.PI;
+    const distStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)} KM` : `${Math.round(dist)} M`;
+    this.edgeArrow.style.display = 'flex';
+    this.edgeArrow.style.left = `${px.toFixed(0)}px`;
+    this.edgeArrow.style.top = `${py.toFixed(0)}px`;
+    this.edgeArrow.innerHTML = `<span class="sr-edge-arrow" style="transform:rotate(${angle.toFixed(1)}deg)"><svg viewBox="0 0 24 24"><path d="M22 12 L5 3 L9.5 12 L5 21 Z" fill="currentColor"/></svg></span><span class="sr-edge-dist">${distStr}</span>`;
   }
 
   private injectStyles(): void {
@@ -828,7 +926,9 @@ export class GameHUD {
       .sr-cmp-row { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 8px 0 0; white-space: nowrap; }
       .sr-cardinal { flex: 0 0 66px; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 4px; background: var(--hh-gold); color: var(--hh-void); font: 700 12px/1 var(--hh-label); letter-spacing: 0.04em; }
       .sr-cardinal b { font-size: 14px; }
-      .sr-district { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hh-ink); font-family: var(--hh-display); font-style: italic; font-size: 12.5px; letter-spacing: 0.05em; text-shadow: 2px 2px 0 #6a1b52; }
+      .sr-district { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 2px 4px 2px 2px; }
+      .sr-district .sr-chrome { font-size: 14px; }
+      .sr-chrome { font-family: var(--hh-display); font-style: italic; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; color: #f4f7ff; background: linear-gradient(180deg, #ffffff 0%, #e6f4ff 36%, #8f7fb8 49%, #3a2560 52%, #ff9fd0 64%, #fff3fb 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(1px 1px 0 #5a1846) drop-shadow(0 0 1px rgba(0,0,0,0.6)); }
       .sr-heat-wrap { flex: 0 0 auto; display: flex; align-items: center; gap: 3px; }
       .sr-heat-lbl { font: 700 11px/1 var(--hh-label); letter-spacing: 0.14em; color: var(--hh-dim); margin-right: 3px; }
       .sr-heat-hot .sr-heat-lbl { color: #ff6b6b; }
@@ -837,57 +937,74 @@ export class GameHUD {
       .sr-zone { flex: 0 0 74px; text-align: center; font: 700 11px/1 var(--hh-label); letter-spacing: 0.12em; padding: 4px 0 3px; }
       .sr-zone-safe { background: var(--hh-mint); color: #062a1c; }
       .sr-zone-city { border: 1px solid rgba(255,79,154,0.7); color: var(--hh-pink); padding: 3px 0 2px; }
-      .sr-tape { position: relative; height: 15px; background: rgba(5,2,10,0.55); border-top: 1px solid rgba(255,255,255,0.08); overflow: hidden; }
+      .sr-tape { position: relative; height: 18px; background: rgba(5,2,10,0.55); border-top: 1px solid rgba(255,255,255,0.08); overflow: hidden; }
       .sr-tape-tick { position: absolute; bottom: 0; width: 1px; height: 5px; background: rgba(253,243,231,0.4); }
-      .sr-tape-lbl { position: absolute; top: 2px; transform: translateX(-50%); font: 700 10px/1 var(--hh-label); color: var(--hh-dim); letter-spacing: 0.05em; }
+      .sr-tape-lbl { position: absolute; top: 2px; transform: translateX(-50%); font: 700 10.5px/1 var(--hh-label); color: var(--hh-dim); letter-spacing: 0.05em; }
       .sr-tape-major { color: var(--hh-ink); font-size: 11px; }
-      .sr-tape-center { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--hh-gold); opacity: 0.55; }
-      .sr-tape-obj { position: absolute; top: 1px; width: 13px; height: 13px; margin-left: -6.5px; color: var(--hh-pink); filter: drop-shadow(0 0 3px rgba(255,79,154,0.9)); }
-      .sr-tape-obj svg { display: block; width: 100%; height: 100%; }
-      .sr-tape-obj-off { animation: sr-blink 1s steps(2) infinite; }
+      .sr-tape-center { position: absolute; left: 50%; bottom: 0; width: 0; height: 0; margin-left: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 5px solid var(--hh-gold); }
+      .sr-tape-obj { position: absolute; top: 1px; height: 16px; margin-left: -8px; color: var(--hh-pink); filter: drop-shadow(0 0 3px rgba(255,79,154,0.9)); }
+      .sr-tape-obj svg { display: block; width: 16px; height: 16px; flex: 0 0 16px; }
+      .sr-tape-obj-off svg { animation: sr-blink 1s steps(2) infinite; }
       @keyframes sr-blink { 50% { opacity: 0.3; } }
-      .sr-compass-alerts { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+      .sr-compass-alerts { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+      .sr-banner { position: absolute; top: 92px; left: 50%; transform: translateX(-50%); display: none; align-items: stretch; white-space: nowrap; pointer-events: none; box-shadow: 5px 5px 0 rgba(5,2,10,0.6); }
+      .sr-banner::before, .sr-banner::after { content: ''; width: 18px; background: repeating-linear-gradient(-45deg, #160b24 0 5px, #ffd23f 5px 10px); }
+      .sr-banner-head { padding: 7px 12px 6px; background: #e0173f; color: #fff; font: italic 900 17px/1 var(--hh-display); letter-spacing: 0.06em; text-shadow: 2px 2px 0 #5c0718; }
+      .sr-banner-tail { padding: 7px 12px 6px; background: #160b24; color: var(--hh-gold); font: 700 14px/1.15 var(--hh-label); letter-spacing: 0.12em; display: flex; align-items: center; }
+      .sr-edge { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; color: var(--hh-pink); }
+      .sr-edge-arrow { display: block; width: 38px; height: 38px; filter: drop-shadow(0 0 4px rgba(255,79,154,0.95)) drop-shadow(2px 2px 0 #160b24); animation: sr-pulse 1s ease-in-out infinite; }
+      .sr-edge-arrow svg { display: block; width: 100%; height: 100%; }
+      .sr-edge-dist { white-space: nowrap; font: 700 12px/1 var(--hh-label); letter-spacing: 0.08em; color: #fff; background: rgba(22,11,36,0.92); border-left: 3px solid var(--hh-pink); padding: 3px 5px 2px; }
+      @keyframes sr-pulse { 50% { opacity: 0.65; } }
 
-      .sr-top-left { position: absolute; top: 14px; left: 14px; width: 310px; pointer-events: none; }
-      .sr-brief { position: relative; --acc: var(--hh-pink); }
-      .sr-obj-idle { --acc: #5d4b78; opacity: 0.85; }
-      .sr-obj-idle .sr-band { color: var(--hh-ink); }
+      .sr-top-left { position: absolute; top: 14px; left: 14px; width: 340px; pointer-events: none; }
+      .sr-brief { position: relative; --acc: var(--hh-pink); padding-bottom: 10px; }
+      .sr-obj-head { position: relative; display: flex; align-items: center; gap: 9px; height: 26px; margin: 0 -10px 8px -9px; padding: 0 9px; background: #160b24; white-space: nowrap; }
+      .sr-obj-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; background: linear-gradient(90deg, #ffd23f, #ff8a3d 30%, #ff4f9a 60%, #b06bff 85%, #45d6ff); }
+      .sr-obj-kicker { font-size: 15px; line-height: 1; overflow: hidden; text-overflow: ellipsis; padding-right: 2px; }
+      .sr-obj-idle { --acc: #6f5a92; }
+      .sr-obj-idle .sr-obj-head::after { opacity: 0.45; }
       .sr-obj-idle .sr-stripes { opacity: 0.6; }
-      .sr-obj-nav { margin-left: auto; display: flex; align-items: center; gap: 5px; font: 700 13px/1 var(--hh-label); letter-spacing: 0.06em; color: var(--hh-void); }
+      .sr-obj-nav { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 3px 7px 3px 4px; background: var(--hh-pink); font: 700 14px/1 var(--hh-label); letter-spacing: 0.06em; color: var(--hh-void); }
       .sr-obj-dial { display: inline-flex; width: 17px; height: 17px; border-radius: 50%; background: var(--hh-void); color: var(--hh-gold); }
       .sr-obj-dial svg { width: 100%; height: 100%; }
-      .sr-obj-main { font: 400 15px/1.2 var(--hh-label); color: var(--hh-ink); }
+      .sr-obj-main { font: 400 17px/1.2 var(--hh-label); color: var(--hh-ink); text-shadow: 0 1px 1px rgba(0,0,0,0.6); }
       .sr-obj-main b { color: var(--hh-gold); font-weight: 700; }
-      .sr-obj-idle .sr-obj-main { font-size: 13px; color: var(--hh-dim); }
-      .sr-obj-sub { margin-top: 3px; font-size: 12px; color: var(--hh-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sr-obj-idle .sr-obj-main { font-size: 15px; }
+      .sr-obj-sub { margin-top: 4px; font: 400 13px/1.2 var(--hh-label); color: #ddd0ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .sr-obj-pay { color: var(--hh-mint); font-weight: 700; margin-left: 4px; }
       .sr-obj-raid { margin-top: 6px; padding: 3px 6px; font: 700 12px/1.2 var(--hh-label); letter-spacing: 0.08em; color: #fff; background: #d6223b; }
       .sr-log { margin-top: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-      .sr-log-item { max-width: 310px; font-size: 12.5px; line-height: 1.25; padding: 3px 9px 3px 8px; background: rgba(17,10,31,0.84); box-shadow: 3px 3px 0 rgba(5,2,10,0.45); text-shadow: 0 1px 1px rgba(0,0,0,0.6); transition: opacity 0.2s; }
+      .sr-log-item { max-width: 340px; font-size: 13px; line-height: 1.25; padding: 3px 9px 3px 8px; background: rgba(17,10,31,0.8); box-shadow: 3px 3px 0 rgba(5,2,10,0.45); text-shadow: 0 1px 1px rgba(0,0,0,0.6); transition: opacity 0.2s; }
+      .sr-log-count { color: #fff; font-weight: 700; }
       .sr-tone-gold { color: #ffe27a; border-left: 4px solid #ffd23f; }
       .sr-tone-alert { color: #ffb3b3; border-left: 4px solid #ff3b3b; }
       .sr-tone-success { color: #8ff5cb; border-left: 4px solid #4ff0b0; }
       .sr-tone-info { color: #e7dcf5; border-left: 4px solid #b06bff; }
 
       .sr-panel { pointer-events: auto; }
-      .sr-top-right { top: 14px; right: 14px; width: 206px; --acc: var(--hh-gold); }
-      .sr-bottom-left { bottom: 14px; left: 14px; width: 340px; --acc: var(--hh-purple); }
+      .sr-top-right { top: 14px; right: 14px; width: 164px; padding: 0 7px 6px 7px; background: linear-gradient(180deg, #efe4cf, #d7c8ae); border-color: #2a1c12; box-shadow: inset 1px 1px 0 #fff8ea, inset -1px -1px 0 #9c8a6c, 4px 4px 0 rgba(5,2,10,0.55); }
+      .sr-top-right::before { display: none; }
+      .sr-top-right::after { background: none; }
+      .sr-reg-head { display: flex; align-items: center; justify-content: space-between; height: 20px; color: #2a1c3a; font: 700 11.5px/1 var(--hh-label); letter-spacing: 0.14em; white-space: nowrap; }
+      .sr-clk-state { display: inline-flex; align-items: center; gap: 4px; font: 700 10.5px/1 var(--hh-label); letter-spacing: 0.14em; padding: 2px 5px; }
+      .sr-clk-live { color: #b0122f; }
+      .sr-clk-live i { width: 7px; height: 7px; border-radius: 50%; background: #ff2a4a; box-shadow: 0 0 4px #ff2a4a; animation: sr-blink 1.2s steps(2) infinite; }
+      .sr-clk-paused { background: #2a1c3a; color: var(--hh-gold); animation: sr-blink 1.4s steps(2) infinite; }
+      .sr-lcd { display: flex; flex-direction: column; gap: 3px; padding: 5px 6px; background: #0e0a10; border: 1px solid #2a1c12; box-shadow: inset 2px 2px 0 rgba(0,0,0,0.85), inset -1px -1px 0 rgba(255,255,255,0.08); }
+      .sr-lcd-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .sr-lcd-lbl { font: 700 10px/1 var(--hh-label); letter-spacing: 0.14em; color: #c9b9a2; }
+      .sr-bottom-left { bottom: 14px; left: 14px; width: 330px; --acc: var(--hh-purple); }
       .sr-bottom-right { bottom: 14px; right: 14px; width: 226px; --acc: var(--hh-cyan); }
-      .sr-clock-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-      .sr-clock { display: inline-flex; padding: 4px 6px; color: #ff6a3d; background: #0d0606; box-shadow: inset 1px 1px 0 rgba(0,0,0,0.8), inset -1px -1px 0 rgba(255,255,255,0.1); }
+      .sr-clock { display: inline-flex; color: #ff6a3d; }
       .sr-clock-held { color: #c46a4c; }
       .sr-clock-held .sr-seg { filter: none; }
-      .sr-clock-state { font: 700 10.5px/1.05 var(--hh-label); letter-spacing: 0.12em; padding: 3px 6px; }
-      .sr-clock-on { color: var(--hh-dim); border-left: 3px solid #ff6a3d; }
-      .sr-clock-off { color: #062a1c; background: var(--hh-mint); }
-      .sr-funds { display: flex; flex-direction: column; gap: 3px; }
-      .sr-fund-row { display: flex; align-items: center; justify-content: space-between; }
-      .sr-fund-label { font: 700 12px/1 var(--hh-label); letter-spacing: 0.16em; color: var(--hh-ink); padding: 2px 0 2px 7px; border-left: 4px solid; }
-      .sr-lbl-clean { border-color: var(--hh-mint); } .sr-lbl-dirty { border-color: var(--hh-gold); }
+      .sr-funds { display: flex; flex-direction: column; }
+      .sr-lbl-clean { color: var(--hh-mint); } .sr-lbl-dirty { color: var(--hh-gold); }
       .sr-cash { display: inline-flex; }
       .sr-cash-clean { color: var(--hh-mint); } .sr-cash-dirty { color: var(--hh-gold); }
-      .sr-fund-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.12); font: 700 10.5px/1 var(--hh-label); letter-spacing: 0.08em; color: var(--hh-dim); white-space: nowrap; }
-      .sr-debt { color: #ff8a8a; }
+      .sr-fund-foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; font: 700 11px/1 var(--hh-label); letter-spacing: 0.08em; color: #3a2a4a; white-space: nowrap; }
+      .sr-debt { color: #b0122f; }
       .sr-mode-row, .sr-action-row { display: flex; gap: 5px; flex-wrap: wrap; }
       .sr-btn { background: #2d2246; color: #f3e8ff; border: 1px solid #05020a; border-radius: 0; padding: 5px 8px; font: 700 11.5px/1.1 var(--hh-label); letter-spacing: 0.05em; cursor: pointer; box-shadow: inset 1px 1px 0 rgba(255,255,255,0.18), inset -1px -1px 0 rgba(0,0,0,0.5); }
       .sr-btn:hover { background: #4a3672; }
@@ -898,12 +1015,11 @@ export class GameHUD {
       .sr-keyhints .sr-btn { pointer-events: auto; }
       .sr-hint { display: inline-flex; align-items: center; gap: 3px; text-transform: uppercase; }
       .sr-prompt { position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); max-width: 560px; text-align: center; background: var(--hh-panel); border-left: 5px solid var(--hh-gold); color: #ffe9a8; padding: 7px 16px; font: 700 13.5px/1.25 var(--hh-label); letter-spacing: 0.03em; transition: opacity 0.15s; box-shadow: 4px 4px 0 rgba(5,2,10,0.55); }
-      .sr-belt { margin-left: auto; display: flex; gap: 3px; }
-      .sr-belt-pill { padding: 2px 5px; background: var(--hh-void); color: #c9a6ff; font: 700 10px/1 var(--hh-label); letter-spacing: 0.08em; }
+      .sr-belt { margin-left: auto; font: 700 10.5px/1 var(--hh-label); letter-spacing: 0.1em; color: var(--hh-void); opacity: 0.85; }
       .sr-slots { display: flex; gap: 5px; }
       .sr-slot { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 4px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); font-size: 12px; color: var(--hh-ink); }
       .sr-slot-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .sr-slot-empty { color: rgba(253,243,231,0.32); letter-spacing: 0.12em; font-size: 10.5px; }
+      .sr-slot-empty { color: rgba(253,243,231,0.55); letter-spacing: 0.12em; font-size: 11px; border-style: dashed; background: transparent; }
       .sr-slot-active { flex: 1.8; border-color: var(--hh-gold); background: rgba(255,210,63,0.14); color: #ffe9a8; font-weight: 700; }
       .sr-slot-num { flex: 0 0 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.12); color: var(--hh-ink); font: 700 11px/1 var(--hh-label); }
       .sr-slot-active .sr-slot-num { background: var(--hh-gold); color: var(--hh-void); }

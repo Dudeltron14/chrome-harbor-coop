@@ -642,7 +642,7 @@ export class AgentHarness {
 
   public cheatHeat(heat: number): void {
     this.sim.career.heat = 0;
-    if (heat > 0) this.sim.addHeat(heat, 'Harness heat cheat');
+    if (heat > 0) this.sim.addHeat(heat);
   }
 
   public cheatGiveItem(kind: ItemKind): string | null {
