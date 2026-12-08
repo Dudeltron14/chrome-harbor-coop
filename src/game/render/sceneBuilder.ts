@@ -937,7 +937,17 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     marker.position.y = 7 + Math.sin(t * 2.2) * 0.5;
     marker.rotation.y = t * 1.4;
     const dist = Math.hypot(wp.x - from.x, wp.z - from.z);
-    if (plate) plate.visible = dist > 9;
+    // Standing on the pad: thin the neon column and fence right down so the cargo and dock read through them.
+    const near = Math.min(1, Math.max(0.1, (dist - 2.5) / 10));
+    (beamOuter.material as THREE.MeshBasicMaterial).opacity = 0.3 * near;
+    (beamCore.material as THREE.MeshBasicMaterial).opacity = 0.75 * near;
+    (padFence.material as THREE.MeshBasicMaterial).opacity = 0.42 * Math.max(0.25, near);
+    if (plate) {
+      plate.visible = dist > 9;
+      // Far away the plate would sit on the vanishing point and hide the road: lift it with distance so it
+      // stays a few degrees above the horizon, hanging off the beam instead of over the street.
+      plate.position.y = 10.5 + Math.min(70, Math.max(0, dist - 30) * 0.16);
+    }
     const m = /^([A-Z ]+):\s*(.*)$/.exec(wp.label);
     const kicker = m ? m[1].trim() : 'WAYPOINT';
     const name = m ? m[2] : wp.label;

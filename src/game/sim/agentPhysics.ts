@@ -90,6 +90,43 @@ export function stepAgentOnFoot(
 }
 
 /**
+ * Keeps an on-foot agent outside every car body (oriented footprint inflated by the body radius): walking
+ * into a van slides you along its side instead of through it, so you stand at the bumper, not inside it.
+ * Agents standing on a roof (above the body) are left alone.
+ */
+export function pushAgentOutOfVehicles(agent: AgentState, vehicles: readonly VehicleState[]): void {
+  if (agent.vehicleId || !agent.alive) return;
+  const r = AGENT_RADIUS * 0.75;
+  for (const v of vehicles) {
+    const spec = VEHICLE_ARCHETYPES[v.archetype];
+    if (!spec) continue;
+    const dx = agent.pos.x - v.pos.x;
+    const dz = agent.pos.z - v.pos.z;
+    if (dx * dx + dz * dz > 36) continue;
+    if (agent.pos.y > v.pos.y + spec.height - 0.2 || agent.pos.y + AGENT_HEIGHT < v.pos.y) continue;
+    const fx = Math.sin(v.yaw);
+    const fz = Math.cos(v.yaw);
+    const rx = Math.cos(v.yaw);
+    const rz = -Math.sin(v.yaw);
+    const lx = dx * rx + dz * rz;
+    const lz = dx * fx + dz * fz;
+    const penX = spec.width * 0.5 + r - Math.abs(lx);
+    const penZ = spec.length * 0.5 + r - Math.abs(lz);
+    if (penX <= 0 || penZ <= 0) continue;
+    // Shortest way out: across the side or past the bumper.
+    if (penX < penZ) {
+      const s = lx >= 0 ? 1 : -1;
+      agent.pos.x += rx * penX * s;
+      agent.pos.z += rz * penX * s;
+    } else {
+      const s = lz >= 0 ? 1 : -1;
+      agent.pos.x += fx * penZ * s;
+      agent.pos.z += fz * penZ * s;
+    }
+  }
+}
+
+/**
  * Returns the nearest vehicle whose rear bumper is within 2.9m of an on-foot agent (for hinged trunk loading!).
  */
 export function findNearestVehicleRearTrunk(agent: AgentState, vehicles: VehicleState[]): VehicleState | null {

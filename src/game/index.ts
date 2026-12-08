@@ -356,8 +356,14 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     hud.update(snap);
   };
 
+  // Paused/harness renders: catch the camera up on the sim time that passed since the last render (in
+  // 60 Hz steps), so captures and recordings show the settled framing a player would see, not a lagging lens.
+  let lastRenderSimSec = sim.elapsedSec;
   const renderOnce = () => {
     syncSceneMeshes();
+    const camSteps = Math.max(1, Math.min(180, Math.round((sim.elapsedSec - lastRenderSimSec) * 60)));
+    lastRenderSimSec = sim.elapsedSec;
+    for (let i = 1; i < camSteps; i++) cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], 1 / 60);
     cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], 1 / 60);
     skyDome.position.copy(cameraRig.camera.position);
     hud.updateObjectiveMarker(cameraRig.camera);

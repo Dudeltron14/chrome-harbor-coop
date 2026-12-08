@@ -205,3 +205,42 @@ export function collectOccludingVehicles(
     if (rayVsBox(local, -L.hw, L.hw, 0, L.h, -L.hl, L.hl, -0.08) < Infinity) out.add(v.id);
   }
 }
+
+/**
+ * Horizontal gap (metres) between point `p` and the nearest vehicle body footprint (a lens hovering over a
+ * roof still sees mostly roof). 0 when inside a footprint; Infinity when none is within 10 m.
+ */
+export function nearestVehicleGap(world: CameraCollisionWorld, p: { x: number; y: number; z: number }, ignoreVehicleId: string | null = null): number {
+  let best = Infinity;
+  for (const v of world.getVehicles()) {
+    if (v.id === ignoreVehicleId) continue;
+    const dx = p.x - v.pos.x;
+    const dz = p.z - v.pos.z;
+    if (dx * dx + dz * dz > 100) continue;
+    const L = toVehicleLocal(v);
+    if (!L) continue;
+    const lx = Math.abs(dx * L.rx + dz * L.rz) - L.hw;
+    const lz = Math.abs(dx * L.fx + dz * L.fz) - L.hl;
+    const gap = Math.hypot(Math.max(0, lx), Math.max(0, lz));
+    if (gap < best) best = gap;
+  }
+  return best;
+}
+
+/** True when the sight line from `from` to `to` crosses any vehicle body (other than `ignoreVehicleId`). */
+export function sightBlockedByVehicle(
+  world: CameraCollisionWorld,
+  from: { x: number; y: number; z: number },
+  to: { x: number; y: number; z: number },
+  ignoreVehicleId: string | null = null
+): boolean {
+  const hits = new Set<string>();
+  collectOccludingVehicles(world, from, to, ignoreVehicleId, hits);
+  return hits.size > 0;
+}
+
+/** True when the sight line from `from` to `to` passes through a building, wall or solid prop. */
+export function sightBlockedByCity(world: CameraCollisionWorld, from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): boolean {
+  const hit = castCameraBoom(world, from, to);
+  return hit.dist < hit.len - 0.05;
+}

@@ -454,7 +454,9 @@ export class AgentHarness {
       }
 
       const inp = createEmptyPlayerInput();
-      const targetYaw = Math.atan2(wp.x - pos.x, wp.z - pos.z);
+      // On foot, walk around parked cars instead of into them (they are solid bodies).
+      const steerPt = v ? wp : this.footDetour(pos, wp);
+      const targetYaw = Math.atan2(steerPt.x - pos.x, steerPt.z - pos.z);
 
       if (v) {
         const diff = normalizeAngle(targetYaw - v.yaw);
@@ -493,6 +495,71 @@ export class AgentHarness {
 
     const me = this.sim.getLocalAgent();
     return { status: 'timeout', target: poi.id, simSeconds: round1(ticks * TICK_DT), distanceRemaining: round1(distXZ(me.pos, finalPt)) };
+  }
+
+  /**
+   * When a car body sits between an on-foot agent and its waypoint, returns the car corner to walk to first
+   * (the shorter way round); otherwise the waypoint itself.
+   */
+  private footDetour(pos: Vec3, wp: { x: number; z: number }): { x: number; z: number } {
+    const segHits = (ax: number, az: number, bx: number, bz: number, ex: number, ez: number): boolean => {
+      // Slab test of segment A->B against the box |x|<ex, |z|<ez (local coordinates)
+      let t0 = 0;
+      let t1 = 1;
+      const d = [bx - ax, bz - az];
+      const o = [ax, az];
+      const e = [ex, ez];
+      for (let i = 0; i < 2; i++) {
+        if (Math.abs(d[i]) < 1e-9) {
+          if (Math.abs(o[i]) >= e[i]) return false;
+          continue;
+        }
+        let ta = (-e[i] - o[i]) / d[i];
+        let tb = (e[i] - o[i]) / d[i];
+        if (ta > tb) [ta, tb] = [tb, ta];
+        t0 = Math.max(t0, ta);
+        t1 = Math.min(t1, tb);
+        if (t0 > t1) return false;
+      }
+      return true;
+    };
+    let best: { x: number; z: number } | null = null;
+    let bestBlockDist = Infinity;
+    for (const car of this.sim.vehicles) {
+      const spec = VEHICLE_ARCHETYPES[car.archetype];
+      if (!spec || car.driverId) continue;
+      const cd = Math.hypot(car.pos.x - pos.x, car.pos.z - pos.z);
+      if (cd > 12 || cd > bestBlockDist) continue;
+      const fx = Math.sin(car.yaw);
+      const fz = Math.cos(car.yaw);
+      const rx = Math.cos(car.yaw);
+      const rz = -Math.sin(car.yaw);
+      const toLocal = (x: number, z: number) => [(x - car.pos.x) * rx + (z - car.pos.z) * rz, (x - car.pos.x) * fx + (z - car.pos.z) * fz];
+      const [px, pz] = toLocal(pos.x, pos.z);
+      const [wx, wz] = toLocal(wp.x, wp.z);
+      const ex = spec.width * 0.5 + 0.3;
+      const ez = spec.length * 0.5 + 0.3;
+      if (Math.abs(wx) < ex && Math.abs(wz) < ez) continue; // walking to the car itself
+      if (!segHits(px, pz, wx, wz, ex, ez)) continue;
+      const cx = spec.width * 0.5 + 0.95;
+      const cz = spec.length * 0.5 + 0.95;
+      let pick: number[] | null = null;
+      let pickLen = Infinity;
+      for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const kx = sx * cx;
+        const kz = sz * cz;
+        if (Math.hypot(kx - px, kz - pz) < 0.6 || segHits(px, pz, kx, kz, ex, ez)) continue;
+        const len = Math.hypot(kx - px, kz - pz) + Math.hypot(wx - kx, wz - kz) + (segHits(kx, kz, wx, wz, ex, ez) ? 4 : 0);
+        if (len < pickLen) {
+          pickLen = len;
+          pick = [kx, kz];
+        }
+      }
+      if (!pick) continue;
+      bestBlockDist = cd;
+      best = { x: car.pos.x + rx * pick[0] + fx * pick[1], z: car.pos.z + rz * pick[0] + fz * pick[1] };
+    }
+    return best ?? wp;
   }
 
   // ---------------------------------------------------------------------------

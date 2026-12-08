@@ -35,6 +35,7 @@ import { RoomSyncAdapter, type PeerStatePacket } from '../net/roomSync';
 import {
   findNearestVehicleRearTrunk,
   stepAgentOnFoot,
+  pushAgentOutOfVehicles,
   tryToggleEnterExitVehicle,
 } from './agentPhysics';
 import { computeBotVehicleInput } from './botAI';
@@ -809,6 +810,7 @@ export class GameSimulation {
         }
       } else if (a.isLocal) {
         stepAgentOnFoot(a, input, this.city, activeColliders, dt, holdingBulk ? 0.78 : 1.0);
+        pushAgentOutOfVehicles(a, this.vehicles);
       }
     }
 

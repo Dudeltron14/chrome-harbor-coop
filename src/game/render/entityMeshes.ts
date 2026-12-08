@@ -12,6 +12,8 @@ export interface VehicleRig {
   boostFlames: THREE.Mesh[];
   smokeMesh: THREE.Mesh;
   trunkPivot: THREE.Group;
+  /** Van / box-truck barn doors (hinged at the rear corners); `userData.openYaw` is their fully open swing. */
+  rearDoors: THREE.Group[];
   ramBumperMesh: THREE.Mesh;
   sirenBarL?: THREE.MeshStandardMaterial;
   sirenBarR?: THREE.MeshStandardMaterial;
@@ -146,6 +148,41 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     }
   }
 
+  // Van and box truck load through swinging rear barn doors: a dark cargo hold shows behind them when open.
+  const rearDoors: THREE.Group[] = [];
+  if (v.archetype === 'van' || v.archetype === 'truck') {
+    const isVan = v.archetype === 'van';
+    const doorW = isVan ? w - 0.08 : w + 0.06;
+    const bottom = isVan ? wheelR + 0.02 : lowerY + lowerH * 0.5 - 0.02;
+    const top = isVan ? lowerY + lowerH * 0.5 + 0.86 : lowerY + lowerH * 0.5 + 1.72;
+    const rearZ = isVan ? -l * 0.5 : -0.82 - (l - 1.9) * 0.5;
+    const doorH = top - bottom;
+    const holdMat = new THREE.MeshStandardMaterial({ color: 0x15121c, roughness: 0.95, metalness: 0 });
+    const hold = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.16, doorH - 0.14, 0.02), holdMat);
+    hold.position.set(0, bottom + doorH * 0.5, rearZ - 0.012);
+    bodyGroup.add(hold);
+    const doorMat = isVan ? chassisMat : flatMat(0xe5e7eb, 0.78, 0.08);
+    for (const side of [-1, 1]) {
+      const hinge = new THREE.Group();
+      hinge.position.set(side * doorW * 0.5, bottom, rearZ - 0.035);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.5 - 0.02, doorH, 0.05), doorMat);
+      panel.position.set(-side * (doorW * 0.25), doorH * 0.5, 0);
+      panel.castShadow = true;
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.18, 0.05), chromeMat);
+      handle.position.set(-side * (doorW * 0.5 - 0.12), doorH * 0.5, -0.04);
+      hinge.add(panel, handle);
+      if (isVan) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.5 - 0.22, 0.34, 0.02), glassMat);
+        win.position.set(-side * (doorW * 0.25), doorH - 0.3, -0.03);
+        hinge.add(win);
+      }
+      // Swing out and back along the flank (left door turns +Y, right door -Y)
+      hinge.userData.openYaw = side < 0 ? 1.95 : -1.95;
+      bodyGroup.add(hinge);
+      rearDoors.push(hinge);
+    }
+  }
+
   // Animated Hinged Trunk Lid (at rear -Z)
   const trunkPivot = new THREE.Group();
   trunkPivot.position.set(0, lowerY + lowerH * 0.5, -l * 0.5 + 0.85);
@@ -235,6 +272,7 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     boostFlames,
     smokeMesh,
     trunkPivot,
+    rearDoors,
     ramBumperMesh,
     sirenBarL,
     sirenBarR,
@@ -252,6 +290,10 @@ export function syncVehicleRig(rig: VehicleRig, v: VehicleState, elapsed: number
   // Smooth hinged trunk animation
   const targetTrunkRot = v.trunkOpen ? -1.05 : 0;
   rig.trunkPivot.rotation.x += (targetTrunkRot - rig.trunkPivot.rotation.x) * 0.2;
+  for (const d of rig.rearDoors) {
+    const target = v.trunkOpen ? (d.userData.openYaw as number) : 0;
+    d.rotation.y += (target - d.rotation.y) * 0.16;
+  }
 
   for (const p of rig.frontWheelPivots) p.rotation.y = -v.steerAngle * 0.45;
   for (const w of rig.wheelMeshes) w.rotation.x = v.wheelSpin;
