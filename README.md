@@ -1,4 +1,4 @@
-# Chrome Harbor Co-op
+# Harbor Heat '86
 
 A low-poly **Cyberpunk Port Town** co-op sandbox built for a small community of **<8 friends** (2–3 online at once), powered by Three.js + TypeScript + Vite.
 
@@ -28,7 +28,7 @@ npm run build           # Production Vite bundle
 
 ## Project Status
 
-We are in **Milestone 1** of our 3-Milestone Roadmap. The legacy Sub Rosa / MMO code is gone; the game is one unified **Chrome Harbor Sandbox**.
+We are in **Milestone 1** of our 3-Milestone Roadmap. The legacy Sub Rosa / MMO code is gone; the game is one unified **Harbor Heat Sandbox**.
 
 - **Playable now:** Two-Zone Bay Map (Outskirts Garage Bays, Harbor Canal, 3 Exit Bridges w/ Green/Red Status Gantries, Secret Canal Stunt Crossing, Multi-Level Parking Garage → Scaffolding Bridge → Rooftop Sky-Ramp), 5 vehicle classes, walkable interiors, `[M]` Scouting Map + Top Compass Bar, Burner Phone (`[P]`), Hideout Terminal (`[U]`), freight/recycling/night-cab jobs, chop shop, 4 tiered heists, hideout racks, Clean/Dirty cash with rent & Loan Shark Debt, the Chrome Alley **Fence** (sell stash crates) and hideout cash drop, police heat & bridge roadblocks, rival street gangs, and local room sync. District, gang, and debt names are placeholders.
 - **Next up (Milestone 1):** Corner GPS minimap (ADR-011), expand to **8 personal Garage Bays**, add **Schedule I** loops (Burner-Deck orders, alley dead-drops, nighttime curfew bonus, front business laundering, NPC runners/techs), and add **Cartel Pilots Wanted** arcade smuggler aircraft + cargo weight physics.

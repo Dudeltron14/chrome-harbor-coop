@@ -3,7 +3,7 @@ import { validateCitySpatialInvariants } from './spatialValidator';
 
 const report = validateCitySpatialInvariants(CITY_CONFIG);
 
-console.log('=== CHROME HARBOR CO-OP — TWO-ZONE SPATIAL VALIDATION REPORT ===');
+console.log("=== HARBOR HEAT '86 — TWO-ZONE SPATIAL VALIDATION REPORT ===");
 console.log(
   `Checked: ${report.checkedBuildings} buildings (${report.checkedInteriors} walkable hero interiors), ${report.checkedDecks} garage decks, ${report.checkedPillars} pillars, ${report.checkedRamps} ramps, ${report.checkedBridges} bridges, ${report.checkedGantries} gantries, ${report.checkedSpawns} spawns.`
 );

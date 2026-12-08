@@ -26,7 +26,7 @@ export type HudPanelId = 'phone' | 'hideout' | 'map' | 'help' | 'debug';
 
 declare global {
   interface Window {
-    __CHROME_HARBOR_DEBUG__?: {
+    __HARBOR_HEAT_DEBUG__?: {
       setVerificationView: (target: DebugTargetId | null, angle?: DebugAngleId) => void;
       /** Capture hook: free camera pose [x,y,z,lookX,lookY,lookZ] or null to release */
       setFreePose: (pose: number[] | null) => void;
@@ -50,9 +50,9 @@ declare global {
   }
 }
 
-export function mountChromeHarborGame(container: HTMLElement): () => void {
+export function mountHarborHeatGame(container: HTMLElement): () => void {
   const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room') || 'chrome-harbor-01';
+  const roomId = params.get('room') || 'harbor-heat-01';
   const wsUrl = params.get('ws') || undefined;
   const showDebug = params.get('debug') === '1';
 
@@ -345,7 +345,7 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
     postFx.render();
   };
 
-  window.__CHROME_HARBOR_DEBUG__ = {
+  window.__HARBOR_HEAT_DEBUG__ = {
     setVerificationView: (target, angle = 'approach') => {
       cameraRig.setVerificationView(target, angle);
       renderOnce();

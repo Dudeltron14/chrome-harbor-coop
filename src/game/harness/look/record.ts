@@ -35,7 +35,7 @@ class Driver {
   constructor(private page: Page) {}
 
   async run(cmd: HarnessCommand): Promise<CommandResponse> {
-    const res = (await this.page.evaluate((c) => window.__CHROME_HARBOR_DEBUG__!.runCommand(c), cmd)) as CommandResponse;
+    const res = (await this.page.evaluate((c) => window.__HARBOR_HEAT_DEBUG__!.runCommand(c), cmd)) as CommandResponse;
     if (!res.ok) throw new Error(`${cmd.cmd} failed: ${res.error}`);
     return res;
   }
@@ -153,8 +153,8 @@ async function main(): Promise<void> {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.error('pageerror:', e.message));
     await page.goto(`${base}/?paused=1&room=rec-${Date.now()}`);
-    await page.waitForFunction(() => Boolean(window.__CHROME_HARBOR_DEBUG__), null, { timeout: 60_000 });
-    await page.evaluate(() => window.__CHROME_HARBOR_DEBUG__!.renderNow());
+    await page.waitForFunction(() => Boolean(window.__HARBOR_HEAT_DEBUG__), null, { timeout: 60_000 });
+    await page.evaluate(() => window.__HARBOR_HEAT_DEBUG__!.renderNow());
     const d = new Driver(page);
     await d.caption(`AI agent plays: ${name}`);
     await d.wait(1.5);

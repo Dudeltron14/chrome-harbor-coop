@@ -125,7 +125,7 @@ export class GameSimulation {
   private chopShopCooldownSec = 0;
   private freightJobIdx = 0;
 
-  constructor(roomId = 'chrome-harbor-01', wsUrl?: string) {
+  constructor(roomId = 'harbor-heat-01', wsUrl?: string) {
     this.staticColliders = buildSolidColliders(this.city);
     this.spatialReport = validateCitySpatialInvariants(this.city);
 
@@ -635,7 +635,7 @@ export class GameSimulation {
       this.items.push(createItem('cyber_stash', { x: mezzSecret.x, y: mezzSecret.baseY + 0.25, z: mezzSecret.z }));
     }
 
-    this.sandbox.pushEvent('Welcome to Chrome Harbor. [P] Phone · [U] Hideout · [M] Map · [H] Controls', 'gold');
+    this.sandbox.pushEvent('Welcome to Harbor City, 1986. [P] Phone · [U] Hideout · [M] Map · [H] Controls', 'gold');
   }
 
   public step(input: PlayerInput, dt: number): void {

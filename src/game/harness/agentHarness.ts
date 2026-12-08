@@ -10,7 +10,7 @@ import { GameSimulation } from '../sim/simulation';
 /**
  * Headless Agent Play Harness
  * ---------------------------
- * Wraps the authoritative GameSimulation so an AI agent (or a test) can play Chrome Harbor
+ * Wraps the authoritative GameSimulation so an AI agent (or a test) can play Harbor Heat
  * without a browser: read a compact JSON observation, press buttons, hold raw inputs, and
  * use a road-graph autopilot (`goto`) to travel between named points of interest.
  *

@@ -11,7 +11,7 @@ export interface StuntContext {
 }
 
 /**
- * Chrome Harbor unified Sandbox session: HUD event log + stunt records.
+ * Harbor Heat unified Sandbox session: HUD event log + stunt records.
  * (Replaces the old multi-mode ModeManager — there is only one mode.)
  */
 export class SandboxSession {

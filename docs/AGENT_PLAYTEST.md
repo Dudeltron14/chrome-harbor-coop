@@ -1,6 +1,6 @@
 # Agent Playtest Harness
 
-A headless way for an AI agent (or a test) to **play Chrome Harbor**: no browser, no rendering. It drives the real `GameSimulation` through the same `PlayerInput` the keyboard produces, so anything the harness can do, a player can do.
+A headless way for an AI agent (or a test) to **play Harbor Heat**: no browser, no rendering. It drives the real `GameSimulation` through the same `PlayerInput` the keyboard produces, so anything the harness can do, a player can do.
 
 Code lives in `src/game/harness/`:
 
@@ -70,7 +70,7 @@ When you add a hustle or change a loop, add a scenario for it.
 - Compass bearings: `0` = North (toward the city core, −Z), `90` = East (+X), matching the HUD compass bar.
 - The Outskirts (south of the canal) are safe: heat cools there and police can't bust you.
 - Items given to you land in an empty hand slot; switch to it (`press slot_2`) before using it.
-- What's **not** covered: rendering, HUD layout, camera, and multiplayer sync. Check those in the browser (`npm run dev`, `?debug=1`, `window.__CHROME_HARBOR_DEBUG__`).
+- What's **not** covered: rendering, HUD layout, camera, and multiplayer sync. Check those in the browser (`npm run dev`, `?debug=1`, `window.__HARBOR_HEAT_DEBUG__`).
 
 ---
 

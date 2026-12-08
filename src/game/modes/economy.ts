@@ -2,7 +2,9 @@ import { RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
 import { FREIGHT_JOBS, REAL_ESTATE_TIERS, WORK_WEEK_RENT } from '../data/economyConfig';
 import type { CareerEconomyState, CityConfig, UtilityToolId } from '../data/types';
 
-const STORAGE_KEY = 'chrome_harbor_sandbox_v1';
+const STORAGE_KEY = 'harbor_heat_save_v1';
+/** Saves written before the Harbor Heat '86 rename; read once so nobody loses progress. */
+const LEGACY_STORAGE_KEY = 'chrome_harbor_sandbox_v1';
 
 export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
   return {
@@ -38,7 +40,7 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
 export function loadCareerFromStorage(bayIndex = 1): CareerEconomyState {
   if (typeof localStorage === 'undefined') return createInitialCareerState(bayIndex);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return createInitialCareerState(bayIndex);
     const parsed = JSON.parse(raw) as Partial<CareerEconomyState> & { syndicateDebt?: number; ownedVehicleArchetypes?: unknown };
     // Migrate pre-rename saves (Syndicate Debt -> Loan Shark Debt)
@@ -345,7 +347,7 @@ export function hireAiFleetTruck(state: CareerEconomyState): { ok: boolean; msg:
   state.cleanCash -= cost;
   state.aiFleetCount++;
   saveCareerToStorage(state);
-  return { ok: true, msg: `Dispatched AI Company Van #${state.aiFleetCount} across Chrome Harbor!` };
+  return { ok: true, msg: `Dispatched AI Company Van #${state.aiFleetCount} across Harbor City!` };
 }
 
 export function startNextFreightJob(state: CareerEconomyState, index: number): { ok: boolean; msg: string } {

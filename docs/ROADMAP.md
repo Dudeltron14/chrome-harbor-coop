@@ -5,7 +5,7 @@
 ---
 
 ## Milestone 1 — Cyberpunk Pivot, Schedule I Core & Smuggler Aviation
-**Goal:** Strip all Sub Rosa & MMO legacy code, re-theme into **Chrome Harbor**, and land the core Schedule I + Cartel Pilots Wanted sandbox loop.
+**Goal:** Strip all Sub Rosa & MMO legacy code, re-theme into **Harbor Heat**, and land the core Schedule I + Cartel Pilots Wanted sandbox loop.
 
 - [x] **Clean Cut (Sub Rosa & MMO Removal)**
   - [x] Delete `dealMode.ts` and `eliminatorMode.ts`; collapse `modeManager.ts` / `modeConfig.ts` into a single Sandbox session (`modes/sandbox.ts` + `data/economyConfig.ts`).

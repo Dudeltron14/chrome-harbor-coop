@@ -1,6 +1,6 @@
-import { mountChromeHarborGame } from './game';
+import { mountHarborHeatGame } from './game';
 
 const container = document.getElementById('app');
 if (container) {
-  mountChromeHarborGame(container);
+  mountHarborHeatGame(container);
 }

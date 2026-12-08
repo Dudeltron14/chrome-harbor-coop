@@ -27,7 +27,7 @@ export interface CommandResponse {
 }
 
 export const HELP = {
-  about: 'Chrome Harbor headless agent harness. Send JSON commands; each response includes a fresh observation (obs).',
+  about: 'Harbor Heat headless agent harness. Send JSON commands; each response includes a fresh observation (obs).',
   commands: {
     observe: '{cmd:"observe", radius?:45} — what you see: player, vehicle, wallet, heat, job, prompt, new events, nearby vehicles/items/agents/places',
     pois: '{cmd:"pois"} — every named place you can goto (interiors, heists, freight/chop/recycling/taxi, fronts, secret stashes, bridges, bays)',

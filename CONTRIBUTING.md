@@ -1,4 +1,4 @@
-# Contributing to Chrome Harbor Co-op
+# Contributing to Harbor Heat '86
 
 Welcome! This project is co-developed by a small group of friends and their AI coding agents. To keep `main` always playable and clean, **direct pushes to `main` are blocked** — all changes go through Pull Requests.
 

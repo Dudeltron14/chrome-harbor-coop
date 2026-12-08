@@ -58,7 +58,7 @@ const server = createServer((req, res) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`Chrome Harbor agent harness listening on http://127.0.0.1:${port} (seed: ${seed ?? 'random'})`);
+  console.log(`Harbor Heat agent harness listening on http://127.0.0.1:${port} (seed: ${seed ?? 'random'})`);
 });
 
 const shutdown = () => {

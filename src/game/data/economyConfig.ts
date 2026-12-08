@@ -1,6 +1,6 @@
-/** Chrome Harbor unified Sandbox — static title text + economy tables (rent, real estate, freight jobs). */
+/** Harbor Heat unified Sandbox — static title text + economy tables (rent, real estate, freight jobs). */
 export const SANDBOX_INFO = {
-  title: 'CHROME HARBOR',
+  title: "HARBOR HEAT '86",
   subtitle: 'Build your hideout, haul freight, drive a cab, clean up the streets, or pull a heist.',
 };
 

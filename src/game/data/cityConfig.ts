@@ -1,13 +1,13 @@
 import type { CityConfig } from './types';
 
 /**
- * CHROME HARBOR — 480m x 360m Two-Zone Extraction & Freight Map
+ * HARBOR CITY — 480m x 360m Two-Zone Extraction & Freight Map
  * - Zone B (Urban Hub): z in [-178, +72] across 5 Named Districts
  * - Harbor / Canal Channel: z in [+72, +104] (32m water gap, y = -1.8)
  * - Zone A (Outskirts Settlement & Hideout Territory): z in [+104, +178]
  */
 export const CITY_CONFIG: CityConfig = {
-  name: 'CHROME HARBOR',
+  name: 'HARBOR CITY',
   worldHalfX: 236,
   worldHalfZ: 178,
   canalMinZ: 72,

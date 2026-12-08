@@ -7,7 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { CityConfig } from '../data/types';
 
 /**
- * Chrome Harbor lighting engine — 1980s harbor town with a full day/night cycle.
+ * Harbor Heat lighting engine — 1980s harbor town with a full day/night cycle.
  *
  * One 24 h clock (driven by the game's day timer) moves the sun, colours the sky, fog and
  * ambient light from keyframes (pastel morning, hard noon, golden hour, magenta sunset,

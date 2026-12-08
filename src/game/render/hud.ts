@@ -72,7 +72,7 @@ export class GameHUD {
     this.compassBar.className = 'sr-compass';
     this.root.appendChild(this.compassBar);
 
-    // Top-Left: Chrome Harbor Sandbox Header + Active Freight / Raid + Event Feed
+    // Top-Left: Harbor Heat Sandbox Header + Active Freight / Raid + Event Feed
     this.topLeft = document.createElement('div');
     this.topLeft.className = 'sr-panel sr-top-left';
     const modeRow = document.createElement('div');
@@ -137,7 +137,7 @@ export class GameHUD {
     this.mapModal.style.display = 'none';
     this.mapModal.innerHTML = `
       <div class="sr-modal-head">
-        <span>CHROME HARBOR — FOLDED SCOUTING MAP (Click to pin callout)</span>
+        <span>HARBOR CITY — FOLDED SCOUTING MAP (Click to pin callout)</span>
         <button class="sr-btn sr-btn-sm" id="sr-map-close">CLOSE [M]</button>
       </div>
     `;
@@ -216,7 +216,7 @@ export class GameHUD {
     this.helpModal.className = 'sr-modal sr-help';
     this.helpModal.style.display = 'none';
     this.helpModal.innerHTML = `
-      <div class="sr-modal-head"><span>CHROME HARBOR // FIELD MANUAL</span><button class="sr-btn sr-btn-sm" id="sr-help-close">CLOSE [H]</button></div>
+      <div class="sr-modal-head"><span>HARBOR HEAT '86 // FIELD MANUAL</span><button class="sr-btn sr-btn-sm" id="sr-help-close">CLOSE [H]</button></div>
       <div class="sr-help-grid">
         <div><b>W / S / A / D</b></div><div>Drive / Steer (or Walk + Strafe on foot with Mouse-Look)</div>
         <div><b>SPACE / SHIFT</b></div><div>Handbrake Drift / Turbo Boost (Sprint on foot)</div>
@@ -411,7 +411,7 @@ export class GameHUD {
   private renderPhoneModal(snap: SimSnapshot): void {
     const c = snap.career;
     this.phoneModal.innerHTML = `
-      <div class="sr-modal-head"><span>CHROME HARBOR BURNER-DECK // ENCRYPTED LINE</span><button class="sr-btn sr-btn-sm" id="sr-p-close">CLOSE [P]</button></div>
+      <div class="sr-modal-head"><span>HARBOR HEAT '86 BURNER PHONE // ENCRYPTED LINE</span><button class="sr-btn sr-btn-sm" id="sr-p-close">CLOSE [P]</button></div>
       <div class="sr-phone-screen">
         <div>BAY ${c.bayIndex} · CLEAN <b>$${c.cleanCash.toLocaleString()}</b> · DIRTY <b>$${c.dirtyCash.toLocaleString()}</b> · HEAT <b>${c.heat}/5</b></div>
         ${c.activeRaid ? `<div class="sr-tone-alert" style="margin-top:6px">RAID ALERT: ${c.activeRaid.frontName} (${Math.ceil(c.activeRaid.timeRemainingSec)}s)!</div>` : ''}
