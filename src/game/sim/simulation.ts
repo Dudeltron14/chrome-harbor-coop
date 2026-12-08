@@ -635,7 +635,7 @@ export class GameSimulation {
       this.items.push(createItem('cyber_stash', { x: mezzSecret.x, y: mezzSecret.baseY + 0.25, z: mezzSecret.z }));
     }
 
-    this.sandbox.pushEvent('Welcome to Harbor City, 1986. [P] Phone · [U] Hideout · [M] Map · [H] Controls', 'gold');
+    this.sandbox.pushEvent('Welcome to Harbor City, 1986. Check your phone [P] for work.', 'gold');
   }
 
   public step(input: PlayerInput, dt: number): void {

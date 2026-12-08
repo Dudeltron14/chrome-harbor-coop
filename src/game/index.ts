@@ -327,17 +327,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
     for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
 
-    if (snap.career.pinnedWaypoint) {
-      cityScene.waypointBeacon.visible = true;
-      cityScene.waypointBeacon.position.set(snap.career.pinnedWaypoint.x, 0, snap.career.pinnedWaypoint.z);
-      const marker = cityScene.waypointBeacon.getObjectByName('wpMarker');
-      if (marker) {
-        marker.position.y = 6 + Math.sin(sim.elapsedSec * 2.2) * 0.6;
-        marker.rotation.y = sim.elapsedSec * 1.4;
-      }
-    } else {
-      cityScene.waypointBeacon.visible = false;
-    }
+    cityScene.updateWaypoint(snap.career.pinnedWaypoint, snap.localAgent.pos, sim.elapsedSec);
 
     hud.update(snap);
   };

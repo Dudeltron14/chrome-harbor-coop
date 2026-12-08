@@ -11,6 +11,8 @@ export interface BuiltCityScene {
   root: THREE.Group;
   secretBeacons: THREE.Mesh[];
   waypointBeacon: THREE.Group;
+  /** Places/animates the objective beacon and refreshes its name + distance plate (null hides it). */
+  updateWaypoint: (wp: { label: string; x: number; z: number } | null, from: { x: number; z: number }, t: number) => void;
   bridgeHandles: Map<string, BridgeVisualHandle>;
   rackGroup: THREE.Group;
   updateRacks: (racks: HideoutRackState[]) => void;
@@ -823,29 +825,129 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     }
   };
 
-  // 13. Dynamic Waypoint Beacon
-  const makeBeacon = (color: number) => {
-    const g = new THREE.Group();
-    // Tall additive light column (ignores fog) so the current objective reads from across the bay
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.5, 1.3, 70, 8, 1, true),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
-    );
-    beam.position.y = 35;
-    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.14, 8, 24), new THREE.MeshBasicMaterial({ color, fog: false }));
-    baseRing.rotation.x = Math.PI / 2;
-    baseRing.position.y = 0.15;
-    // Floating low-poly diamond (bobs + spins in the render loop via its name)
-    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), new THREE.MeshBasicMaterial({ color: 0xffd23f, fog: false }));
-    marker.scale.set(1, 1.6, 1);
-    marker.position.y = 6;
-    marker.name = 'wpMarker';
-    g.add(beam, baseRing, marker);
-    g.visible = false;
-    return g;
-  };
-  const waypointBeacon = makeBeacon(0x38bdf8);
+  // 13. Dynamic Waypoint Beacon: tall pink/gold neon column, a spinning chevron and a
+  // screen-facing destination plate (name + distance) in the HUD palette.
+  const waypointBeacon = new THREE.Group();
+  waypointBeacon.visible = false;
+  const additive = (color: number, opacity: number) =>
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+  const beamOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 80, 8, 1, true), additive(0xff4f9a, 0.3));
+  beamOuter.position.y = 40;
+  const beamCore = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 80, 6, 1, true), additive(0xffd23f, 0.75));
+  beamCore.position.y = 40;
+  const padRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.8, 0.22, 6, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffd23f, fog: false, toneMapped: false })
+  );
+  padRing.rotation.x = Math.PI / 2;
+  padRing.position.y = 0.18;
+  const padFence = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 1.6, 28, 1, true), additive(0xff4f9a, 0.42));
+  padFence.position.y = 0.8;
+  // Downward chevron, extruded so it reads as a solid neon arrow from any side
+  const chev = new THREE.Shape();
+  chev.moveTo(-1.6, 1.2);
+  chev.lineTo(0, -0.6);
+  chev.lineTo(1.6, 1.2);
+  chev.lineTo(1.6, 0.2);
+  chev.lineTo(0, -1.6);
+  chev.lineTo(-1.6, 0.2);
+  chev.closePath();
+  const chevGeo = new THREE.ExtrudeGeometry(chev, { depth: 0.45, bevelEnabled: false });
+  chevGeo.translate(0, 0, -0.225);
+  const chevMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, fog: false, toneMapped: false, depthTest: false });
+  const marker = new THREE.Group();
+  marker.name = 'wpMarker';
+  const chevA = new THREE.Mesh(chevGeo, chevMat);
+  const chevB = new THREE.Mesh(chevGeo, new THREE.MeshBasicMaterial({ color: 0xff4f9a, fog: false, toneMapped: false, depthTest: false }));
+  chevB.position.y = 1.5;
+  chevB.scale.setScalar(0.8);
+  chevA.renderOrder = chevB.renderOrder = 998;
+  marker.add(chevA, chevB);
+  marker.position.y = 7;
+  waypointBeacon.add(beamOuter, beamCore, padRing, padFence, marker);
   root.add(waypointBeacon);
 
-  return { root, secretBeacons, waypointBeacon, bridgeHandles, rackGroup, updateRacks };
+  // Destination plate: canvas sprite, constant on-screen size, redrawn only when its text changes
+  let plateKey = '';
+  let plate: THREE.Sprite | null = null;
+  let plateCanvas: HTMLCanvasElement | null = null;
+  let plateTex: THREE.CanvasTexture | null = null;
+  if (typeof document !== 'undefined') {
+    plateCanvas = document.createElement('canvas');
+    plateCanvas.width = 512;
+    plateCanvas.height = 128;
+    plateTex = new THREE.CanvasTexture(plateCanvas);
+    plateTex.colorSpace = THREE.SRGBColorSpace;
+    plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: plateTex, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false, transparent: true }));
+    plate.center.set(0.5, 0);
+    plate.scale.set(0.34, 0.085, 1);
+    plate.position.y = 10.5;
+    plate.renderOrder = 999;
+    waypointBeacon.add(plate);
+  }
+  const drawPlate = (kicker: string, name: string, dist: string) => {
+    if (!plateCanvas || !plateTex) return;
+    const ctx = plateCanvas.getContext('2d');
+    if (!ctx) return;
+    const W = plateCanvas.width;
+    const H = plateCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+    // Hard-edged plate: dark body, pink kicker band, gold side bar, drop shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(8, 10, W - 8, H - 30);
+    ctx.fillStyle = 'rgba(18,10,32,0.92)';
+    ctx.fillRect(0, 0, W - 8, H - 38);
+    ctx.fillStyle = '#ff4f9a';
+    ctx.fillRect(0, 0, W - 8, 30);
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(0, 0, 10, H - 38);
+    ctx.font = 'bold 26px Bahnschrift, "Arial Narrow", Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#160b24';
+    ctx.fillText(kicker, 22, 16);
+    ctx.textAlign = 'right';
+    ctx.fillText(dist, W - 22, 16);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd23f';
+    const label = name.toUpperCase();
+    let size = 40;
+    ctx.font = `italic 900 ${size}px "Arial Black", Impact, sans-serif`;
+    while (ctx.measureText(label).width > W - 52 && size > 20) {
+      size -= 2;
+      ctx.font = `italic 900 ${size}px "Arial Black", Impact, sans-serif`;
+    }
+    ctx.fillText(label, 22, 61);
+    // Pointer notch under the plate, down toward the chevron
+    ctx.fillStyle = 'rgba(18,10,32,0.92)';
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 16, H - 38);
+    ctx.lineTo(W / 2 + 16, H - 38);
+    ctx.lineTo(W / 2, H - 14);
+    ctx.fill();
+    plateTex.needsUpdate = true;
+  };
+
+  const updateWaypoint = (wp: { label: string; x: number; z: number } | null, from: { x: number; z: number }, t: number) => {
+    if (!wp) {
+      waypointBeacon.visible = false;
+      return;
+    }
+    waypointBeacon.visible = true;
+    waypointBeacon.position.set(wp.x, 0, wp.z);
+    marker.position.y = 7 + Math.sin(t * 2.2) * 0.5;
+    marker.rotation.y = t * 1.4;
+    const dist = Math.hypot(wp.x - from.x, wp.z - from.z);
+    if (plate) plate.visible = dist > 9;
+    const m = /^([A-Z ]+):\s*(.*)$/.exec(wp.label);
+    const kicker = m ? m[1].trim() : 'WAYPOINT';
+    const name = m ? m[2] : wp.label;
+    const distStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)} KM` : `${Math.round(dist / 5) * 5} M`;
+    const key = `${kicker}|${name}|${distStr}`;
+    if (key !== plateKey) {
+      plateKey = key;
+      drawPlate(kicker, name, distStr);
+    }
+  };
+
+  return { root, secretBeacons, waypointBeacon, updateWaypoint, bridgeHandles, rackGroup, updateRacks };
 }
