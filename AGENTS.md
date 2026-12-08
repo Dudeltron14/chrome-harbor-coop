@@ -91,6 +91,7 @@ src/
 - **`docs/DESIGN_DECISIONS.md`** — Full Architecture Decision Records (ADR-001 through ADR-011) capturing every decision from the pivot interview, including the file-by-file Legacy Cut List.
 - **`docs/ROADMAP.md`** — The 3 Playable Milestones with checklists and acceptance criteria.
 - **`CONTRIBUTING.md`** — Branching, Pull Request rules, and CI workflow.
+- **`docs/AGENT_SKILLS.md`** — Project skills in `.claude/skills/` (grill-me, grill-with-docs, gauntlet-loop, earshot, real-sound, …) and how to use each.
 - **`docs/AGENT_PLAYTEST.md`** — Headless agent harness: play the game from the CLI (`npm run agent:serve` + `npm run agent -- <cmd>`) and run playable scenario tests (`npm run test:scenarios`). `npm run look` lets agents see models/UI/scenes and analyse sounds. Project skill: `.claude/skills/playtest-chrome-harbor/`.
 
 ---
