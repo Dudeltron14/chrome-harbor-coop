@@ -1,13 +1,25 @@
 # Harbor Heat '86
 
-A low-poly **Cyberpunk Port Town** co-op sandbox built for a small community of **<8 friends** (2–3 online at once), powered by Three.js + TypeScript + Vite.
+A low-poly **1980s harbor crime town** co-op sandbox set in Harbor City, built for a small community of **<8 friends** (2–3 online at once), powered by Three.js + TypeScript + Vite.
 
 > **Internal Motto: *"Play Your Way"***
-> Raise exotic aquaculture fish, breed indoor hydroponic genetics, purify cyber-stims, fly an arcade smuggler plane to offshore barges, run a shady cyberpunk trading card & appraisal shop, haul legit neon freight, or pull off armed bank heists and bridge escapes — with zero FOMO and zero forced dependencies.
+> Raise exotic aquaculture fish, breed indoor hydroponic genetics, purify cyber-stims, fly an arcade smuggler plane to offshore barges, run a shady trading card & appraisal shop, haul legit freight, or pull off armed bank heists and bridge escapes — with zero FOMO and zero forced dependencies.
 
 ---
 
-## Quick Start
+## Play It Now (Windows, One Click)
+
+1. Install [Node.js](https://nodejs.org) (LTS) once.
+2. Download this repo (green **Code** button > **Download ZIP**, then unzip) or `git clone` it.
+3. Double-click **`launch-harbor-heat.cmd`**.
+
+The first launch installs dependencies (about a minute). Every launch builds the latest code and opens the game in your browser at `http://127.0.0.1:4175/`. Close the launcher window to stop the game. Press **[H]** in game for controls.
+
+On macOS/Linux: `npm install && npx vite build && node launch-server.mjs`.
+
+---
+
+## Quick Start (Developers)
 
 ```bash
 npm install
