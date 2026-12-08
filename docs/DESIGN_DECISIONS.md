@@ -114,3 +114,11 @@ This document records every locked design decision made for **Chrome Harbor Co-o
 - **Decision:** Add a **corner GPS minimap** as a quality-of-life feature. Players set a **waypoint on the minimap**, and the minimap draws a **pathfinding route** to it. The minimap **replaces** the diegetic folded-paper `[M]` Scouting Map **and** the 3D waypoint light-beam; both are removed in the same PR that ships the minimap (not before, so navigation never has a gap). The Top Compass Bar, neon landmarks, and Bridge Status Gantries stay.
 - **Rationale:** GPS-style navigation is expected quality of life in a cyberpunk driving/heist game, and the crew preferred it over sightline-only navigation.
 - **Considered Options:** In-world neon route line + compass arrow (no corner map); corner minimap that is opt-in/off by default; keeping `[M]` alongside the minimap. Chose a single always-available corner minimap to keep one navigation surface.
+
+---
+
+## ADR-012: 1980s Visual Style Replaces Cyberpunk Neon (Supersedes ADR-003's Art Direction)
+- **Status:** Proposed
+- **Decision:** Chrome Harbor's look becomes a **low-poly 1980s harbor town** instead of cyberpunk: pastel facades, period storefront neon, sodium-vapour street lamps, 1980s wardrobe (sport jackets over tees, jeans, aviators) and a full **day/night cycle** driven by the in-game clock (pastel morning, hard noon, golden hour, magenta sunset, navy night). No flying traffic, rain-slick chrome or cyberware visuals. ADR-003's **map layout** (Outskirts / Canal & Crossings / City Core / Offshore) is unchanged; only the art direction changes.
+- **Rationale:** A convincing cyberpunk look needs a large asset and VFX budget the crew can't emulate with procedural low-poly geometry. A 1980s style reads well with simple shapes, flat colours and good lighting, and is far cheaper to build and keep consistent.
+- **Considered Options:** Keep cyberpunk and invest in a neon/VFX pass (rejected: too expensive to reach AA quality); realistic modern day (rejected: less identity than the 1980s).

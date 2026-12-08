@@ -375,6 +375,12 @@ export function payLoanSharkDebt(state: CareerEconomyState, amount?: number): { 
   };
 }
 
+/** In-world hour as a float in [0, 24): a full city day (dayLengthSec) runs 06:00 to 06:00. */
+export function gameHours(state: Pick<CareerEconomyState, 'dayTimeSec' | 'dayLengthSec'>): number {
+  const frac = Math.min(0.9999, Math.max(0, state.dayTimeSec / state.dayLengthSec));
+  return (6 + frac * 24) % 24;
+}
+
 /** In-world 24h clock: a full city day (dayLengthSec) runs 06:00 to 06:00. */
 export function formatGameClock(state: Pick<CareerEconomyState, 'dayTimeSec' | 'dayLengthSec'>): string {
   const frac = Math.min(0.9999, Math.max(0, state.dayTimeSec / state.dayLengthSec));

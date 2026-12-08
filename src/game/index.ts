@@ -15,6 +15,8 @@ import {
 } from './render/entityMeshes';
 import { GameHUD } from './render/hud';
 import { buildCityScene } from './render/sceneBuilder';
+import { createPostFx, createSkyDome, createTimeOfDayLighting } from './render/atmosphere';
+import { gameHours } from './modes/economy';
 import { createEmptyPlayerInput } from './sim/botAI';
 import { GameSimulation } from './sim/simulation';
 import { AgentHarness } from './harness/agentHarness';
@@ -26,6 +28,10 @@ declare global {
   interface Window {
     __CHROME_HARBOR_DEBUG__?: {
       setVerificationView: (target: DebugTargetId | null, angle?: DebugAngleId) => void;
+      /** Capture hook: free camera pose [x,y,z,lookX,lookY,lookZ] or null to release */
+      setFreePose: (pose: number[] | null) => void;
+      /** Pin the lighting clock to an hour (0-24) or null to follow the game clock */
+      setHour: (hour: number | null) => void;
       setHudVisible: (visible: boolean) => void;
       resetWorld: () => void;
       setHeat: (heat: number) => void;
@@ -64,30 +70,15 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xc9d6df);
-  scene.fog = new THREE.FogExp2(0xc9d6df, 0.0018);
-
-  const hemi = new THREE.HemisphereLight(0xe6f0fa, 0x918a7e, 1.08);
-  scene.add(hemi);
-
-  const sun = new THREE.DirectionalLight(0xfff3db, 1.75);
-  sun.position.set(-95, 145, 115);
-  sun.castShadow = true;
-  sun.shadow.mapSize.width = 2048;
-  sun.shadow.mapSize.height = 2048;
-  sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = 480;
-  const d = 230;
-  sun.shadow.camera.left = -d;
-  sun.shadow.camera.right = d;
-  sun.shadow.camera.top = d;
-  sun.shadow.camera.bottom = -d;
-  sun.shadow.bias = -0.0004;
-  scene.add(sun);
-
-  const fillLight = new THREE.DirectionalLight(0xa5d2ff, 0.6);
-  fillLight.position.set(110, 65, -90);
-  scene.add(fillLight);
+  const skyDome = createSkyDome();
+  scene.add(skyDome);
+  const lighting = createTimeOfDayLighting(scene, renderer, skyDome);
+  // ?hour=19.5 pins the lighting clock (captures/debug); otherwise it follows the in-game day clock
+  let hourOverride: number | null = params.get('hour') !== null ? Number(params.get('hour')) : null;
+  const updateLighting = () => {
+    const focus = sim.getLocalAgent().pos;
+    lighting.update(hourOverride ?? gameHours(sim.career), new THREE.Vector3(focus.x, 0, focus.z));
+  };
 
   // 3. Build Two-Zone Bay Map from declarative CityConfig
   const cityScene = buildCityScene(sim.city);
@@ -95,6 +86,7 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
 
   // 4. Camera Rig & Diegetic HUD
   const cameraRig = new CameraRig((container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight));
+  const postFx = createPostFx(renderer, scene, cameraRig.camera);
   const hud = new GameHUD(
     container,
     sim.city,
@@ -193,6 +185,7 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
     renderer.setSize(w, h);
+    postFx.setSize(w, h);
     cameraRig.setAspect(w / h);
   };
   window.addEventListener('resize', onResize);
@@ -347,12 +340,22 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
   const renderOnce = () => {
     syncSceneMeshes();
     cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], 1 / 60);
-    renderer.render(scene, cameraRig.camera);
+    skyDome.position.copy(cameraRig.camera.position);
+    updateLighting();
+    postFx.render();
   };
 
   window.__CHROME_HARBOR_DEBUG__ = {
     setVerificationView: (target, angle = 'approach') => {
       cameraRig.setVerificationView(target, angle);
+      renderOnce();
+    },
+    setHour: (hour) => {
+      hourOverride = hour;
+      renderOnce();
+    },
+    setFreePose: (pose) => {
+      cameraRig.freePose = pose ? { pos: new THREE.Vector3(pose[0], pose[1], pose[2]), lookAt: new THREE.Vector3(pose[3], pose[4], pose[5]) } : null;
       renderOnce();
     },
     setHudVisible: (visible) => {
@@ -442,7 +445,9 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
     }
     syncSceneMeshes();
     cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], frameDt);
-    renderer.render(scene, cameraRig.camera);
+    skyDome.position.copy(cameraRig.camera.position);
+    updateLighting();
+    postFx.render();
   };
 
   renderOnce();

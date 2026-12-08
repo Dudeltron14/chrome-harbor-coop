@@ -16,6 +16,7 @@ interface CameraPose {
 export class CameraRig {
   public readonly camera: THREE.PerspectiveCamera;
   public playMode: PlayCameraMode = 'chase';
+  public freePose: CameraPose | null = null;
   public debugPreset: { target: DebugTargetId; angle: DebugAngleId } | null = null;
   public isFirstPersonInterior = false;
 
@@ -118,6 +119,14 @@ export class CameraRig {
   }
 
   public update(localAgent: AgentState, localVehicle: VehicleState | null, fallbackCar: VehicleState, dt: number): void {
+    if (this.freePose) {
+      this.isFirstPersonInterior = false;
+      this.camera.fov = this.freePose.fov ?? 62;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.copy(this.freePose.pos);
+      this.camera.lookAt(this.freePose.lookAt);
+      return;
+    }
     if (this.debugPreset) {
       this.isFirstPersonInterior = false;
       const pose = this.getVerificationPose(this.debugPreset.target, this.debugPreset.angle, localVehicle ?? fallbackCar);

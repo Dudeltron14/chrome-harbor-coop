@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PALETTE, applyWindowUVs, createDistantSkyline, createNeonSign, createStreetLighting, createWindowMaterial, neonMaterial, eraGrade } from './atmosphere';
 import type { BridgeDef, BuildingDef, CityConfig, HideoutRackState, RampDef, StreetGantryDef } from '../data/types';
 
 export interface BridgeVisualHandle {
@@ -17,7 +18,7 @@ export interface BuiltCityScene {
 
 function flatMat(color: number, roughness = 0.82, metalness = 0.08): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
-    color,
+    color: eraGrade(color),
     roughness,
     metalness,
     flatShading: true,
@@ -128,7 +129,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   const hd = b.depth * 0.5;
   const h = b.height;
   const wallMat = flatMat(b.color, 0.84, 0.06);
-  const accentMat = flatMat(b.accentColor ?? 0xe6b43c, 0.45, 0.2);
+  const accentMat = neonMaterial(b.accentColor ?? 0xe6b43c, 2.6);
 
   // Interior floor slab flush at y = 0.03
   const floor = new THREE.Mesh(new THREE.BoxGeometry(b.width - t, 0.06, b.depth - t), flatMat(intr.floorColor, 0.9, 0.05));
@@ -165,7 +166,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     // Glowing doorway header strip
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(intr.doorWidth + 0.4, 0.26, t + 0.15),
-      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 0.65, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 2.6, flatShading: true })
     );
     glow.position.set(0, intr.doorHeight + 0.16, zPos);
     group.add(glow);
@@ -179,7 +180,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     if (lintelH > 0.1) addWall(xPos, intr.doorHeight + lintelH * 0.5, 0, t, lintelH, intr.doorWidth);
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(t + 0.15, 0.26, intr.doorWidth + 0.4),
-      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 0.65, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 2.6, flatShading: true })
     );
     glow.position.set(xPos, intr.doorHeight + 0.16, 0);
     group.add(glow);
@@ -196,6 +197,11 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
 
   if (intr.doorSide === 'east') addDoorWallEW(hw - t * 0.5);
   else addWall(hw - t * 0.5, h * 0.5, 0, t, h, b.depth);
+
+  addNeonDressing(group, b);
+  const interiorLight = new THREE.PointLight(b.accentColor ?? 0xffc878, 18, 26, 1.6);
+  interiorLight.position.set(0, Math.min(h - 0.8, 3.6), 0);
+  group.add(interiorLight);
 
   // Role-specific interior landmarks
   if (intr.role === 'bank_vault') {
@@ -234,6 +240,37 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   return group;
 }
 
+/** Corner neon tubes, a facade sign and rooftop beacon: gives every tower its own neon identity. */
+function addNeonDressing(group: THREE.Group, b: BuildingDef): void {
+  const seed = Math.abs(Math.floor(b.x * 7 + b.z * 13));
+  const col = b.accentColor ?? PALETTE.neon[seed % PALETTE.neon.length];
+  const col2 = PALETTE.neon[(seed + 2) % PALETTE.neon.length];
+  const tubeMat = neonMaterial(col2, 3);
+  if (b.height >= 9) {
+    for (const [sx, sz] of [[-1, -1], [1, 1]]) {
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(0.3, b.height - 4, 0.3), tubeMat);
+      tube.position.set(sx * (b.width / 2 + 0.1), 2.5 + (b.height - 4) / 2, sz * (b.depth / 2 + 0.1));
+      group.add(tube);
+    }
+  }
+  // Facade sign on the south (+z) face and, for wide towers, the east face.
+  const signW = Math.min(b.width - 2, 14);
+  if (signW >= 5 && b.height >= 6) {
+    const sign = createNeonSign(b.name, col, signW);
+    sign.position.set(0, Math.min(b.height - 2.5, 5.2 + (seed % 3) * 2.4), b.depth / 2 + 0.15);
+    group.add(sign);
+    if (b.depth - 2 >= 5) {
+      const side = createNeonSign(b.name, col2, Math.min(b.depth - 2, 14));
+      side.position.set(b.width / 2 + 0.15, Math.min(b.height - 2.5, 4.6 + (seed % 4) * 2), 0);
+      side.rotation.y = Math.PI / 2;
+      group.add(side);
+    }
+  }
+  const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), neonMaterial(0xff2030, 4));
+  beacon.position.set(b.width * 0.3, b.height + (b.crownHeight ?? 0) + 0.4, b.depth * 0.3);
+  group.add(beacon);
+}
+
 function createBuildingMesh(b: BuildingDef): THREE.Group {
   if (b.interior) return createHollowInteriorBuilding(b);
 
@@ -241,7 +278,8 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
   group.position.set(b.x, b.baseY, b.z);
 
   const bodyGeo = new THREE.BoxGeometry(b.width, b.height, b.depth);
-  const bodyMat = flatMat(b.color, 0.84, 0.06);
+  applyWindowUVs(bodyGeo, b.width, b.height, b.depth);
+  const bodyMat = createWindowMaterial(b.color, 1.25);
   const body = new THREE.Mesh(bodyGeo, bodyMat);
   body.position.y = b.height * 0.5;
   body.castShadow = true;
@@ -254,18 +292,9 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
   plinth.receiveShadow = true;
   group.add(plinth);
 
-  if (b.height >= 10) {
-    const winMat = flatMat(0x283542, 0.35, 0.35);
-    for (let y = 5.2; y < b.height - 2.2; y += 4.2) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.12, 1.55, b.depth + 0.12), winMat);
-      band.position.y = y;
-      group.add(band);
-    }
-  }
-
   if (b.accentColor) {
     const bandH = b.roofDriveable ? 0.55 : 1.1;
-    const accent = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.22, bandH, b.depth + 0.22), flatMat(b.accentColor, 0.45, 0.2));
+    const accent = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.22, bandH, b.depth + 0.22), neonMaterial(b.accentColor, 2.6));
     accent.position.y = b.height - bandH * 0.5 - 0.15;
     group.add(accent);
   }
@@ -273,7 +302,7 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
   if (b.crownHeight && b.crownInset && !b.roofDriveable) {
     const cw = Math.max(4, b.width - b.crownInset * 2);
     const cd = Math.max(4, b.depth - b.crownInset * 2);
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(cw, b.crownHeight, cd), bodyMat);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(cw, b.crownHeight, cd), flatMat(b.color, 0.84, 0.06));
     crown.position.y = b.height + b.crownHeight * 0.5;
     crown.castShadow = true;
     crown.receiveShadow = true;
@@ -289,6 +318,8 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
       group.add(ring);
     }
   }
+
+  addNeonDressing(group, b);
 
   if (b.roofDriveable) {
     const pad = new THREE.Mesh(new THREE.BoxGeometry(b.width - 0.8, 0.04, b.depth - 0.8), flatMat(0x52575e, 0.9, 0.05));
@@ -330,7 +361,7 @@ function createStreetGantryMesh(g: StreetGantryDef): THREE.Group {
   const hexStr = `#${g.color.toString(16).padStart(6, '0')}`;
   const tex = createSignTexture(g.label, g.sublabel, hexStr);
   const boardMat = tex
-    ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.1 })
+    ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.1, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.6 })
     : flatMat(g.color, 0.5, 0.15);
   const board = new THREE.Mesh(new THREE.BoxGeometry(Math.min(14, g.spanWidth - 2.5), 2.3, 0.28), boardMat);
   board.position.set(0, g.height - 0.1, 0);
@@ -480,7 +511,7 @@ function createCityExitBridgeMesh(br: BridgeDef): { group: THREE.Group; handle: 
 
   // Bridge Name Signboard
   const tex = createSignTexture(br.name, 'CITY EXIT -> OUTSKIRTS', '#0f2942');
-  const signMat = tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 }) : flatMat(0x0f2942);
+  const signMat = tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.6 }) : flatMat(0x0f2942);
   const signBoard = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX - 1.5, 2.4, 0.35), signMat);
   signBoard.position.set(br.x, gantryH - 2.0, gz);
   group.add(signBoard);
@@ -539,7 +570,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   // Harbor Canal Blue Water Plane (strictly tucked inside perimeter seawalls)
   const canalWater = new THREE.Mesh(
     new THREE.BoxGeometry(city.worldHalfX * 2, 0.6, city.canalMaxZ - city.canalMinZ + 4),
-    flatMat(0x285e82, 0.25, 0.25)
+    new THREE.MeshStandardMaterial({ color: 0x0b2a4a, roughness: 0.18, metalness: 0.6, emissive: 0x0a3a66, emissiveIntensity: 0.55 })
   );
   canalWater.position.set(0, city.waterY - 0.3, (city.canalMinZ + city.canalMaxZ) * 0.5);
   root.add(canalWater);
@@ -566,7 +597,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   }
 
   // 2. Asphalt road network + center dashed markings
-  const roadMat = flatMat(0x363a42, 0.92, 0.04);
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3e, roughness: 0.88, metalness: 0.02 });
   const lineMat = flatMat(0xd9be6c, 0.7, 0.05);
   for (const road of city.roads) {
     const rMesh = new THREE.Mesh(new THREE.BoxGeometry(road.width, 0.025, road.depth), roadMat);
@@ -721,7 +752,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   for (const st of city.secretTriggers) {
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(1.7, 0.1, 8, 20),
-      new THREE.MeshStandardMaterial({ color: 0xf5b700, emissive: 0xf5b700, emissiveIntensity: 0.7, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: 0xf5b700, emissive: 0xf5b700, emissiveIntensity: 2.4, flatShading: true })
     );
     ring.rotation.x = Math.PI / 2;
     ring.position.set(st.x, st.baseY + 0.14, st.z);
@@ -736,7 +767,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
       pole.position.set(prop.x, prop.baseY + prop.height * 0.5, prop.z);
       const head = new THREE.Mesh(
         new THREE.BoxGeometry(0.9, 0.22, 0.45),
-        new THREE.MeshStandardMaterial({ color: 0xffe4a0, emissive: 0xffc864, emissiveIntensity: 0.65, flatShading: true })
+        new THREE.MeshStandardMaterial({ color: 0xffe4a0, emissive: 0xffc864, emissiveIntensity: 3, flatShading: true })
       );
       head.position.set(prop.x, prop.baseY + prop.height, prop.z);
       root.add(pole, head);
@@ -761,6 +792,9 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
       root.add(mesh);
     }
   }
+
+  root.add(createStreetLighting(city));
+  root.add(createDistantSkyline(city));
 
   // 12. Dynamic 3D Modular Racks inside Hideout Bay 1 (x=-54, z=152)
   const rackGroup = new THREE.Group();

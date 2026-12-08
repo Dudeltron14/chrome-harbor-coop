@@ -20,9 +20,12 @@ export interface VehicleRig {
 
 export interface AgentRig {
   root: THREE.Group;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
+  /** Hip-pivoted legs and shoulder-pivoted arms so the walk cycle swings from the joints */
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  leftArm: THREE.Group;
   rightArm: THREE.Group;
+  body: THREE.Group;
   maskMesh: THREE.Mesh;
 }
 
@@ -271,51 +274,152 @@ export function syncVehicleRig(rig: VehicleRig, v: VehicleState, elapsed: number
   rig.chassisMat.emissiveIntensity = v.impactFlash;
 }
 
+function hashColor(n: number): number {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** Box with bevelled-looking proportions: a slightly tapered low-poly prism (wider at the top when taper > 1). */
+function taperedBox(w: number, h: number, d: number, taper: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) < 0) {
+      pos.setX(i, pos.getX(i) / taper);
+      pos.setZ(i, pos.getZ(i) / Math.sqrt(taper));
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Low-poly 1980s character: open sport jacket (suitColor) over a tee (tieColor), high-waisted
+ * jeans, sneakers, feathered hair and aviators. Joints pivot at hips/shoulders for the walk cycle.
+ * Hair, skin and jeans vary per character from the colour seed so crowds don't look cloned.
+ */
 export function createAgentRig(suitColor: number, tieColor: number): AgentRig {
+  const seed = (suitColor * 31 + tieColor) % 9973;
+  const r = (k: number) => hashColor(seed + k);
+  const skins = [0xf1c7a5, 0xe0a983, 0xc68863, 0x9a6444, 0x6e452e];
+  const hairs = [0x2b1d14, 0x5a3a22, 0x8a5a2b, 0xd9b26a, 0x1a1a1a, 0x7a2e1e];
+  const jeansCols = [0x3a5f8f, 0x2c4a73, 0x5a7fa8, 0x3d3d46];
+  const skinMat = flatMat(skins[Math.floor(r(1) * skins.length)], 0.75, 0.02);
+  const hairMat = flatMat(hairs[Math.floor(r(2) * hairs.length)], 0.7, 0.05);
+  const jacketMat = flatMat(suitColor, 0.7, 0.06);
+  const lapelMat = flatMat(new THREE.Color(suitColor).multiplyScalar(0.75).getHex(), 0.7, 0.06);
+  const teeMat = flatMat(tieColor, 0.85, 0.02);
+  const jeansMat = flatMat(jeansCols[Math.floor(r(3) * jeansCols.length)], 0.85, 0.02);
+  const shoeMat = flatMat(0xf2f2ee, 0.6, 0.02);
+  const soleMat = flatMat(0xd9483b, 0.6, 0.02);
+  const beltMat = flatMat(0x3b2415, 0.5, 0.3);
+  const shadeMat = flatMat(0x1b1b22, 0.15, 0.85);
+  const frameMat = flatMat(0xd4af37, 0.3, 0.9);
+
   const root = new THREE.Group();
-  const suitMat = flatMat(suitColor, 0.8, 0.08);
-  const shirtMat = flatMat(0xf3f4f6, 0.85, 0.02);
-  const tieMat = flatMat(tieColor, 0.55, 0.1);
-  const skinMat = flatMat(0xe5b898, 0.75, 0.02);
-  const shadeMat = flatMat(0x111827, 0.25, 0.6);
+  const body = new THREE.Group();
+  body.scale.setScalar(0.9); // ~1.85 m tall
+  root.add(body);
 
-  const legGeo = new THREE.BoxGeometry(0.18, 0.78, 0.2);
-  const leftLeg = new THREE.Mesh(legGeo, suitMat);
-  leftLeg.position.set(-0.12, 0.39, 0);
-  const rightLeg = new THREE.Mesh(legGeo, suitMat);
-  rightLeg.position.set(0.12, 0.39, 0);
-  root.add(leftLeg, rightLeg);
+  const makeLeg = (side: number) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.11, 0.86, 0);
+    const thigh = new THREE.Mesh(taperedBox(0.17, 0.44, 0.19, 1.15), jeansMat);
+    thigh.position.y = -0.22;
+    const shin = new THREE.Mesh(taperedBox(0.15, 0.4, 0.17, 1.1), jeansMat);
+    shin.position.y = -0.62;
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.1, 0.3), shoeMat);
+    shoe.position.set(0, -0.82, 0.05);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.035, 0.31), soleMat);
+    sole.position.set(0, -0.865, 0.05);
+    hip.add(thigh, shin, shoe, sole);
+    return hip;
+  };
+  const leftLeg = makeLeg(-1);
+  const rightLeg = makeLeg(1);
+  body.add(leftLeg, rightLeg);
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.64, 0.28), suitMat);
-  torso.position.set(0, 1.1, 0);
-  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.04), shirtMat);
-  shirt.position.set(0, 1.18, 0.135);
-  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.38, 0.05), tieMat);
-  tie.position.set(0, 1.15, 0.145);
-  root.add(torso, shirt, tie);
+  // pelvis + belt
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.22), jeansMat);
+  pelvis.position.y = 0.9;
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.05, 0.23), beltMat);
+  belt.position.y = 0.97;
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.02), frameMat);
+  buckle.position.set(0, 0.97, 0.12);
+  body.add(pelvis, belt, buckle);
 
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.28), skinMat);
-  head.position.set(0, 1.59, 0);
-  const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.07, 0.1), shadeMat);
-  glasses.position.set(0, 1.62, 0.12);
-  // Ski Mask overlay (toggled when agent.masked = true)
-  const maskMesh = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.32, 0.31), flatMat(0x111827, 0.9, 0.05));
-  maskMesh.position.set(0, 1.59, 0);
+  // torso: tee underneath, open jacket with shoulder pads (very 1980s) and lapels
+  const tee = new THREE.Mesh(taperedBox(0.4, 0.56, 0.22, 1.12), teeMat);
+  tee.position.y = 1.27;
+  const jacketL = new THREE.Mesh(taperedBox(0.17, 0.6, 0.26, 1.15), jacketMat);
+  jacketL.position.set(-0.155, 1.27, 0);
+  const jacketR = jacketL.clone();
+  jacketR.position.x = 0.155;
+  const back = new THREE.Mesh(taperedBox(0.48, 0.6, 0.06, 1.15), jacketMat);
+  back.position.set(0, 1.27, -0.11);
+  const pads = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.27), jacketMat);
+  pads.position.y = 1.55;
+  const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3, 0.02), lapelMat);
+  lapelL.position.set(-0.08, 1.4, 0.135);
+  lapelL.rotation.z = -0.25;
+  const lapelR = lapelL.clone();
+  lapelR.position.x = 0.08;
+  lapelR.rotation.z = 0.25;
+  body.add(tee, jacketL, jacketR, back, pads, lapelL, lapelR);
+
+  // head: neck, face, nose, feathered hair, aviators
+  const head = new THREE.Group();
+  head.position.y = 1.62;
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.11), skinMat);
+  neck.position.y = 0.0;
+  const face = new THREE.Mesh(taperedBox(0.25, 0.3, 0.26, 0.88), skinMat);
+  face.position.y = 0.19;
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.07, 0.05), skinMat);
+  nose.position.set(0, 0.17, 0.14);
+  const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.11, 0.3), hairMat);
+  hairTop.position.set(0, 0.36, -0.01);
+  const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.08), hairMat);
+  hairBack.position.set(0, 0.22, -0.13);
+  const hairFlick = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.1), hairMat);
+  hairFlick.position.set(-0.03, 0.33, 0.11);
+  hairFlick.rotation.z = 0.12;
+  const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.02), shadeMat);
+  lensL.position.set(-0.06, 0.22, 0.135);
+  const lensR = lensL.clone();
+  lensR.position.x = 0.06;
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.015, 0.015), frameMat);
+  bridge.position.set(0, 0.25, 0.14);
+  head.add(neck, face, nose, hairTop, hairBack, hairFlick, lensL, lensR, bridge);
+  body.add(head);
+
+  // ski mask overlay (agent.masked)
+  const maskMesh = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.34, 0.3), flatMat(0x111827, 0.95, 0.02));
+  maskMesh.position.set(0, 0.2, 0);
   maskMesh.visible = false;
-  root.add(head, glasses, maskMesh);
+  head.add(maskMesh);
 
-  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.16), suitMat);
-  leftArm.position.set(-0.33, 1.12, 0);
-  root.add(leftArm);
+  const makeArm = (side: number) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.29, 1.5, 0);
+    const upper = new THREE.Mesh(taperedBox(0.14, 0.34, 0.15, 1.1), jacketMat);
+    upper.position.y = -0.17;
+    const fore = new THREE.Mesh(taperedBox(0.12, 0.28, 0.13, 1.1), jacketMat);
+    fore.position.y = -0.47;
+    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.04, 0.135), teeMat); // pushed-up sleeves show the tee
+    cuff.position.y = -0.585;
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.1), skinMat);
+    hand.position.y = -0.66;
+    shoulder.add(upper, fore, cuff, hand);
+    return shoulder;
+  };
+  const leftArm = makeArm(-1);
+  const rightArm = makeArm(1);
+  body.add(leftArm, rightArm);
 
-  const rightArm = new THREE.Group();
-  rightArm.position.set(0.33, 1.34, 0);
-  const rArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.16), suitMat);
-  rArmMesh.position.set(0, -0.22, 0);
-  rightArm.add(rArmMesh);
-  root.add(rightArm);
-
-  return { root, leftLeg, rightLeg, rightArm, maskMesh };
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.castShadow = true;
+  });
+  return { root, leftLeg, rightLeg, leftArm, rightArm, body, maskMesh };
 }
 
 export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = false): void {
@@ -325,11 +429,28 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
   rig.root.rotation.y = a.yaw;
   rig.maskMesh.visible = a.masked;
 
-  const swing = Math.sin(a.walkPhase) * 0.45 * (Math.hypot(a.vel.x, a.vel.z) > 0.3 ? 1 : 0);
+  const speed = Math.hypot(a.vel.x, a.vel.z);
+  const moving = Math.min(1, Math.max(0, (speed - 0.2) / 2));
+  const stride = 0.55 + 0.2 * Math.min(1, speed / 7); // longer stride when sprinting
+  const swing = Math.sin(a.walkPhase) * stride * moving;
   rig.leftLeg.rotation.x = swing;
   rig.rightLeg.rotation.x = -swing;
+  // bob twice per stride, lean slightly into the run
+  rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving;
+  rig.body.rotation.x = 0.08 * moving * Math.min(1, speed / 6);
   const holding = a.slots[a.activeSlot] !== null;
-  rig.rightArm.rotation.x = holding ? -0.82 : -swing * 0.6;
+  if (holding) {
+    // carry pose: both forearms forward as if holding the item
+    rig.rightArm.rotation.x = -1.0;
+    rig.leftArm.rotation.x = -1.0;
+    rig.rightArm.rotation.z = 0.12;
+    rig.leftArm.rotation.z = -0.12;
+  } else {
+    rig.rightArm.rotation.x = -swing * 0.8;
+    rig.leftArm.rotation.x = swing * 0.8;
+    rig.rightArm.rotation.z = 0.06;
+    rig.leftArm.rotation.z = -0.06;
+  }
 }
 
 export function createItemRig(item: ItemEntity): ItemRig {

@@ -19,7 +19,7 @@ import { parseWords } from '../commands';
  * Open the PNG with your image-reading tool to look at it.
  *
  * Options: --size 1280x720  --do "<harness cmd>" (repeatable, runs before ui/scene captures)
- *          --view <target>:<angle> (scene, repeatable)  --hide-hud  --out <dir>  --headed
+ *          --view <target>:<angle> (scene, repeatable)  --hour <0-24> (pin lighting clock)  --hide-hud  --out <dir>  --headed
  *          --browser chromium|msedge|chrome
  */
 
@@ -51,6 +51,7 @@ interface Args {
   hideHud: boolean;
   headed: boolean;
   browser?: string;
+  hour?: number;
   size: { width: number; height: number };
   out: string;
 }
@@ -62,6 +63,7 @@ function parseArgs(argv: string[]): Args {
     if (w === '--do') a.doCmds.push(argv[++i]);
     else if (w === '--view') a.views.push(argv[++i]);
     else if (w === '--hide-hud') a.hideHud = true;
+    else if (w === '--hour') a.hour = Number(argv[++i]);
     else if (w === '--headed') a.headed = true;
     else if (w === '--browser') a.browser = argv[++i];
     else if (w === '--out') a.out = resolve(argv[++i]);
@@ -107,7 +109,7 @@ function collectErrors(page: Page): string[] {
 }
 
 async function openGame(page: Page, base: string, args: Args): Promise<unknown[]> {
-  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}`);
+  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}${args.hour !== undefined ? `&hour=${args.hour}` : ''}`);
   await page.waitForFunction(() => Boolean(window.__CHROME_HARBOR_DEBUG__), null, { timeout: 60_000 });
   const results: unknown[] = [];
   for (const line of args.doCmds) {
@@ -216,6 +218,15 @@ async function main(): Promise<void> {
       const setup = await openGame(page, url, args);
       if (setup.length) report.push({ setup });
       for (const v of args.views.length ? args.views : ['play']) {
+        if (v.startsWith('pose:')) {
+          const pose = v.slice(5).split(',').map(Number);
+          await page.evaluate((p) => window.__CHROME_HARBOR_DEBUG__!.setFreePose(p), pose);
+          await settle(page);
+          const image = resolve(outDir, `pose_${pose.slice(0, 3).join('_')}.png`);
+          await page.screenshot({ path: image });
+          report.push({ view: v, image });
+          continue;
+        }
         const [target, angle = 'approach'] = v.split(':');
         if (v !== 'play' && (!SCENE_TARGETS.includes(target) || !SCENE_ANGLES.includes(angle))) {
           report.push({ view: v, error: `Unknown view. Targets: ${SCENE_TARGETS.join(', ')}; angles: ${SCENE_ANGLES.join(', ')}` });
