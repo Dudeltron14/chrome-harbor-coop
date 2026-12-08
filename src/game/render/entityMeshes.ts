@@ -27,6 +27,8 @@ export interface VehicleRig {
   /** Tailpipe tip and rear tyre contact points in vehicle-local space (for exhaust / dust particles). */
   exhaustLocal: THREE.Vector3;
   rearWheelLocal: THREE.Vector3[];
+  /** Painted, self-lit cargo-hold interior behind the barn doors (null for lid cars); feedbackFx pulses it. */
+  holdMat: THREE.MeshBasicMaterial | null;
 }
 
 export interface AgentRig {
@@ -161,6 +163,7 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
 
   // Van and box truck load through swinging rear barn doors: a dark cargo hold shows behind them when open.
   const rearDoors: THREE.Group[] = [];
+  let holdMat: THREE.MeshBasicMaterial | null = null;
   if (v.archetype === 'van' || v.archetype === 'truck') {
     const isVan = v.archetype === 'van';
     const doorW = isVan ? w - 0.08 : w + 0.06;
@@ -168,7 +171,10 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     const top = isVan ? lowerY + lowerH * 0.5 + 0.86 : lowerY + lowerH * 0.5 + 1.72;
     const rearZ = isVan ? -l * 0.5 : -0.82 - (l - 1.9) * 0.5;
     const doorH = top - bottom;
-    const holdMat = new THREE.MeshStandardMaterial({ color: 0x15121c, roughness: 0.95, metalness: 0 });
+    // A painted one-point-perspective interior (ribbed walls, plank floor, dome lamp) so the open doors show
+    // a lit hold for the load to stand against instead of a black slab.
+    holdMat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: holdInteriorTexture() });
+    if (!holdMat.map) holdMat.color.setHex(0x15121c);
     const hold = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.16, doorH - 0.14, 0.02), holdMat);
     hold.position.set(0, bottom + doorH * 0.5, rearZ - 0.012);
     bodyGroup.add(hold);
@@ -322,7 +328,89 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     cargoStyle,
     exhaustLocal,
     rearWheelLocal,
+    holdMat,
   };
+}
+
+let holdTex: THREE.Texture | null | undefined;
+/** Cargo-hold interior seen through open barn doors, painted once and shared by every van/truck. */
+function holdInteriorTexture(): THREE.Texture | null {
+  if (holdTex !== undefined) return holdTex;
+  holdTex = null;
+  if (typeof document === 'undefined') return null;
+  const W = 128;
+  const H = 128;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  // back wall rectangle (vanishing box)
+  const bx0 = W * 0.3, bx1 = W * 0.7, by0 = H * 0.26, by1 = H * 0.62;
+  const quad = (pts: number[][], fill: string | CanvasGradient) => {
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    for (const p of pts.slice(1)) g.lineTo(p[0], p[1]);
+    g.closePath();
+    g.fillStyle = fill;
+    g.fill();
+  };
+  // ceiling, walls, floor
+  quad([[0, 0], [W, 0], [bx1, by0], [bx0, by0]], '#2a2230');
+  let grd = g.createLinearGradient(0, 0, bx0, 0);
+  grd.addColorStop(0, '#2c2530');
+  grd.addColorStop(1, '#5a4a48');
+  quad([[0, 0], [bx0, by0], [bx0, by1], [0, H]], grd);
+  grd = g.createLinearGradient(W, 0, bx1, 0);
+  grd.addColorStop(0, '#2c2530');
+  grd.addColorStop(1, '#5a4a48');
+  quad([[W, 0], [bx1, by0], [bx1, by1], [W, H]], grd);
+  grd = g.createLinearGradient(0, H, 0, by1);
+  grd.addColorStop(0, '#6e5236');
+  grd.addColorStop(1, '#4a3a2c');
+  quad([[0, H], [bx0, by1], [bx1, by1], [W, H]], grd);
+  quad([[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], '#6a5a52');
+  // wall ribs and floor planks converging on the back wall
+  g.strokeStyle = 'rgba(20, 14, 22, 0.55)';
+  g.lineWidth = 1.5;
+  for (let i = 1; i < 5; i++) {
+    const t = i / 5;
+    g.beginPath();
+    g.moveTo(t * bx0, t * by0);
+    g.lineTo(t * bx0, H - t * (H - by1));
+    g.moveTo(W - t * (W - bx1), t * by0);
+    g.lineTo(W - t * (W - bx1), H - t * (H - by1));
+    g.stroke();
+  }
+  g.strokeStyle = 'rgba(30, 18, 10, 0.5)';
+  for (let i = 1; i < 6; i++) {
+    const t = i / 6;
+    g.beginPath();
+    g.moveTo(t * W, H);
+    g.lineTo(bx0 + t * (bx1 - bx0), by1);
+    g.stroke();
+  }
+  // tie-down rail along both walls
+  g.strokeStyle = 'rgba(200, 190, 170, 0.45)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(0, H * 0.72);
+  g.lineTo(bx0, by1 - (by1 - by0) * 0.25);
+  g.moveTo(W, H * 0.72);
+  g.lineTo(bx1, by1 - (by1 - by0) * 0.25);
+  g.stroke();
+  // dome lamp and its warm pool of light
+  const glow = g.createRadialGradient(W * 0.5, H * 0.14, 2, W * 0.5, H * 0.3, W * 0.62);
+  glow.addColorStop(0, 'rgba(255, 220, 160, 0.55)');
+  glow.addColorStop(0.5, 'rgba(255, 190, 120, 0.18)');
+  glow.addColorStop(1, 'rgba(255, 190, 120, 0)');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff4d8';
+  g.fillRect(W * 0.4, H * 0.1, W * 0.2, H * 0.035);
+  holdTex = new THREE.CanvasTexture(c);
+  holdTex.colorSpace = THREE.SRGBColorSpace;
+  return holdTex;
 }
 
 export function syncVehicleRig(rig: VehicleRig, v: VehicleState, elapsed: number): void {
@@ -557,13 +645,16 @@ export function addOccludedSilhouette(rig: AgentRig): void {
   }
 }
 
-/** Hands at the bottom corners of a bulk load held in front of the chest (see BULK_CARRY in feedbackFx). */
-const BULK_ARM_PITCH = -0.48;
-const BULK_ARM_SPREAD = 0.23;
+/**
+ * Hands on the two sides of a bulk load held in front of the body, fingers in the pallet's fork pockets
+ * (see BULK_CARRY_* in feedbackFx: shoulder -> hand is (0.23 out, -0.43 down, 0.36 forward)).
+ */
+const BULK_ARM_PITCH = -0.7;
+const BULK_ARM_SPREAD = 0.39;
 
 /**
  * `bulkCarry`: the active hand slot holds bulk cargo (a freight pallet, a duffel): the arms reach forward and
- * out to grip its bottom corners, the stride shortens and the torso leans back against the weight.
+ * out to grip its sides, the stride shortens and the torso leans back against the weight.
  */
 export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = false, bulkCarry = false): void {
   rig.root.visible = a.alive && a.vehicleId === null && !(a.isLocal && hideLocalInFPS);
@@ -625,44 +716,58 @@ export function createItemRig(item: ItemEntity): ItemRig {
     goldTop.position.y = 0.18;
     root.add(bag, goldTop);
   } else if (item.kind === 'freight_pallet') {
-    // Wooden shipping pallet with strapped cartons. Pivot sits 0.14 m above the pallet's feet (the sim's rest
-    // height), so a pallet on the ground stands on it instead of sinking in.
-    const wood = flatMat(0xb08752, 0.92, 0.02);
-    const woodDark = flatMat(0x7d5a33, 0.95, 0.02);
+    // Block pallet (pale deck slats with gaps, nine blocks, open fork pockets) carrying a stepped stack of kraft
+    // cartons under orange straps, so it reads as "a pallet of goods" from any side. Pivot sits 0.14 m above
+    // the pallet's feet (the sim's rest height), so a pallet on the ground stands on it instead of sinking in.
+    const deckMat = flatMat(0xdcbc85, 0.9, 0.02);
+    const blockMat = flatMat(0x8f6a3e, 0.95, 0.02);
     for (const z of [-0.38, 0, 0.38]) {
-      const runner = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.09, 0.13), woodDark);
-      runner.position.set(0, -0.095, z);
-      root.add(runner);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.03, 0.13), deckMat);
+      board.position.set(0, -0.125, z);
+      root.add(board);
+      for (const x of [-0.39, 0, 0.39]) {
+        const block = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.13), blockMat);
+        block.position.set(x, -0.07, z);
+        root.add(block);
+      }
     }
-    for (const x of [-0.36, -0.18, 0, 0.18, 0.36]) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.9), wood);
-      slat.position.set(x, -0.03, 0);
+    for (const x of [-0.385, -0.19, 0, 0.19, 0.385]) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 0.9), deckMat);
+      slat.position.set(x, -0.0125, 0);
       slat.castShadow = true;
       root.add(slat);
     }
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.32, 0.84), flatMat(0xc89b62, 0.9, 0.02));
-    lower.position.y = 0.15;
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.27, 0.8), flatMat(0xd9b47c, 0.9, 0.02));
-    upper.position.y = 0.445;
-    lower.castShadow = true;
-    upper.castShadow = true;
-    root.add(lower, upper);
+    const kraft = [flatMat(0xb07c4c, 0.9, 0.02), flatMat(0xc28d5a, 0.9, 0.02)];
+    const tapeMat = flatMat(0xead6ac, 0.7, 0.02);
+    const carton = (sx: number, sy: number, sz: number, x: number, y: number, z: number, m: number) => {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), kraft[m % 2]);
+      box.position.set(x, y, z);
+      box.castShadow = true;
+      const tape = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.008, sz + 0.004), tapeMat);
+      tape.position.set(x, y + sy * 0.5 + 0.003, z);
+      root.add(box, tape);
+    };
+    // lower layer 2x2, upper layer a wide carton across the back and a small one front-left (stepped top)
+    let m = 0;
+    for (const x of [-0.215, 0.215]) for (const z of [-0.215, 0.215]) carton(0.41, 0.3, 0.41, x, 0.155, z, m++);
+    carton(0.84, 0.26, 0.41, 0, 0.435, -0.215, 1);
+    carton(0.4, 0.2, 0.38, -0.2, 0.405, 0.2, 0);
     const strapMat = flatMat(0xff7a3d, 0.5, 0.05);
-    for (const x of [-0.22, 0.22]) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.62, 0.86), strapMat);
-      band.position.set(x, 0.29, 0);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.82), strapMat);
-      top.position.set(x, 0.59, 0);
+    for (const x of [-0.27, 0.27]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.312, 0.836), strapMat);
+      band.position.set(x, 0.157, 0);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.268, 0.424), strapMat);
+      top.position.set(x, 0.437, -0.215);
       root.add(band, top);
     }
     // Shipping labels on both ends: white card with a hot-pink freight stripe
     const labelMat = flatMat(0xf6f1e7, 0.7, 0);
     const stripeMat = flatMat(0xff4f9a, 0.6, 0);
     for (const side of [-1, 1]) {
-      const label = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.17, 0.012), labelMat);
-      label.position.set(0, 0.16, side * 0.426);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.045, 0.014), stripeMat);
-      stripe.position.set(0, 0.2, side * 0.427);
+      const label = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, 0.012), labelMat);
+      label.position.set(0, 0.16, side * 0.427);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.014), stripeMat);
+      stripe.position.set(0, 0.2, side * 0.428);
       root.add(label, stripe);
     }
   } else if (item.kind === 'garbage_bag') {

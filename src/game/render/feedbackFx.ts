@@ -2,19 +2,23 @@ import * as THREE from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { playGameSfx } from '../audio/sfxPlayer';
 import type { AgentState, ItemEntity, VehicleState } from '../data/types';
+import { CITY_CONFIG } from '../data/cityConfig';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import type { SimSnapshot } from '../sim/simulation';
 import type { ItemRig, VehicleRig } from './entityMeshes';
 
 /**
  * Game-feel feedback layer (render only, never touches the sim):
- *  - carried bulk cargo is held in front of the chest by its bottom corners; trunk cargo sits in the van doorway
- *  - pickup cue: the load lifts into the hands with a ground ring flash and a floating tag
+ *  - carried bulk cargo is held in front of the body, the hands gripping its sides; trunk cargo stands in the van
+ *    doorway against the lit hold, in fixed left/right lanes so the player at the bumper never hides it
+ *  - one toast language for every cue (pickup, loaded, payout): the same kicker strip + figure + sub chip, always in
+ *    the same reserved slot under the compass
  *  - loading cue: a glowing slot outline in the open hold shows where the load goes; on load the cargo arcs in,
- *    settles with a squash, the slot flashes and the cargo stays lit while the doors are open
- *  - payout popup: big cash count-up, a burst of bills that fly into the CLEAN/DIRTY wallet row, which pulses
- *  - speed: soft dust trail from the rear tyres that grows with speed, exhaust puffs, drift smoke, and a radial
- *    speed blur with streaks at the frame edges (a post pass)
+ *    thuds down with a squash and a puff of dust, and the cargo lamp over the doors flares
+ *  - delivery: the load slides out onto the apron, lands with a dust ring, a shockwave over the drop zone, a light
+ *    flash and a burst of bills in the world; on screen the cash counts up and bills fly into the wallet row
+ *  - speed: exhaust puffs and a road-grit trail off the rear tyres that ride the car's slipstream, plus a blur and
+ *    streaks confined to the outer edge of the frame and biased toward the road (a post pass)
  * All timing runs on sim seconds, so paused harness captures and recordings show the same beats as live play.
  */
 
@@ -22,33 +26,70 @@ const MAX_PUFFS = 420;
 const PUFF_RANGE_SQ = 80 * 80;
 const PAYOUT_SHOW_SEC = 3.6;
 const PAYOUT_COUNT_SEC = 0.8;
-const TAG_LIFE_SEC = 1.6;
+const TOAST_SEC = 1.9;
 const LOAD_TWEEN_SEC = 0.5;
 const PICKUP_TWEEN_SEC = 0.32;
 const RING_LIFE_SEC = 0.55;
 const SLOT_FLASH_SEC = 0.9;
 const BILL_COUNT = 14;
-/** Bulk carry: load centre this far in front of the body, its pallet feet this high (matches the arm pose). */
-const BULK_CARRY_FWD = 0.62;
-const BULK_CARRY_UP = 1.06;
+const WORLD_BILLS = 16;
+const DROP_SEC = 0.55;
+const DROP_STAY_SEC = 6;
+/** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
+const BULK_CARRY_FWD = 0.63;
+const BULK_CARRY_UP = 0.99;
 
 interface Tween {
   from: THREE.Vector3;
   t0: number;
   dur: number;
   arc: number;
+  /** Puff of dust on the sill when the load lands (trunk loads only). */
+  thud: boolean;
 }
 
 interface ItemMemo {
   holderId: string | null;
   trunkId: string | null;
   world: THREE.Vector3;
+  rig: ItemRig;
 }
 
-interface FloatTag {
-  el: HTMLDivElement;
-  world: THREE.Vector3;
+interface Drop {
+  obj: THREE.Object3D;
+  from: THREE.Vector3;
+  to: THREE.Vector3;
   t0: number;
+  landed: boolean;
+  zone: { x: number; y: number; z: number; r: number } | null;
+  /** Unloaded from a vehicle: from/to ride along with it (offsets from `base`) until the load touches down. */
+  vehId: string | null;
+  base: THREE.Vector3;
+}
+
+interface PendingDrop {
+  rig: ItemRig;
+  from: THREE.Vector3;
+  quat: THREE.Quaternion;
+  to: THREE.Vector3;
+  vehId: string | null;
+  base: THREE.Vector3;
+}
+
+interface WorldBill {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  spin: THREE.Vector3;
+  t0: number;
+  floorY: number;
+}
+
+interface ToastSpec {
+  tone: 'pickup' | 'load' | 'cash' | 'dirty';
+  kicker: string;
+  main: string;
+  sub?: string;
+  xl?: boolean;
 }
 
 interface Bill {
@@ -94,6 +135,7 @@ class PuffField {
   private a0 = new Float32Array(MAX_PUFFS);
   private spin = new Float32Array(MAX_PUFFS);
   private rise = new Float32Array(MAX_PUFFS);
+  private drag = new Float32Array(MAX_PUFFS);
   private alpha: THREE.InstancedBufferAttribute;
   private next = 0;
   private m = new THREE.Matrix4();
@@ -135,7 +177,7 @@ class PuffField {
     }
   }
 
-  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, color: THREE.Color, alpha: number, preAge = 0, rise = 0.35): void {
+  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, color: THREE.Color, alpha: number, preAge = 0, rise = 0.35, drag = 2.6): void {
     const i = this.next;
     this.next = (this.next + 1) % MAX_PUFFS;
     this.pos[i * 3] = x + vx * preAge;
@@ -150,6 +192,7 @@ class PuffField {
     this.s1[i] = s1;
     this.a0[i] = alpha;
     this.rise[i] = rise;
+    this.drag[i] = drag;
     this.spin[i] = Math.random() * Math.PI * 2;
     this.mesh.setColorAt(i, color);
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
@@ -157,9 +200,9 @@ class PuffField {
 
   /** Advance the particles (sim seconds). */
   step(dt: number): void {
-    const drag = Math.exp(-2.6 * dt);
     for (let i = 0; i < MAX_PUFFS; i++) {
       if (this.life[i] <= 0) continue;
+      const drag = Math.exp(-this.drag[i] * dt);
       this.age[i] += dt;
       if (this.age[i] >= this.life[i]) {
         this.life[i] = 0;
@@ -210,8 +253,9 @@ const TYRE_SMOKE = new THREE.Color(0xf4f1ec);
 const ROAD_DUST = new THREE.Color(0xe6dac4);
 
 /**
- * Speed post pass: a radial zoom blur that only touches the frame edges (the car and the road ahead stay sharp)
- * plus faint streaks racing outward from the vanishing point. `strength` / `streak` are 0 when parked.
+ * Speed post pass: a radial zoom blur confined to the outer band of the frame (the car, the road ahead and the
+ * buildings either side of it stay sharp) plus a few streaks of smeared road light that rush outward along the
+ * ground and the side edges. Streak count, length and pace all scale with `streak`; both are 0 when parked.
  */
 const SpeedBlurShader = {
   uniforms: {
@@ -231,26 +275,41 @@ const SpeedBlurShader = {
       vec2 d = vUv - center;
       vec2 da = d * vec2(aspect, 1.0);
       float r = length(da);
-      float mask = smoothstep(0.28, 0.85, r);
+      // outer band only: distance to the nearest frame edge (the lower edge counts a little less, the car is there)
+      vec2 e = abs(vUv - 0.5) * 2.0;
+      float edge = max(e.x, vUv.y > 0.5 ? e.y : e.y * 0.82);
+      float mask = smoothstep(0.66, 1.0, edge);
       float amt = strength * mask;
-      vec3 col = vec3(0.0);
-      for (int i = 0; i < 10; i++) {
-        float t = float(i) / 9.0;
-        col += texture2D(tDiffuse, vUv - d * amt * t).rgb;
+      vec3 base = texture2D(tDiffuse, vUv).rgb;
+      vec3 col = base;
+      if (amt > 0.0005) {
+        col = vec3(0.0);
+        for (int i = 0; i < 8; i++) {
+          float t = float(i) / 7.0;
+          col += texture2D(tDiffuse, vUv - d * amt * t).rgb;
+        }
+        col /= 8.0;
       }
-      col /= 10.0;
-      // streaks: thin radial dashes in random angular lanes, rushing outward
-      float a = atan(da.y, da.x) / 6.2831853 + 0.5;
-      float lanes = 150.0;
-      float lane = floor(a * lanes);
-      float fa = fract(a * lanes);
-      float on = step(0.78, h11(lane));
-      float w = pow(max(0.0, 1.0 - abs(fa - 0.5) * 2.6), 2.0);
-      float phase = fract(h11(lane + 17.0) + time * (0.8 + h11(lane + 5.0) * 0.9));
-      float head = 0.22 + phase * 0.95;
-      float len = 0.1 + 0.2 * h11(lane + 3.0);
-      float seg = smoothstep(head - len, head, r) * (1.0 - smoothstep(head, head + 0.015, r));
-      col += vec3(1.0, 0.96, 0.88) * on * w * seg * streak * smoothstep(0.3, 0.75, r) * 0.42;
+      // streaks: thin radial dashes in random angular lanes; more lanes light up, longer and faster, with speed.
+      // Lanes pointing at the sky are suppressed so the streaks read as road and kerb rushing past.
+      if (streak > 0.001) {
+        float a = atan(da.y, da.x) / 6.2831853 + 0.5;
+        float lanes = 180.0;
+        float lane = floor(a * lanes);
+        float fa = fract(a * lanes);
+        float density = 0.05 + 0.2 * streak;
+        float on = step(1.0 - density, h11(lane));
+        float dirY = da.y / max(r, 0.001);
+        float ground = smoothstep(0.3, -0.45, dirY);
+        float w = pow(max(0.0, 1.0 - abs(fa - 0.5) * 2.4), 2.0);
+        float phase = fract(h11(lane + 17.0) + time * (0.5 + h11(lane + 5.0) * 0.7) * (0.6 + streak));
+        float head = 0.3 + phase * 0.9;
+        float len = (0.04 + 0.12 * h11(lane + 3.0)) * (0.5 + streak);
+        float seg = smoothstep(head - len, head, r) * (1.0 - smoothstep(head, head + 0.012, r));
+        vec3 tint = mix(col * 1.7 + 0.06, vec3(1.0, 0.94, 0.82), 0.35);
+        float k = on * w * seg * streak * ground * smoothstep(0.38, 0.8, r) * 0.5;
+        col = mix(col, tint, clamp(k, 0.0, 1.0));
+      }
       gl_FragColor = vec4(col, 1.0);
     }`,
 };
@@ -303,7 +362,8 @@ export class FeedbackFx {
   private scene: THREE.Scene;
   private puffs = new PuffField();
   private layer: HTMLDivElement;
-  private payoutEl: HTMLDivElement;
+  private toastEl: HTMLDivElement;
+  private toast: { t0: number; dur: number } | null = null;
   private walletDeltaEl: HTMLDivElement;
   private lastSimSec: number | null = null;
   private prevCash: { clean: number; dirty: number } | null = null;
@@ -311,15 +371,22 @@ export class FeedbackFx {
   private bills: Bill[] = [];
   private items = new Map<string, ItemMemo>();
   private tweens = new Map<string, Tween>();
-  private tags: FloatTag[] = [];
   private vehMemo = new Map<string, { speed: number; grounded: boolean }>();
-  private rings: { mesh: THREE.Mesh; t0: number }[] = [];
+  private rings: { mesh: THREE.Mesh; t0: number; life: number; peak: number }[] = [];
   private ringMat = new THREE.MeshBasicMaterial({ color: 0x4ff0b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private slotMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0, depthWrite: false, fog: false });
   private slotFrames = new Map<string, THREE.Group>();
   private slotShown: THREE.Group | null = null;
   private slotFlash: { itemId: string; t0: number } | null = null;
   private lit = new Map<string, number>();
+  /** One warm point light, shared: the cargo lamp over open barn doors, or the flash of a delivery. */
+  private fxLight = new THREE.PointLight(0xffd9a0, 0, 7, 2);
+  private litHold: THREE.MeshBasicMaterial | null = null;
+  private pendingDrop: PendingDrop | null = null;
+  private drops: Drop[] = [];
+  private zoneMesh: THREE.Mesh;
+  private worldBills: WorldBill[] = [];
+  private flash: { at: THREE.Vector3; t0: number } | null = null;
   private speedK = 0;
   private speedBoost = 0;
   private localCar: { pos: THREE.Vector3; yaw: number } | null = null;
@@ -331,23 +398,40 @@ export class FeedbackFx {
   constructor(scene: THREE.Scene, container: HTMLElement) {
     this.scene = scene;
     scene.add(this.puffs.mesh);
-    const ringGeo = new THREE.RingGeometry(0.82, 1, 40);
+    const ringGeo = new THREE.RingGeometry(0.82, 1, 48);
     ringGeo.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const mesh = new THREE.Mesh(ringGeo, this.ringMat.clone());
       mesh.visible = false;
       mesh.renderOrder = 6;
       scene.add(mesh);
-      this.rings.push({ mesh, t0: -99 });
+      this.rings.push({ mesh, t0: -99, life: RING_LIFE_SEC, peak: 0.9 });
     }
+    // drop-zone flare: the pad's own ring lights up gold and fades back when a load is delivered
+    const zoneGeo = new THREE.RingGeometry(0.72, 0.9, 48);
+    zoneGeo.rotateX(-Math.PI / 2);
+    this.zoneMesh = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.zoneMesh.visible = false;
+    this.zoneMesh.renderOrder = 6;
+    scene.add(this.zoneMesh);
+    const billGeo = new THREE.BoxGeometry(0.3, 0.012, 0.14);
+    const billMat = new THREE.MeshStandardMaterial({ color: 0x6fe0a8, emissive: 0x1d7a50, emissiveIntensity: 0.6, roughness: 0.7, metalness: 0, flatShading: true });
+    for (let i = 0; i < WORLD_BILLS; i++) {
+      const mesh = new THREE.Mesh(billGeo, billMat);
+      mesh.visible = false;
+      scene.add(mesh);
+      this.worldBills.push({ mesh, vel: new THREE.Vector3(), spin: new THREE.Vector3(), t0: -99, floorY: 0 });
+    }
+    this.fxLight.castShadow = false;
+    scene.add(this.fxLight);
     this.speedPass = new ShaderPass(SpeedBlurShader);
     this.speedPass.enabled = false;
     injectStyles();
     this.layer = document.createElement('div');
     this.layer.className = 'hh-fx-layer';
-    this.payoutEl = document.createElement('div');
-    this.payoutEl.className = 'hh-payout';
-    this.payoutEl.style.display = 'none';
+    this.toastEl = document.createElement('div');
+    this.toastEl.className = 'hh-toast';
+    this.toastEl.style.display = 'none';
     this.walletDeltaEl = document.createElement('div');
     this.walletDeltaEl.className = 'hh-wallet-delta';
     this.walletDeltaEl.style.display = 'none';
@@ -360,7 +444,7 @@ export class FeedbackFx {
       this.layer.appendChild(el);
       this.bills.push({ el, vx: 0, vy: 0, spin: 0, delay: 0 });
     }
-    this.layer.append(this.payoutEl, this.walletDeltaEl);
+    this.layer.append(this.toastEl, this.walletDeltaEl);
     container.appendChild(this.layer);
   }
 
@@ -378,6 +462,7 @@ export class FeedbackFx {
     this.updateSlotPreview(snap, simSec, itemRigs, vehicleRigs);
     if (dt > 0) {
       this.emitVehiclePuffs(snap.vehicles, vehicleRigs, dt, camPos);
+      this.stepWorldBills(simSec, dt);
       this.puffs.step(dt);
     }
     const car = snap.localAgent.vehicleId ? snap.vehicles.find((v) => v.id === snap.localAgent.vehicleId) : undefined;
@@ -387,9 +472,11 @@ export class FeedbackFx {
     this.speedBoost += ((car?.boosting ? 1 : 0) - this.speedBoost) * k;
     this.localCar = car ? { pos: new THREE.Vector3(car.pos.x, car.pos.y, car.pos.z), yaw: car.yaw } : null;
     this.detectPayout(snap, simSec);
+    this.updateDrops(snap, simSec);
+    this.updateLight(snap, simSec, vehicleRigs);
   }
 
-  /** Call after the camera has its final pose for the frame: puffs face the lens, tags/payout/speed pass. */
+  /** Call after the camera has its final pose for the frame: puffs face the lens, toast/payout/speed pass. */
   public updateOverlay(camera: THREE.Camera, simSec: number): void {
     const host = this.layer.parentElement;
     const W = host?.clientWidth || window.innerWidth;
@@ -398,26 +485,7 @@ export class FeedbackFx {
     this.puffs.compose(camera);
     this.updateRings(simSec);
     this.updateSpeedPass(camera, simSec, W / Math.max(1, H));
-
-    this.tags = this.tags.filter((tag) => {
-      const t = (simSec - tag.t0) / TAG_LIFE_SEC;
-      if (t >= 1 || t < -0.01) {
-        tag.el.remove();
-        return false;
-      }
-      const ndc = this.tmp.copy(tag.world).addScaledVector(this.up, 0.7 * easeOutCubic(t)).project(camera);
-      if (ndc.z > 1 || Math.abs(ndc.x) > 1.2 || Math.abs(ndc.y) > 1.2) {
-        tag.el.style.opacity = '0';
-        return true;
-      }
-      tag.el.style.left = `${((ndc.x * 0.5 + 0.5) * W).toFixed(0)}px`;
-      tag.el.style.top = `${((-ndc.y * 0.5 + 0.5) * H).toFixed(0)}px`;
-      tag.el.style.opacity = (t < 0.1 ? t / 0.1 : t > 0.65 ? (1 - t) / 0.35 : 1).toFixed(2);
-      const pop = t < 0.12 ? 0.6 + 0.5 * Math.sin((t / 0.12) * Math.PI * 0.7) : 1;
-      tag.el.style.transform = `translate(-50%, -100%) scale(${pop.toFixed(3)})`;
-      return true;
-    });
-
+    this.updateToast(simSec);
     this.updatePayout(simSec, W, H);
   }
 
@@ -426,9 +494,9 @@ export class FeedbackFx {
   private updateSpeedPass(camera: THREE.Camera, simSec: number, aspect: number): void {
     const k = this.speedK;
     const u = this.speedPass.uniforms;
-    const blur = Math.max(0, k - 0.25) / 0.75;
-    u.strength.value = 0.09 * blur * blur + 0.03 * this.speedBoost;
-    u.streak.value = Math.min(1, Math.max(0, (k - 0.35) / 0.5)) + 0.4 * this.speedBoost;
+    const blur = Math.max(0, k - 0.3) / 0.7;
+    u.strength.value = 0.05 * blur * blur + 0.025 * this.speedBoost;
+    u.streak.value = Math.min(1, Math.max(0, (k - 0.3) / 0.55)) + 0.4 * this.speedBoost;
     u.time.value = simSec * 1.4;
     u.aspect.value = aspect;
     this.speedPass.enabled = u.strength.value > 0.002 || u.streak.value > 0.01;
@@ -440,6 +508,41 @@ export class FeedbackFx {
       if (p.z < 1) c.set(Math.min(0.8, Math.max(0.2, p.x * 0.5 + 0.5)), Math.min(0.8, Math.max(0.3, p.y * 0.5 + 0.5)));
       else c.set(0.5, 0.55);
     }
+  }
+
+  // ---- toast ---------------------------------------------------------------------------------------------
+
+  /**
+   * Every cue speaks the same toast: a dark kicker strip with accent stripes, the figure under it and an
+   * optional sub chip, always in the reserved slot under the compass. A new toast replaces the old one; small
+   * cues never cut a payout short.
+   */
+  private showToast(spec: ToastSpec, simSec: number, dur = TOAST_SEC): void {
+    if (!spec.xl && this.payout && simSec - this.payout.t0 < PAYOUT_SHOW_SEC) return;
+    this.toastEl.className = `hh-toast hh-toast-${spec.tone}${spec.xl ? ' hh-toast-xl' : ''}`;
+    this.toastEl.innerHTML = `
+      <div class="hh-toast-kicker"><span class="hh-toast-stripes"></span><span class="hh-toast-kick-text">${esc(spec.kicker)}</span><span class="hh-toast-stripes"></span></div>
+      <div class="hh-toast-main">${esc(spec.main)}</div>
+      ${spec.sub ? `<div class="hh-toast-sub">${spec.sub}</div>` : ''}`;
+    this.toast = { t0: simSec, dur };
+  }
+
+  private updateToast(simSec: number): void {
+    const t = this.toast;
+    const age = t ? simSec - t.t0 : -1;
+    if (!t || age > t.dur || age < -0.01) {
+      this.toast = null;
+      this.toastEl.style.display = 'none';
+      return;
+    }
+    this.toastEl.style.display = 'flex';
+    const fadeIn = Math.min(1, age / 0.1);
+    const fadeOut = Math.min(1, (t.dur - age) / 0.45);
+    this.toastEl.style.opacity = Math.min(fadeIn, fadeOut).toFixed(2);
+    // punch in (overshoot), settle, then drift up a touch as it leaves
+    const pop = age < 0.24 ? 0.72 + 0.4 * Math.sin((age / 0.24) * Math.PI * 0.75) : 1;
+    const lift = fadeOut < 1 ? (1 - fadeOut) * -14 : 0;
+    this.toastEl.style.transform = `translate(-50%, ${lift.toFixed(1)}px) scale(${pop.toFixed(3)})`;
   }
 
   // ---- cargo ---------------------------------------------------------------------------------------------
@@ -456,12 +559,13 @@ export class FeedbackFx {
       seen.add(item.id);
       const memo = this.items.get(item.id);
       if (item.consumed) {
+        if (memo) this.noteConsumed(memo, localId, agents, vehicles);
         this.items.delete(item.id);
         this.tweens.delete(item.id);
         continue;
       }
 
-      if (memo) this.detectCargoEvents(item, memo, localId, simSec, vehicles, rig, vehicleRigs);
+      if (memo) this.detectCargoEvents(item, memo, localId, simSec, vehicles);
 
       // Target pose (world) for this item this frame
       let visible = rig.root.visible;
@@ -478,16 +582,16 @@ export class FeedbackFx {
           const open = trunkIsOpen(vrig);
           visible = vrig.root.visible && open;
           placed = true;
-          // A cargo light in the dark hold: the load stays a touch lit while the doors are open
-          if (open) glow = 0.1;
+          // under the cargo lamp the load stays a touch lit while the doors are open
+          if (open) glow = 0.05;
         }
       } else if (item.holderId) {
         const holder = agents.get(item.holderId);
         if (holder && holder.vehicleId) {
           visible = false; // riding along in the cab: nothing to draw
         } else if (holder && item.category === 'bulk') {
-          // Held in front of the chest by its bottom corners (the arm pose in syncAgentRig grips them there);
-          // the load rides the same walk bob as the body so the hands stay on it.
+          // Held in front of the body, the hands gripping its sides (the arm pose in syncAgentRig puts them in
+          // the pallet's fork pockets); the load rides the same walk bob as the body so the hands stay on it.
           const fx = Math.sin(holder.yaw);
           const fz = Math.cos(holder.yaw);
           const moving = Math.min(1, Math.max(0, (Math.hypot(holder.vel.x, holder.vel.z) - 0.2) / 2));
@@ -510,15 +614,19 @@ export class FeedbackFx {
           rig.root.position.lerpVectors(tween.from, rig.root.position, k).addScaledVector(this.up, Math.sin(t * Math.PI) * tween.arc);
           visible = true;
           // squash on landing, a little rebound after
-          const sq = t > 0.7 ? 1 - Math.sin(((t - 0.7) / 0.3) * Math.PI) * 0.1 : 1;
+          const sq = t > 0.7 ? 1 - Math.sin(((t - 0.7) / 0.3) * Math.PI) * 0.12 : 1;
           rig.root.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+          if (tween.thud && t > 0.7) {
+            tween.thud = false;
+            this.dustBurst(rig.root.position.x, rig.root.position.y + rig.bounds.min.y + 0.05, rig.root.position.z, 8, 0.7, 0.18, 0.5);
+          }
         }
       } else if (rig.root.scale.y !== 1) {
         rig.root.scale.set(1, 1, 1);
       }
       if (this.slotFlash && this.slotFlash.itemId === item.id) {
         const ft = (simSec - this.slotFlash.t0) / SLOT_FLASH_SEC;
-        if (ft >= 0 && ft < 1) glow = Math.max(glow, 0.38 * (1 - ft) * (1 - ft));
+        if (ft >= 0 && ft < 1) glow = Math.max(glow, 0.3 * (1 - ft) * (1 - ft));
       }
       this.setGlow(item.id, rig, glow);
       if (!placed) {
@@ -532,16 +640,49 @@ export class FeedbackFx {
         memo.holderId = item.holderId;
         memo.trunkId = item.inVehicleTrunkId;
         memo.world.copy(rig.root.position);
+        memo.rig = rig;
       } else {
-        this.items.set(item.id, { holderId: item.holderId, trunkId: item.inVehicleTrunkId, world: rig.root.position.clone() });
+        this.items.set(item.id, { holderId: item.holderId, trunkId: item.inVehicleTrunkId, world: rig.root.position.clone(), rig });
       }
     }
-    for (const id of this.items.keys()) if (!seen.has(id)) this.items.delete(id);
+    for (const [id, memo] of this.items) {
+      if (seen.has(id)) continue;
+      this.noteConsumed(memo, localId, agents, vehicles);
+      this.items.delete(id);
+    }
+  }
+
+  /**
+   * A load the local player carried or hauled just left the world: remember where it was, so if a payout lands
+   * this same frame it is set down on the apron (behind the van, or in front of the courier) instead of vanishing.
+   */
+  private noteConsumed(memo: ItemMemo, localId: string, agents: Map<string, AgentState>, vehicles: Map<string, VehicleState>): void {
+    const veh = memo.trunkId ? vehicles.get(memo.trunkId) : undefined;
+    const holder = memo.holderId === localId ? agents.get(localId) : undefined;
+    if (!veh && !holder) return;
+    const lift = -memo.rig.bounds.min.y;
+    const to = new THREE.Vector3();
+    if (veh) {
+      // out of the doors and round onto the apron beside the van's flank (kerb side), where the chase lens sees it
+      const back = -3.2;
+      const side = 2.2;
+      to.set(
+        memo.world.x - Math.sin(veh.yaw) * back - Math.cos(veh.yaw) * side,
+        veh.pos.y + lift,
+        memo.world.z - Math.cos(veh.yaw) * back + Math.sin(veh.yaw) * side
+      );
+    } else if (holder) {
+      to.set(holder.pos.x + Math.sin(holder.yaw) * 1.1, holder.pos.y + lift, holder.pos.z + Math.cos(holder.yaw) * 1.1);
+    }
+    this.setGlow('__drop', memo.rig, 0);
+    this.lit.delete('__drop');
+    const base = veh ? new THREE.Vector3(veh.pos.x, veh.pos.y, veh.pos.z) : new THREE.Vector3();
+    this.pendingDrop = { rig: memo.rig, from: memo.world.clone(), quat: memo.rig.root.quaternion.clone(), to, vehId: veh ? veh.id : null, base };
   }
 
   /** Warm emissive lift on a cargo model (per-item materials), only touched when it changes. */
   private setGlow(id: string, rig: ItemRig, glow: number): void {
-    const prev = this.lit.get(id) ?? 0;
+    const prev = this.lit.get(id) ?? -1;
     if (Math.abs(prev - glow) < 0.01) return;
     this.lit.set(id, glow);
     rig.root.traverse((o) => {
@@ -553,41 +694,42 @@ export class FeedbackFx {
     });
   }
 
-  private detectCargoEvents(item: ItemEntity, memo: ItemMemo, localId: string, simSec: number, vehicles: Map<string, VehicleState>, rig: ItemRig, vehicleRigs: Map<string, VehicleRig>): void {
+  private detectCargoEvents(item: ItemEntity, memo: ItemMemo, localId: string, simSec: number, vehicles: Map<string, VehicleState>): void {
     const short = shortLabel(item.label);
     if (!memo.trunkId && item.inVehicleTrunkId) {
-      // Loaded into a trunk / van hold: the load arcs in and settles into the lit slot
-      this.tweens.set(item.id, { from: memo.world.clone(), t0: simSec, dur: LOAD_TWEEN_SEC, arc: 0.35 });
+      // Loaded into a trunk / van hold: the load arcs in and thuds down in its lane
+      this.tweens.set(item.id, { from: memo.world.clone(), t0: simSec, dur: LOAD_TWEEN_SEC, arc: 0.35, thud: true });
       if (memo.holderId === localId) {
         const veh = vehicles.get(item.inVehicleTrunkId);
         const cap = veh ? VEHICLE_ARCHETYPES[veh.archetype]?.trunkCapacity ?? 0 : 0;
         const n = veh ? veh.trunkSlots.length : 0;
-        const vrig = vehicleRigs.get(item.inVehicleTrunkId);
-        const at = vrig && veh ? this.trunkSlotWorld(vrig, Math.max(0, veh.trunkSlots.indexOf(item.id)), n, rig.bounds, new THREE.Vector3()) : memo.world;
-        this.spawnTag(at, cap ? `LOADED ${n}/${cap}` : 'LOADED', 'load', simSec, rig.bounds.max.y + 0.35);
+        const pips = cap ? Array.from({ length: cap }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('') : '';
+        this.showToast({ tone: 'load', kicker: 'LOADED', main: short, sub: cap ? `<span class="hh-pips">${pips}</span>HOLD ${n}/${cap}` : undefined }, simSec);
         this.slotFlash = { itemId: item.id, t0: simSec };
         playGameSfx('trunk_load');
       }
     } else if (memo.trunkId && !item.inVehicleTrunkId && item.holderId === localId) {
-      this.tweens.set(item.id, { from: memo.world.clone(), t0: simSec, dur: PICKUP_TWEEN_SEC, arc: 0.3 });
-      this.spawnTag(memo.world, `UNLOADED · ${short}`, 'pickup', simSec, 1.2);
+      this.tweens.set(item.id, { from: memo.world.clone(), t0: simSec, dur: PICKUP_TWEEN_SEC, arc: 0.3, thud: false });
+      this.showToast({ tone: 'pickup', kicker: 'UNLOADED', main: short }, simSec);
       playGameSfx('item_pickup');
     } else if (!memo.holderId && !memo.trunkId && item.holderId === localId) {
-      this.tweens.set(item.id, { from: memo.world.clone(), t0: simSec, dur: PICKUP_TWEEN_SEC, arc: 0.3 });
-      this.spawnTag(memo.world, `PICKED UP · ${short}`, 'pickup', simSec, 1.9);
+      this.tweens.set(item.id, { from: memo.world.clone(), t0: simSec, dur: PICKUP_TWEEN_SEC, arc: 0.3, thud: false });
+      this.showToast({ tone: 'pickup', kicker: 'PICKED UP', main: short }, simSec);
       this.spawnRing(memo.world, item.category === 'bulk' ? 1.1 : 0.6, simSec);
       playGameSfx('item_pickup');
     }
   }
 
-  /** Slot position for slot `i` of `n` loaded items in a vehicle's cargo space (seated by the item's bounds). */
+  /**
+   * Slot position for slot `i` of a vehicle's cargo space (seated by the item's bounds). Barn-door holds fill
+   * fixed left/right lanes (slot 0 on the kerb side), so a load never jumps when the next one goes in.
+   */
   private trunkSlotWorld(vrig: VehicleRig, i: number, n: number, b: THREE.Box3, out: THREE.Vector3): THREE.Vector3 {
     n = Math.max(1, n);
     if (vrig.cargoStyle === 'doors') {
       const row = Math.floor(i / 2);
-      const inRow = Math.min(2, n - row * 2);
       const half = (b.max.x - b.min.x) * 0.5;
-      const x = inRow === 1 ? 0 : (i % 2 === 0 ? -1 : 1) * (half + 0.02);
+      const x = (i % 2 === 0 ? -1 : 1) * (half + 0.02);
       out.set(x, -b.min.y, -b.min.z + row * (b.max.z - b.min.z + 0.05));
     } else {
       out.set((i - (n - 1) / 2) * 0.42, 0.04 - b.max.y, -b.min.z);
@@ -598,7 +740,7 @@ export class FeedbackFx {
 
   /**
    * While the local player carries cargo near a vehicle whose hold is open and has room, a pulsing outline shows
-   * the slot the load will drop into. After a load the same outline flashes on the filled slot and fades.
+   * the slot the load will drop into. (After the load lands the lamp and the load itself flare instead.)
    */
   private updateSlotPreview(snap: SimSnapshot, simSec: number, itemRigs: Map<string, ItemRig>, vehicleRigs: Map<string, VehicleRig>): void {
     let frame: THREE.Group | null = null;
@@ -606,22 +748,7 @@ export class FeedbackFx {
     const me = snap.localAgent;
     const heldId = me.vehicleId ? null : me.slots[me.activeSlot];
     const held = heldId ? snap.items.find((i) => i.id === heldId) : undefined;
-    const flash = this.slotFlash && simSec - this.slotFlash.t0 < SLOT_FLASH_SEC ? this.slotFlash : null;
-    if (flash) {
-      const item = snap.items.find((i) => i.id === flash.itemId);
-      const rig = itemRigs.get(flash.itemId);
-      const veh = item?.inVehicleTrunkId ? snap.vehicles.find((v) => v.id === item.inVehicleTrunkId) : undefined;
-      const vrig = veh ? vehicleRigs.get(veh.id) : undefined;
-      if (item && rig && veh && vrig) {
-        frame = this.slotFrame(rig.bounds);
-        this.placeFrame(frame, vrig, veh.trunkSlots.indexOf(item.id), veh.trunkSlots.length, rig.bounds);
-        const t = (simSec - flash.t0) / SLOT_FLASH_SEC;
-        opacity = t < 0.5 ? 1 : (1 - t) / 0.5;
-        const s = 1 + 0.08 * easeOutCubic(t);
-        frame.scale.set(s, s, s);
-        this.slotMat.color.setHex(0xfff1b0);
-      }
-    } else if (held && heldId) {
+    if (held && heldId) {
       const rig = itemRigs.get(heldId);
       for (const v of snap.vehicles) {
         const vrig = vehicleRigs.get(v.id);
@@ -632,9 +759,7 @@ export class FeedbackFx {
         if (d > (spec.length ?? 5) * 0.5 + 3.5) continue;
         frame = this.slotFrame(rig.bounds);
         this.placeFrame(frame, vrig, v.trunkSlots.length, v.trunkSlots.length + 1, rig.bounds);
-        frame.scale.set(1, 1, 1);
         opacity = 0.45 + 0.35 * (0.5 + 0.5 * Math.sin(simSec * 6));
-        this.slotMat.color.setHex(0xffd23f);
         break;
       }
     }
@@ -665,40 +790,215 @@ export class FeedbackFx {
     frame.position.add(c);
   }
 
-  private spawnTag(world: THREE.Vector3, text: string, tone: 'pickup' | 'load', simSec: number, lift: number): void {
-    const el = document.createElement('div');
-    el.className = `hh-tag hh-tag-${tone}`;
-    el.textContent = text;
-    el.style.opacity = '0';
-    this.layer.appendChild(el);
-    this.tags.push({ el, world: world.clone().add(this.tmp2.set(0, lift, 0)), t0: simSec });
-    while (this.tags.length > 3) this.tags.shift()!.el.remove();
+  /**
+   * The shared light: a cargo lamp over the open doors of the hold the player is working (flaring when a load
+   * lands), or the flash of a delivery, which wins while it lasts.
+   */
+  private updateLight(snap: SimSnapshot, simSec: number, vehicleRigs: Map<string, VehicleRig>): void {
+    const L = this.fxLight;
+    let hold: THREE.MeshBasicMaterial | null = null;
+    let flare = 0;
+    const fl = this.flash;
+    const ft = fl ? (simSec - fl.t0) / 1.1 : 1;
+    if (fl && ft >= 0 && ft < 1) {
+      L.position.set(fl.at.x, fl.at.y + 2.2, fl.at.z);
+      L.color.setHex(0xfff0c0);
+      L.distance = 12;
+      L.intensity = 60 * (1 - ft) * (1 - ft);
+    } else {
+      this.flash = null;
+      L.intensity = 0;
+      const me = snap.localAgent;
+      if (!me.vehicleId) {
+        let best = 7 * 7;
+        for (const v of snap.vehicles) {
+          const vrig = vehicleRigs.get(v.id);
+          if (!vrig || vrig.cargoStyle !== 'doors' || !vrig.root.visible || !trunkIsOpen(vrig)) continue;
+          const d2 = (v.pos.x - me.pos.x) ** 2 + (v.pos.z - me.pos.z) ** 2;
+          if (d2 > best) continue;
+          best = d2;
+          vrig.cargoAnchor.updateWorldMatrix(true, false);
+          vrig.cargoAnchor.localToWorld(L.position.set(0, 1.35, -0.2));
+          hold = vrig.holdMat;
+        }
+        if (best < 7 * 7) {
+          const sf = this.slotFlash ? (simSec - this.slotFlash.t0) / SLOT_FLASH_SEC : 1;
+          flare = sf >= 0 && sf < 1 ? (1 - sf) * (1 - sf) : 0;
+          L.color.setHex(0xffd9a0);
+          L.distance = 3.5;
+          L.intensity = 2 + 6 * flare;
+        }
+      }
+    }
+    if (this.litHold && this.litHold !== hold) this.litHold.color.setRGB(1, 1, 1);
+    this.litHold = hold;
+    if (hold && hold.map) hold.color.setRGB(1 + 0.9 * flare, 1 + 0.75 * flare, 1 + 0.5 * flare);
   }
 
-  private spawnRing(at: THREE.Vector3, radius: number, simSec: number): void {
+  private spawnRing(at: THREE.Vector3, radius: number, simSec: number, life = RING_LIFE_SEC, color = 0x4ff0b0, peak = 0.9): void {
     const ring = this.rings.reduce((a, b) => (a.t0 < b.t0 ? a : b));
     ring.t0 = simSec;
-    ring.mesh.position.set(at.x, at.y - 0.12, at.z);
+    ring.life = life;
+    ring.peak = peak;
+    (ring.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
+    ring.mesh.position.set(at.x, at.y + 0.06, at.z);
     ring.mesh.userData.radius = radius;
   }
 
   private updateRings(simSec: number): void {
     for (const r of this.rings) {
-      const t = (simSec - r.t0) / RING_LIFE_SEC;
+      const t = (simSec - r.t0) / r.life;
       if (t < 0 || t >= 1) {
         r.mesh.visible = false;
         continue;
       }
       const s = (r.mesh.userData.radius as number) * (0.45 + 0.9 * easeOutCubic(t));
       r.mesh.scale.set(s, 1, s);
-      (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t) * (1 - t);
+      (r.mesh.material as THREE.MeshBasicMaterial).opacity = r.peak * (1 - t) * (1 - t);
       r.mesh.visible = true;
     }
   }
 
-  // ---- payout --------------------------------------------------------------------------------------------
+  /** A low ring of dust thrown out along the ground (a load thudding down). */
+  private dustBurst(x: number, y: number, z: number, n: number, speed: number, s0: number, s1: number): void {
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + Math.random() * 0.5;
+      const sp = speed * (0.7 + Math.random() * 0.6);
+      this.puffs.emit(x, y, z, Math.cos(a) * sp, 0.15 + Math.random() * 0.25, Math.sin(a) * sp, 0.7 + Math.random() * 0.4, s0, s1, ROAD_DUST, 0.5, 0, 0.12, 3);
+    }
+  }
+
+  // ---- delivery (in the world) ---------------------------------------------------------------------------
+
+  private spawnDrop(p: PendingDrop, simSec: number): void {
+    const obj = p.rig.root.clone(true);
+    obj.visible = true;
+    obj.scale.set(1, 1, 1);
+    obj.position.copy(p.from);
+    obj.quaternion.copy(p.quat);
+    this.scene.add(obj);
+    this.drops.push({ obj, from: p.from, to: p.to, t0: simSec, landed: false, zone: null, vehId: p.vehId, base: p.base });
+    while (this.drops.length > 3) this.scene.remove(this.drops.shift()!.obj);
+  }
+
+  /** The delivered load slides out and down onto the apron, thuds, and pays out in the world. */
+  private updateDrops(snap: SimSnapshot, simSec: number): void {
+    this.zoneMesh.visible = false;
+    this.drops = this.drops.filter((d) => {
+      // a van still rolling through the drop zone carries the unload along with it until the load touches down
+      const veh = !d.landed && d.vehId ? snap.vehicles.find((v) => v.id === d.vehId) : undefined;
+      if (veh) {
+        const dx = veh.pos.x - d.base.x;
+        const dz = veh.pos.z - d.base.z;
+        d.from.x += dx;
+        d.from.z += dz;
+        d.to.x += dx;
+        d.to.z += dz;
+        d.base.set(veh.pos.x, veh.pos.y, veh.pos.z);
+      }
+      const age = simSec - d.t0;
+      if (age < -0.01 || age > DROP_SEC + DROP_STAY_SEC + 0.4) {
+        this.scene.remove(d.obj);
+        return false;
+      }
+      const t = age / DROP_SEC;
+      if (t < 1) {
+        // swing out of the doorway and round the rear corner (quadratic curve through a point behind the corner)
+        const e = easeInOut(t);
+        const fx = d.from.x - d.base.x;
+        const fz = d.from.z - d.base.z;
+        const tx = d.to.x - d.base.x;
+        const tz = d.to.z - d.base.z;
+        const fl = Math.max(0.001, Math.hypot(fx, fz));
+        const cx = d.base.x + fx + (fx / fl) * 1.3 + (tx - fx) * 0.5;
+        const cz = d.base.z + fz + (fz / fl) * 1.3 + (tz - fz) * 0.5;
+        const a = (1 - e) * (1 - e);
+        const b = 2 * (1 - e) * e;
+        const c = e * e;
+        d.obj.position.set(a * d.from.x + b * cx + c * d.to.x, d.from.y + (d.to.y - d.from.y) * e + Math.sin(t * Math.PI) * 0.3, a * d.from.z + b * cz + c * d.to.z);
+        d.obj.scale.set(1, 1, 1);
+        return true;
+      }
+      d.obj.position.copy(d.to);
+      const lt = age - DROP_SEC;
+      if (!d.landed) {
+        d.landed = true;
+        d.zone = dropZoneNear(d.to);
+        const b = this.tmp.copy(d.to);
+        this.dustBurst(b.x, b.y - 0.1, b.z, 16, 1.6, 0.25, 0.9);
+        this.spawnRing(b.setY(d.to.y - 0.12), 2.6, simSec, 0.8, 0xffe08a, 1);
+        if (d.zone) this.spawnRing(this.tmp2.set(d.zone.x, d.zone.y, d.zone.z), d.zone.r * 1.25, simSec, 1.3, 0x4ff0b0, 0.8);
+        this.flash = { at: d.to.clone(), t0: simSec };
+        const car = d.vehId ? snap.vehicles.find((v) => v.id === d.vehId) : undefined;
+        this.launchWorldBills(d.to, simSec, car ? car.vel : null);
+      }
+      // thud squash, then sink away at the end of its stay
+      const sq = lt < 0.25 ? 1 - Math.sin((lt / 0.25) * Math.PI) * 0.14 : 1;
+      const out = lt > DROP_STAY_SEC ? Math.max(0.01, 1 - (lt - DROP_STAY_SEC) / 0.4) : 1;
+      d.obj.scale.set(out / Math.sqrt(sq), sq * out, out / Math.sqrt(sq));
+      // the drop zone's own ring lights up gold and fades back
+      if (d.zone && lt < 1.6) {
+        const zt = lt / 1.6;
+        this.zoneMesh.visible = true;
+        this.zoneMesh.position.set(d.zone.x, d.zone.y + 0.02, d.zone.z);
+        this.zoneMesh.scale.setScalar(d.zone.r * (1 + 0.04 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
+        (this.zoneMesh.material as THREE.MeshBasicMaterial).opacity = 0.95 * Math.pow(1 - zt, 1.5);
+      }
+      return true;
+    });
+  }
+
+  private launchWorldBills(at: THREE.Vector3, simSec: number, carry: { x: number; z: number } | null): void {
+    const floorY = at.y - 0.13;
+    this.worldBills.forEach((b, i) => {
+      const a = (i / WORLD_BILLS) * Math.PI * 2 + Math.random() * 0.4;
+      const out = 1.2 + Math.random() * 1.8;
+      // a van still rolling drags the bills along in its wake so they stay in shot
+      b.vel.set(Math.cos(a) * out + (carry ? carry.x * 0.7 : 0), 4.2 + Math.random() * 2.4, Math.sin(a) * out + (carry ? carry.z * 0.7 : 0));
+      b.spin.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 14);
+      b.t0 = simSec + i * 0.012;
+      b.floorY = floorY;
+      b.mesh.position.set(at.x, at.y + 0.55, at.z);
+      b.mesh.rotation.set(0, a, 0);
+      b.mesh.scale.setScalar(1);
+      b.mesh.visible = false;
+    });
+  }
+
+  private stepWorldBills(simSec: number, dt: number): void {
+    for (const b of this.worldBills) {
+      const age = simSec - b.t0;
+      if (age < 0 || age > 2.8) {
+        b.mesh.visible = false;
+        continue;
+      }
+      b.mesh.visible = true;
+      const m = b.mesh;
+      if (m.position.y > b.floorY + 0.02) {
+        // paper: heavy drag sideways, flutters down at a capped speed
+        const drag = Math.exp(-1.6 * dt);
+        b.vel.x *= drag;
+        b.vel.z *= drag;
+        b.vel.y = Math.max(-1.5, b.vel.y - 9 * dt);
+        m.position.addScaledVector(b.vel, dt);
+        m.rotation.x += b.spin.x * dt;
+        m.rotation.y += b.spin.y * dt;
+        m.rotation.z += b.spin.z * dt;
+        if (m.position.y <= b.floorY + 0.02) {
+          m.position.y = b.floorY + 0.02;
+          m.rotation.x = 0;
+          m.rotation.z = 0;
+        }
+      }
+      m.scale.setScalar(age > 2.4 ? Math.max(0.01, (2.8 - age) / 0.4) : 1);
+    }
+  }
+
+  // ---- payout (on screen) --------------------------------------------------------------------------------
 
   private detectPayout(snap: SimSnapshot, simSec: number): void {
+    const drop = this.pendingDrop;
+    this.pendingDrop = null;
     const clean = snap.career.cleanCash;
     const dirty = snap.career.dirtyCash;
     const prev = this.prevCash;
@@ -706,6 +1006,7 @@ export class FeedbackFx {
     if (!prev) return;
     const gain = clean + dirty - (prev.clean + prev.dirty);
     if (gain < 1) return;
+    if (drop) this.spawnDrop(drop, simSec);
     const dClean = clean - prev.clean;
     const dDirty = dirty - prev.dirty;
     const isDirty = dDirty > dClean;
@@ -724,10 +1025,7 @@ export class FeedbackFx {
     const live = this.payout && simSec - this.payout.t0 < PAYOUT_SHOW_SEC - 0.6 ? this.payout : null;
     const from = live ? live.amount : 0;
     this.payout = { amount: from + gain, from, t0: simSec, kicker: live ? live.kicker : kicker, sub, dirty: isDirty };
-    this.payoutEl.innerHTML = `
-      <div class="hh-pay-kicker"><span class="hh-pay-stripes"></span><span class="hh-pay-kick-text">${esc(this.payout.kicker)}</span><span class="hh-pay-stripes"></span></div>
-      <div class="hh-pay-amt ${isDirty ? 'hh-pay-dirty' : ''}">+$${from.toLocaleString()}</div>
-      <div class="hh-pay-sub">${esc(sub)}</div>`;
+    this.showToast({ tone: isDirty ? 'dirty' : 'cash', kicker: this.payout.kicker, main: `+$${from.toLocaleString()}`, sub: esc(sub), xl: true }, simSec, PAYOUT_SHOW_SEC);
     this.walletDeltaEl.className = `hh-wallet-delta ${isDirty ? 'hh-wd-dirty' : ''}`;
     this.walletDeltaEl.textContent = `+$${(from + gain).toLocaleString()}`;
     // Bills burst out of the figure and stream into the wallet row
@@ -749,42 +1047,32 @@ export class FeedbackFx {
   private updatePayout(simSec: number, W: number, H: number): void {
     const p = this.payout;
     const walletRow = this.walletRow(p?.dirty ?? false);
-    if (!p) {
-      this.payoutEl.style.display = 'none';
-      this.walletDeltaEl.style.display = 'none';
-      for (const b of this.bills) b.el.style.display = 'none';
-      return;
-    }
-    const age = simSec - p.t0;
-    if (age > PAYOUT_SHOW_SEC || age < -0.01) {
+    const age = p ? simSec - p.t0 : -1;
+    if (!p || age > PAYOUT_SHOW_SEC || age < -0.01) {
       this.payout = null;
-      this.payoutEl.style.display = 'none';
       this.walletDeltaEl.style.display = 'none';
       for (const b of this.bills) b.el.style.display = 'none';
       return;
     }
     const countT = age / PAYOUT_COUNT_SEC;
     const shown = countT >= 1 ? p.amount : Math.round(p.from + (p.amount - p.from) * easeOutCubic(countT));
-    const amt = this.payoutEl.querySelector('.hh-pay-amt') as HTMLDivElement | null;
+    const amt = this.toastEl.querySelector('.hh-toast-main') as HTMLDivElement | null;
     if (amt) {
       amt.textContent = `+$${shown.toLocaleString()}`;
       // the figure lands with a stamp when the count finishes
       const stamp = countT >= 1 && countT < 1.35 ? 1 + 0.1 * Math.sin(((countT - 1) / 0.35) * Math.PI) : 1;
       amt.style.transform = `scale(${stamp.toFixed(3)})`;
     }
-    this.payoutEl.style.display = 'flex';
-    const fadeIn = Math.min(1, age / 0.12);
-    const fadeOut = Math.min(1, (PAYOUT_SHOW_SEC - age) / 0.6);
-    this.payoutEl.style.opacity = Math.min(fadeIn, fadeOut).toFixed(2);
-    // punch in (overshoot), settle, then drift up a touch as it leaves
-    const pop = age < 0.28 ? 0.7 + 0.42 * Math.sin((age / 0.28) * Math.PI * 0.75) : 1;
-    const lift = fadeOut < 1 ? (1 - fadeOut) * -18 : 0;
-    this.payoutEl.style.transform = `translate(-50%, ${lift.toFixed(1)}px) scale(${pop.toFixed(3)})`;
 
     // Bill burst -> wallet
     const layerRect = this.layer.getBoundingClientRect();
-    const srcX = W * 0.5;
-    const srcY = H * 0.21 + 58;
+    let srcX = W * 0.5;
+    let srcY = H * 0.24;
+    if (amt) {
+      const r = amt.getBoundingClientRect();
+      srcX = r.left - layerRect.left + r.width * 0.5;
+      srcY = r.top - layerRect.top + r.height * 0.5;
+    }
     let dstX = W - 90;
     let dstY = 75;
     if (walletRow) {
@@ -871,8 +1159,10 @@ export class FeedbackFx {
       const sk = vehicleSpeedK(v);
 
       if (running) {
-        // Exhaust: a lazy idle trickle, a fat burst on hard throttle, a dark plume while boosting
-        const rate = 5 + Math.min(10, Math.max(0, accel)) * 2.6 + (v.boosting ? 26 : 0);
+        // Exhaust: a lazy idle trickle, a fat burst on hard throttle, a steady stream at speed, a dark plume while
+        // boosting. At speed the puffs are dragged along in the car's slipstream, so they hang just off the
+        // tailpipe instead of being left behind under the lens.
+        const rate = 5 + Math.min(10, Math.max(0, accel)) * 2.6 + 14 * sk + (v.boosting ? 26 : 0);
         const n = emitCount(rate, dt);
         for (let k = 0; k < n; k++) {
           const pre = Math.random() * dt;
@@ -882,27 +1172,31 @@ export class FeedbackFx {
           tip.z -= v.vel.z * pre;
           this.puffs.emit(
             tip.x, tip.y, tip.z,
-            -fx * 1.1 + v.vel.x * 0.1 + (Math.random() - 0.5) * 0.4,
+            -fx * 1.1 + v.vel.x * (0.15 + 0.5 * sk) + (Math.random() - 0.5) * 0.4,
             0.3 + Math.random() * 0.3,
-            -fz * 1.1 + v.vel.z * 0.1 + (Math.random() - 0.5) * 0.4,
+            -fz * 1.1 + v.vel.z * (0.15 + 0.5 * sk) + (Math.random() - 0.5) * 0.4,
             0.8 + Math.random() * 0.5,
-            0.12, v.boosting ? 0.75 : 0.5,
+            0.14, (v.boosting ? 0.8 : 0.5) + 0.45 * sk,
             v.boosting ? BOOST_SMOKE : EXHAUST,
-            v.boosting ? 0.55 : 0.4,
-            pre
+            (v.boosting ? 0.55 : 0.4) + 0.1 * sk,
+            pre,
+            0.35,
+            2.6 - 1.1 * sk
           );
         }
       }
 
       if (!v.grounded) continue;
-      // Rear tyres: white smoke while drifting, a dust trail kicked up behind the wheels that thickens, grows
-      // and lengthens with speed, and a burst on landing a jump.
+      // Rear tyres: white smoke while drifting, and at speed a trail of road grit kicked up off the tread that
+      // rides the slipstream for a car length or two, swelling and spreading as it falls behind; a burst on landing.
       let rate = 0;
       let color = ROAD_DUST;
       let s0 = 0.18;
       let s1 = 0.6;
       let life = 0.65;
       let alpha = 0.5;
+      let carry = 0.1;
+      let drag = 2.6;
       if (v.drifting && speed > 4) {
         rate = 40;
         color = TYRE_SMOKE;
@@ -912,11 +1206,13 @@ export class FeedbackFx {
         alpha = 0.6;
       } else if (sk > 0.12) {
         const k = (sk - 0.12) / 0.88;
-        rate = 10 + 46 * k;
-        s0 = 0.18 + 0.12 * k;
-        s1 = 0.55 + 1.0 * k;
-        life = 0.6 + 0.7 * k;
-        alpha = 0.4 + 0.35 * k;
+        rate = 10 + 30 * k;
+        s0 = 0.2 + 0.1 * k;
+        s1 = 0.55 + 0.7 * k;
+        life = 0.5 + 0.4 * k;
+        alpha = 0.24 + 0.16 * k;
+        carry = 0.55 + 0.2 * k;
+        drag = 2.2;
       }
       const n = emitCount(rate, dt) + (landed && speed > 5 ? 14 : 0);
       for (let k = 0; k < n; k++) {
@@ -925,27 +1221,42 @@ export class FeedbackFx {
         const p = rig.bodyGroup.localToWorld(this.tmp.copy(wheel));
         p.x -= v.vel.x * pre;
         p.z -= v.vel.z * pre;
-        // kicked back off the tread and out to the side, then left hanging in the air behind the car
+        // kicked back off the tread and out to the side, then carried along behind the car
         const side = k % 2 === 0 ? -1 : 1;
         const sx = Math.cos(v.yaw) * side;
         const sz = -Math.sin(v.yaw) * side;
-        const kick = 1.2 + speed * 0.12;
-        const spread = 0.5 + 1.4 * sk;
+        const kick = 1.2 + speed * 0.06;
+        const spread = 0.4 + 1.0 * sk;
         this.puffs.emit(
           p.x, Math.max(p.y, v.pos.y + 0.12), p.z,
-          -fx * kick + sx * spread * (0.6 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.6,
+          -fx * kick + v.vel.x * carry + sx * spread * (0.6 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.6,
           0.25 + Math.random() * 0.45,
-          -fz * kick + sz * spread * (0.6 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.6,
+          -fz * kick + v.vel.z * carry + sz * spread * (0.6 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.6,
           life * (0.8 + Math.random() * 0.4),
           s0, s1 * (0.8 + Math.random() * 0.4),
           color,
           alpha,
           pre,
-          0.2
+          0.2,
+          drag
         );
       }
     }
   }
+}
+
+/** The freight / job pad a load was set down on (its ring flares gold), if any. */
+function dropZoneNear(p: THREE.Vector3): Drop['zone'] {
+  let zone: Drop['zone'] = null;
+  let best = Infinity;
+  for (const n of CITY_CONFIG.freightNodes) {
+    const d = Math.hypot(n.x - p.x, n.z - p.z);
+    if (d < n.radius + 4 && d < best) {
+      best = d;
+      zone = { x: n.x, y: n.baseY + 0.05, z: n.z, r: n.radius };
+    }
+  }
+  return zone;
 }
 
 function trunkIsOpen(vrig: VehicleRig): boolean {
@@ -972,24 +1283,27 @@ function injectStyles(): void {
     .hh-fx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4;
       --fx-display: 'Arial Black', 'Helvetica Neue', Impact, sans-serif;
       --fx-label: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', 'Roboto Condensed', sans-serif; }
-    .hh-tag { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; padding: 4px 10px 3px;
-      font: italic 900 14px/1 var(--fx-display); letter-spacing: 0.06em; color: #160b24; transform-origin: 50% 100%;
-      box-shadow: 3px 3px 0 rgba(22, 11, 36, 0.55); }
-    .hh-tag-pickup { background: #4ff0b0; }
-    .hh-tag-load { background: #ffd23f; }
-    .hh-payout { position: absolute; left: 50%; top: 21%; display: none; flex-direction: column; align-items: center;
-      transform-origin: 50% 60%; }
-    .hh-pay-kicker { display: flex; align-items: stretch; background: #160b24; box-shadow: 4px 4px 0 rgba(5, 2, 10, 0.55); }
-    .hh-pay-stripes { width: 16px; background: repeating-linear-gradient(-45deg, #160b24 0 4px, #ff4f9a 4px 8px); }
-    .hh-pay-kick-text { padding: 5px 12px 4px; font: 700 14px/1 var(--fx-label); letter-spacing: 0.16em; color: #ffd23f; }
-    .hh-pay-amt { margin-top: 2px; font: italic 900 64px/1.05 var(--fx-display); letter-spacing: 0.02em; padding: 0 8px;
-      background: linear-gradient(180deg, #ffffff 0%, #eafff4 30%, #4ff0b0 50%, #0f7a55 53%, #7dffc9 70%, #f4fff9 100%);
-      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: #4ff0b0;
-      filter: drop-shadow(3px 3px 0 #160b24) drop-shadow(0 0 10px rgba(79, 240, 176, 0.45)); }
-    .hh-pay-amt.hh-pay-dirty { background: linear-gradient(180deg, #ffffff 0%, #fff6d6 30%, #ffd23f 50%, #9a5a00 53%, #ffe27a 70%, #fffbea 100%);
-      -webkit-background-clip: text; background-clip: text; filter: drop-shadow(3px 3px 0 #160b24) drop-shadow(0 0 10px rgba(255, 210, 63, 0.45)); }
-    .hh-pay-sub { margin-top: 2px; padding: 3px 10px 2px; background: rgba(22, 11, 36, 0.82); font: 700 12px/1 var(--fx-label);
-      letter-spacing: 0.18em; color: #f6efe2; }
+    .hh-toast { position: absolute; left: 50%; top: 15%; display: none; flex-direction: column; align-items: center;
+      transform-origin: 50% 40%; --acc: #4ff0b0; --acc-deep: #0f7a55; --acc-glow: rgba(79, 240, 176, 0.45); }
+    .hh-toast-load, .hh-toast-dirty { --acc: #ffd23f; --acc-deep: #9a5a00; --acc-glow: rgba(255, 210, 63, 0.45); }
+    .hh-toast-kicker { display: flex; align-items: stretch; background: #160b24; box-shadow: 3px 3px 0 rgba(5, 2, 10, 0.55); }
+    .hh-toast-stripes { width: 12px; background: repeating-linear-gradient(-45deg, #160b24 0 4px, var(--acc) 4px 8px); }
+    .hh-toast-kick-text { padding: 4px 11px 3px; font: 700 12px/1 var(--fx-label); letter-spacing: 0.18em; color: var(--acc); }
+    .hh-toast-main { margin-top: 1px; padding: 0 8px; white-space: nowrap; font: italic 900 26px/1.1 var(--fx-display);
+      letter-spacing: 0.03em; color: #fffaf0;
+      filter: drop-shadow(2px 2px 0 #160b24) drop-shadow(0 0 8px rgba(5, 2, 10, 0.55)); }
+    .hh-toast-xl .hh-toast-kick-text { font-size: 14px; padding: 5px 12px 4px; color: #ffd23f; }
+    .hh-toast-xl .hh-toast-stripes { width: 16px; background: repeating-linear-gradient(-45deg, #160b24 0 4px, #ff4f9a 4px 8px); }
+    .hh-toast-xl .hh-toast-main { font-size: 64px; line-height: 1.05; letter-spacing: 0.02em;
+      background: linear-gradient(180deg, #ffffff 0%, #ffffff 30%, var(--acc) 50%, var(--acc-deep) 53%, var(--acc) 70%, #ffffff 100%);
+      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: var(--acc);
+      filter: drop-shadow(3px 3px 0 #160b24) drop-shadow(0 0 10px var(--acc-glow)); }
+    .hh-toast-sub { margin-top: 2px; display: flex; align-items: center; gap: 8px; padding: 3px 10px 2px;
+      background: rgba(22, 11, 36, 0.86); font: 700 11px/1 var(--fx-label); letter-spacing: 0.18em; color: #f6efe2; }
+    .hh-toast-xl .hh-toast-sub { font-size: 12px; }
+    .hh-pips { display: inline-flex; gap: 3px; }
+    .hh-pips i { width: 9px; height: 9px; border: 1.5px solid var(--acc); box-sizing: border-box; }
+    .hh-pips i.on { background: var(--acc); }
     .hh-bill { position: absolute; left: 0; top: 0; width: 30px; height: 15px; display: none;
       background: linear-gradient(180deg, #8dffcf 0%, #34c98e 45%, #1b8a5e 100%); border: 1.5px solid #0b4a33;
       box-shadow: 2px 2px 0 rgba(22, 11, 36, 0.5); }
