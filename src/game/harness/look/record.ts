@@ -82,33 +82,53 @@ async function freight(d: Driver): Promise<string[]> {
     log.push(`${what}: ${status}`);
     if (status !== 'arrived') throw new Error(`${what} -> ${status}`);
   };
-  await d.caption('Burner phone: accept a freight pallet job');
-  let obs = (await d.run({ cmd: 'menu', action: 'accept_freight' })).obs!;
-  log.push(`job: ${JSON.stringify(obs.job)}`);
+  const press = (button: 'interact' | 'enter_exit') => d.run({ cmd: 'press', button });
+  const obs = async () => (await d.run({ cmd: 'observe' })).obs!;
+
+  await d.caption('Sedans cannot haul bulk freight: get the cargo van');
+  await press('enter_exit');
+  const vanId = ((await d.run({ cmd: 'cheat', giveVehicle: 'van' })).result as string[])[0].replace('vehicle:', '');
+  must(await d.goto(vanId, { radius: 3 }), 'walk to van');
+  await press('enter_exit');
+
+  await d.caption('Accept a freight pallet job');
+  let o = (await d.run({ cmd: 'menu', action: 'accept_freight' })).obs!;
+  log.push(`job: ${JSON.stringify(o.job)}`);
   await d.wait(1.5);
 
-  await d.caption('Driving to the pallet pickup');
+  await d.caption('Driving the van to the pallet pickup');
   must(await d.goto('job', { fast: true }), 'drive to pickup');
-  if (obs.vehicle || (await d.run({ cmd: 'observe' })).obs!.vehicle) await d.run({ cmd: 'press', button: 'enter_exit' });
+  await press('enter_exit');
 
-  await d.caption('On foot: find and grab the pallet');
-  obs = (await d.run({ cmd: 'observe' })).obs!;
-  const pallet = obs.nearby.items.find((i) => i.kind === 'freight_pallet');
+  await d.caption('Grab the pallet');
+  o = await obs();
+  const pallet = o.nearby.items.find((i) => i.kind === 'freight_pallet');
   if (!pallet) throw new Error('pallet not found at pickup');
   must(await d.goto(pallet.id, { radius: 2 }), 'walk to pallet');
-  await d.run({ cmd: 'press', button: 'interact' });
-  await d.wait(0.6);
+  await press('interact');
+  await d.wait(0.5);
 
-  await d.caption('Carrying the pallet to the docks');
-  const before = (await d.run({ cmd: 'observe' })).obs!.wallet.clean;
+  await d.caption('Load it into the van trunk');
+  must(await d.goto(`rear:${vanId}`, { radius: 1.2 }), 'walk to rear bumper');
+  await press('interact');
+  await d.wait(0.5);
+  await press('interact');
+  await d.wait(0.8);
+
+  await d.caption('Back in the van: deliver to the docks');
+  must(await d.goto(vanId, { radius: 2.5 }), 'walk back to van');
+  await press('enter_exit');
+  await d.wait(0.5);
+  const before = (await obs()).wallet.clean;
   // the job target disappears the moment the pallet is delivered, so "unknown_target" here means done
-  const carry = await d.goto('job', { maxSec: 300 });
-  log.push(`carry to dropoff: ${carry}`);
-  if (carry !== 'arrived' && carry !== 'unknown_target') throw new Error(`carry to dropoff -> ${carry}`);
+  const drive = await d.goto('job', { fast: true, maxSec: 300 });
+  log.push(`drive to dropoff: ${drive}`);
+  if (drive !== 'arrived' && drive !== 'unknown_target') throw new Error(`drive to dropoff -> ${drive}`);
   await d.wait(0.6);
-  const after = (await d.run({ cmd: 'observe' })).obs!;
-  log.push(`paid: +$${after.wallet.clean - before}`);
-  await d.caption(`Delivered! +$${after.wallet.clean - before} clean cash`);
+  const paid = (await obs()).wallet.clean - before;
+  log.push(`paid: +$${paid}`);
+  if (paid <= 0) throw new Error('no payout');
+  await d.caption(`Delivered! +$${paid} clean cash`);
   await d.wait(2.5);
   return log;
 }

@@ -332,6 +332,15 @@ export class AgentHarness {
       return wp ? { id: 'waypoint', name: wp.label, kind: 'waypoint', x: wp.x, y: 0, z: wp.z } : null;
     }
 
+    // rear:<vehicleId> = the spot behind a vehicle's bumper where [E] loads/unloads its trunk
+    if (target.startsWith('rear:')) {
+      const car = this.sim.vehicles.find((c) => c.id === target.slice(5));
+      if (!car) return null;
+      const spec = VEHICLE_ARCHETYPES[car.archetype];
+      const back = spec.length * 0.5 + 0.55;
+      return { id: target, name: `${car.label} rear bumper`, kind: 'vehicle_rear', x: car.pos.x - Math.sin(car.yaw) * back, y: car.pos.y, z: car.pos.z - Math.cos(car.yaw) * back };
+    }
+
     const id = AgentHarness.ALIASES[target] ?? target;
     const poi = this.listPOIs().find((p) => p.id === id);
     if (poi) return poi;
