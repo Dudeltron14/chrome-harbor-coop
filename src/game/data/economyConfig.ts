@@ -1,23 +1,7 @@
-import type { GameModeId } from './types';
-
-export interface ModeDefinition {
-  id: GameModeId;
-  title: string;
-  shortLabel: string;
-  subtitle: string;
-  startingCleanCash: number;
-  startingDirtyCash: number;
-}
-
-export const MODE_DEFINITIONS: Record<GameModeId, ModeDefinition> = {
-  sandbox: {
-    id: 'sandbox',
-    title: 'CHROME HARBOR // CO-OP SANDBOX',
-    shortLabel: 'SANDBOX',
-    subtitle: 'Play Your Way — build your hideout, run legit freight/taxi/recycling, craft black-market goods, or hit vaults & escape across the bridges.',
-    startingCleanCash: 4500,
-    startingDirtyCash: 5000,
-  },
+/** Chrome Harbor unified Sandbox — static title text + economy tables (rent, real estate, freight jobs). */
+export const SANDBOX_INFO = {
+  title: 'CHROME HARBOR // CO-OP SANDBOX',
+  subtitle: 'Play Your Way — build your hideout, run legit freight/taxi/recycling, craft black-market goods, or hit vaults & escape across the bridges.',
 };
 
 export const WORK_WEEK_RENT: Record<number, number> = {
@@ -64,7 +48,7 @@ export const FREIGHT_JOBS: FreightTemplate[] = [
     title: 'Night-Cab: Outskirts -> Harbor Credit Plaza',
     kind: 'taxi',
     pickupNodeId: 'taxi_outskirts',
-    dropoffNodeId: 'taxi_goldmen',
+    dropoffNodeId: 'taxi_credit',
     payoutClean: 2600,
   },
   {

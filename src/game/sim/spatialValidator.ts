@@ -204,19 +204,6 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
     }
   }
 
-  // 9. Safe Zones
-  for (const sz of city.safeZones) {
-    const surf = querySupportSurface(city, sz.x, sz.z, sz.baseY + 0.2);
-    if (Math.abs(surf.y - sz.baseY) > TOLERANCE) {
-      issues.push({ severity: 'error', code: 'SAFEZONE_FLOATING', entityId: sz.id, message: `SafeZone ${sz.id} floating` });
-    }
-    for (const b of city.buildings) {
-      if (boxesOverlapXZ(sz.x, sz.z, sz.radius * 1.4, sz.radius * 1.4, b.x, b.z, b.width, b.depth)) {
-        issues.push({ severity: 'error', code: 'SAFEZONE_BLOCKED', entityId: sz.id, message: `SafeZone ${sz.id} overlaps building ${b.id}` });
-      }
-    }
-  }
-
   return {
     passed: issues.filter((i) => i.severity === 'error').length === 0,
     checkedBuildings: city.buildings.length,
@@ -227,7 +214,6 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
     checkedBridges: city.bridges.length,
     checkedGantries: city.gantries.length,
     checkedSpawns: city.spawns.length,
-    checkedSafeZones: city.safeZones.length,
     issues,
   };
 }

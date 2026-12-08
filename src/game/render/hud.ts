@@ -1,10 +1,9 @@
 import { RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
-import { MODE_DEFINITIONS, REAL_ESTATE_TIERS } from '../data/modeConfig';
+import { REAL_ESTATE_TIERS, SANDBOX_INFO } from '../data/economyConfig';
 import type {
   CityConfig,
   DebugAngleId,
   DebugTargetId,
-  GameModeId,
   ItemEntity,
   UtilityToolId,
 } from '../data/types';
@@ -48,7 +47,6 @@ export class GameHUD {
   private mapModal: HTMLDivElement;
   private mapCanvas: HTMLCanvasElement;
   private debugBar: HTMLDivElement;
-  private modeButtons: Map<GameModeId, HTMLButtonElement> = new Map();
 
   public mapOpen = false;
   public mapGlance = false;
@@ -81,7 +79,7 @@ export class GameHUD {
     const badge = document.createElement('div');
     badge.className = 'sr-btn sr-btn-active';
     badge.style.cursor = 'default';
-    badge.textContent = MODE_DEFINITIONS.sandbox.title;
+    badge.textContent = SANDBOX_INFO.title;
     modeRow.appendChild(badge);
     this.topLeft.appendChild(modeRow);
     const briefBox = document.createElement('div');
@@ -138,7 +136,7 @@ export class GameHUD {
     this.mapModal.style.display = 'none';
     this.mapModal.innerHTML = `
       <div class="sr-modal-head">
-        <span>GOLDMEN METRO BAY — FOLDED SCOUTING MAP (Click to pin callout)</span>
+        <span>CHROME HARBOR — FOLDED SCOUTING MAP (Click to pin callout)</span>
         <button class="sr-btn sr-btn-sm" id="sr-map-close">CLOSE [M]</button>
       </div>
     `;
@@ -152,7 +150,6 @@ export class GameHUD {
     mapLegend.innerHTML = `
       <span><b style="color:#22c55e">■</b> Open Bridge / Canal Stunt</span>
       <span><b style="color:#ef4444">■</b> Roadblocked Bridge</span>
-      <span><b style="color:#f5b700">●</b> Deal / Corp Vault</span>
       <span><b style="color:#f97316">▲</b> Heist Target / Chop Shop</span>
       <span><b style="color:#38bdf8">◆</b> Freight / Front Business</span>
     `;
@@ -218,16 +215,16 @@ export class GameHUD {
     this.helpModal.className = 'sr-modal sr-help';
     this.helpModal.style.display = 'none';
     this.helpModal.innerHTML = `
-      <div class="sr-modal-head"><span>GOLDMEN METRO BAY // FIELD MANUAL</span><button class="sr-btn sr-btn-sm" id="sr-help-close">CLOSE [H]</button></div>
+      <div class="sr-modal-head"><span>CHROME HARBOR // FIELD MANUAL</span><button class="sr-btn sr-btn-sm" id="sr-help-close">CLOSE [H]</button></div>
       <div class="sr-help-grid">
         <div><b>W / S / A / D</b></div><div>Drive / Steer (or Walk + Strafe on foot with Mouse-Look)</div>
         <div><b>SPACE / SHIFT</b></div><div>Handbrake Drift / Turbo Boost (Sprint on foot)</div>
         <div><b>F</b></div><div>Exit / Enter Vehicle (Coupe, Sedan, Armored Van, Box Truck)</div>
-        <div><b>E</b></div><div>Interact: Rear Trunk, Pick Up, Heist, Chop Shop, Recycling, Racks</div>
-        <div><b>I / B / G</b></div><div>Inspect Briefcase [I] · Pack/Unpack [B] · Drop [G]</div>
-        <div><b>T / Left-Click</b></div><div>Hand Off / Trade with Broker · Fire 9mm Sidearm on foot</div>
-        <div><b>X</b></div><div>Toggle Ski Mask (protects Trust on unscheduled heists; flags Police)</div>
-        <div><b>P / M / U</b></div><div>1980s Brick Phone [P] · Paper Scouting Map [M] · Hideout Terminal [U]</div>
+        <div><b>E</b></div><div>Interact: Rear Trunk, Pick Up, Heist, Chop Shop, Recycling, Racks, Hideout Cash Drop, Fence</div>
+        <div><b>G</b></div><div>Drop / Toss held item</div>
+        <div><b>T / Left-Click</b></div><div>Hand Off held item to a nearby driver · Fire 9mm Sidearm on foot</div>
+        <div><b>X</b></div><div>Toggle Ski Mask (hides your face; Police flag masked suspects in the City)</div>
+        <div><b>P / M / U</b></div><div>Burner Phone [P] · Paper Scouting Map [M] · Hideout Terminal [U]</div>
         <div><b>1 / 2 / 3 · C / R</b></div><div>Switch Hand Slots · Camera Mode · Recover (when Heat = 0)</div>
       </div>
       <div class="sr-help-tip">TIP: Cross any GREEN-gantry City Exit Bridge back into Outskirts to clear Heat, or launch a fast Coupe off the Secret Canal Stunt Crossing (East Waterfront)!</div>
@@ -413,7 +410,7 @@ export class GameHUD {
       <div class="sr-phone-actions">
         <button class="sr-btn sr-btn-gold" id="sr-p-freight">HARBOR DISPATCH: ACCEPT FREIGHT / NIGHT-CAB JOB</button>
         <button class="sr-btn" id="sr-p-wash">STREET WASH: $5,000 Dirty -> $2,500 Clean (50%)</button>
-        ${c.syndicateDebt > 0 ? `<button class="sr-btn sr-btn-gold" id="sr-p-debt">PAY HARBOR DEBT ($${c.syndicateDebt.toLocaleString()} Clean)</button>` : ''}
+        ${c.loanSharkDebt > 0 ? `<button class="sr-btn sr-btn-gold" id="sr-p-debt">PAY LOAN SHARK DEBT ($${c.loanSharkDebt.toLocaleString()} Clean)</button>` : ''}
       </div>
     `;
     this.phoneModal.querySelector('#sr-p-close')?.addEventListener('click', () => this.togglePhone(false));
@@ -447,7 +444,7 @@ export class GameHUD {
       <div class="sr-hq-stats">
         <span>CLEAN: <b style="color:#34d399">$${c.cleanCash.toLocaleString()}</b></span>
         <span>DIRTY: <b style="color:#f5b700">$${c.dirtyCash.toLocaleString()}</b></span>
-        <span>DEBT: <b style="color:#f87171">$${c.syndicateDebt.toLocaleString()}</b></span>
+        <span>DEBT: <b style="color:#f87171">$${c.loanSharkDebt.toLocaleString()}</b></span>
         <span>POWER: <b>${c.powerUsed}/${c.powerCapacity}</b></span>
         <span>RACKS: <b>${c.racks.filter((r) => r.kind !== 'power_cooler').length}/${estate.maxRacks}</b></span>
         <span>COOLERS: <b>${c.racks.filter((r) => r.kind === 'power_cooler').length}/3</b></span>
@@ -466,7 +463,7 @@ export class GameHUD {
         <button class="sr-btn sr-btn-sm" id="sr-rk-cool">+ Power Cooler ($${RACK_CATALOG.power_cooler.costClean}C · +4 PWR)</button>
       </div>
 
-      <div class="sr-hq-sec">COMMERCIAL STRIP FRONTS (LAUNDER DIRTY -> CLEAN CASH)</div>
+      <div class="sr-hq-sec">CHROME ALLEY FRONTS (LAUNDER DIRTY -> CLEAN CASH)</div>
       <div class="sr-action-row">${frontsHtml}
         <button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-launder">LAUNDER $5,000 VIA OWNED FRONT</button>
       </div>
@@ -479,7 +476,7 @@ export class GameHUD {
         <button class="sr-btn sr-btn-sm" id="sr-hq-respray">Repair &amp; Respray ($800C)</button>
         <button class="sr-btn sr-btn-sm" id="sr-hq-bumper">Van Ram Bumper ($2,500C)</button>
         ${nextEstate ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-estate">Upgrade -> ${nextEstate.name} ($${nextEstate.costClean.toLocaleString()}C)</button>` : ''}
-        ${c.syndicateDebt > 0 ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-debt">Pay Syndicate Debt ($${c.syndicateDebt.toLocaleString()}C)</button>` : ''}
+        ${c.loanSharkDebt > 0 ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-debt">Pay Loan Shark Debt ($${c.loanSharkDebt.toLocaleString()}C)</button>` : ''}
         <button class="sr-btn sr-btn-sm" id="sr-hq-day">SLEEP / PAY DAY ${c.day} RENT ($${c.dailyRent.toLocaleString()}C)</button>
       </div>
     `;
@@ -508,10 +505,6 @@ export class GameHUD {
 
   public update(snap: SimSnapshot): void {
     this.latestSnap = snap;
-
-    for (const [id, btn] of this.modeButtons) {
-      btn.classList.toggle('sr-btn-active', id === snap.hud.mode);
-    }
 
     // Subtle Top Compass Bar (Heading + Named District + Heat Pips + Mask Flag + Busted Warning)
     const deg = ((Math.atan2(Math.sin(snap.localAgent.yaw), -Math.cos(snap.localAgent.yaw)) * 180) / Math.PI + 360) % 360;
@@ -558,7 +551,7 @@ export class GameHUD {
     fundsEl.innerHTML = `
       <div class="sr-fund-row"><span class="sr-dot sr-green"></span>CLEAN CASH <b style="color:#34d399">$${snap.career.cleanCash.toLocaleString()}</b></div>
       <div class="sr-fund-row"><span class="sr-dot sr-gold"></span>DIRTY CASH <b style="color:#fcd34d">$${snap.career.dirtyCash.toLocaleString()}</b></div>
-      <div class="sr-fund-row"><span class="sr-dot sr-red"></span>DAY ${snap.career.day} RENT <b>$${snap.career.dailyRent.toLocaleString()}C${snap.career.syndicateDebt > 0 ? ` (+$${snap.career.syndicateDebt.toLocaleString()} DEBT)` : ''}</b></div>
+      <div class="sr-fund-row"><span class="sr-dot sr-red"></span>DAY ${snap.career.day} RENT <b>$${snap.career.dailyRent.toLocaleString()}C${snap.career.loanSharkDebt > 0 ? ` (+$${snap.career.loanSharkDebt.toLocaleString()} DEBT)` : ''}</b></div>
     `;
 
     if (snap.contextPrompt) {
@@ -601,7 +594,7 @@ export class GameHUD {
       const gearLabel = v.gear === -1 ? 'R' : String(v.gear);
       const hpPct = Math.round((v.health / v.maxHealth) * 100);
       this.bottomRight.innerHTML = `
-        <div class="sr-sec-title">${spec.name.toUpperCase()} · TRUNK ${v.trunkSlots.length}/${spec.trunkCapacity}${v.plateHot ? ' · HOT PLATE' : ''}</div>
+        <div class="sr-sec-title">${spec.name.toUpperCase()} · TRUNK ${v.trunkSlots.length}/${spec.trunkCapacity}</div>
         <div class="sr-speed-row">
           <span class="sr-speed">${kmh}</span>
           <span class="sr-unit">KM/H</span>
@@ -626,7 +619,7 @@ export class GameHUD {
       const c = snap.career;
       const beltSig = Object.values(snap.localAgent.utilityBelt).join('');
       const raidSec = c.activeRaid ? Math.ceil(c.activeRaid.timeRemainingSec) : 0;
-      const sig = `${c.cleanCash}|${c.dirtyCash}|${c.syndicateDebt}|${c.day}|${c.powerUsed}/${c.powerCapacity}|${c.racks.length}|${c.ownedFrontIds.length}|${c.aiFleetCount}|${c.aiFleetSmuggling}|${c.realEstateTier}|${beltSig}|${raidSec}`;
+      const sig = `${c.cleanCash}|${c.dirtyCash}|${c.loanSharkDebt}|${c.day}|${c.powerUsed}/${c.powerCapacity}|${c.racks.length}|${c.ownedFrontIds.length}|${c.aiFleetCount}|${c.aiFleetSmuggling}|${c.realEstateTier}|${beltSig}|${raidSec}`;
       if (sig !== this.lastModalSig) {
         this.lastModalSig = sig;
         if (this.hideoutOpen) this.renderHideoutModal(snap);

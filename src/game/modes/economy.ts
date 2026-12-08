@@ -1,12 +1,6 @@
 import { RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
-import { FREIGHT_JOBS, REAL_ESTATE_TIERS, WORK_WEEK_RENT } from '../data/modeConfig';
-import type {
-  CareerEconomyState,
-  CityConfig,
-  UtilityToolId,
-  VehicleArchetypeId,
-} from '../data/types';
-import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
+import { FREIGHT_JOBS, REAL_ESTATE_TIERS, WORK_WEEK_RENT } from '../data/economyConfig';
+import type { CareerEconomyState, CityConfig, UtilityToolId } from '../data/types';
 
 const STORAGE_KEY = 'chrome_harbor_sandbox_v1';
 
@@ -20,11 +14,10 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     clockPausedInOutskirts: true,
     cleanCash: 4500,
     dirtyCash: 5000,
-    syndicateDebt: 0,
+    loanSharkDebt: 0,
     dailyRent: WORK_WEEK_RENT[1],
     realEstateTier: 1,
     ownedFrontIds: [],
-    ownedVehicleArchetypes: ['sedan', 'van'],
     racks: [],
     powerCapacity: REAL_ESTATE_TIERS[1].powerCap,
     powerUsed: 0,
@@ -47,7 +40,11 @@ export function loadCareerFromStorage(bayIndex = 1): CareerEconomyState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createInitialCareerState(bayIndex);
-    const parsed = JSON.parse(raw) as Partial<CareerEconomyState>;
+    const parsed = JSON.parse(raw) as Partial<CareerEconomyState> & { syndicateDebt?: number; ownedVehicleArchetypes?: unknown };
+    // Migrate pre-rename saves (Syndicate Debt -> Loan Shark Debt)
+    if (parsed.loanSharkDebt === undefined && typeof parsed.syndicateDebt === 'number') parsed.loanSharkDebt = parsed.syndicateDebt;
+    delete parsed.syndicateDebt;
+    delete parsed.ownedVehicleArchetypes; // removed unwired vehicle-buying field
     return {
       ...createInitialCareerState(bayIndex),
       ...parsed,
@@ -190,7 +187,7 @@ export function advanceWorkDay(
   city: CityConfig,
   pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void
 ): void {
-  // Pay owned Commercial Strip Front passive Clean daily revenue
+  // Pay owned Chrome Alley Front passive Clean daily revenue
   let frontIncome = 0;
   for (const fid of state.ownedFrontIds) {
     const f = city.frontBusinesses.find((b) => b.id === fid);
@@ -201,13 +198,13 @@ export function advanceWorkDay(
     pushEvent(`FRONT BUSINESS REVENUE: +$${frontIncome.toLocaleString()} Clean Cash`, 'success');
   }
 
-  // Unpaid Harbor Debt compounds +15% each day
-  if (state.syndicateDebt > 0) {
-    state.syndicateDebt = Math.round(state.syndicateDebt * 1.15);
-    pushEvent(`UNPAID HARBOR DEBT COMPOUNDED: $${state.syndicateDebt.toLocaleString()}`, 'alert');
+  // Unpaid Loan Shark Debt compounds +15% each day
+  if (state.loanSharkDebt > 0) {
+    state.loanSharkDebt = Math.round(state.loanSharkDebt * 1.15);
+    pushEvent(`UNPAID LOAN SHARK DEBT COMPOUNDED: $${state.loanSharkDebt.toLocaleString()}`, 'alert');
   }
 
-  // Collect Daily Rent in Clean Cash (or add Syndicate Debt—never hard-locks save!)
+  // Collect Daily Rent in Clean Cash (or add Loan Shark Debt—never hard-locks save!)
   const rent = state.dailyRent;
   if (state.cleanCash >= rent) {
     state.cleanCash -= rent;
@@ -215,8 +212,8 @@ export function advanceWorkDay(
   } else {
     const shortfall = rent - state.cleanCash;
     state.cleanCash = 0;
-    state.syndicateDebt += Math.round(shortfall * 1.25);
-    pushEvent(`RENT SHORTFALL! Added $${Math.round(shortfall * 1.25).toLocaleString()} to Syndicate Debt.`, 'alert');
+    state.loanSharkDebt += Math.round(shortfall * 1.25);
+    pushEvent(`RENT SHORTFALL! Added $${Math.round(shortfall * 1.25).toLocaleString()} to Loan Shark Debt.`, 'alert');
   }
 
   if (state.day >= 5) {
@@ -226,8 +223,8 @@ export function advanceWorkDay(
       state.ownedFrontIds.length * 9000 +
       state.aiFleetCount * 6500 +
       (state.realEstateTier - 1) * 18000 -
-      state.syndicateDebt;
-    state.lastWeekSummary = `WEEK ${state.week} AUDIT COMPLETE — Net Worth: $${netWorth.toLocaleString()} · Fronts: ${state.ownedFrontIds.length} · AI Fleet: ${state.aiFleetCount} · Debt: $${state.syndicateDebt.toLocaleString()}`;
+      state.loanSharkDebt;
+    state.lastWeekSummary = `WEEK ${state.week} AUDIT COMPLETE — Net Worth: $${netWorth.toLocaleString()} · Fronts: ${state.ownedFrontIds.length} · AI Fleet: ${state.aiFleetCount} · Debt: $${state.loanSharkDebt.toLocaleString()}`;
     pushEvent(state.lastWeekSummary, 'gold');
     state.week++;
     state.day = 1;
@@ -309,11 +306,11 @@ export function buyFrontBusiness(state: CareerEconomyState, city: CityConfig, fr
   return { ok: true, msg: `Purchased ${fb.name}! Launder Dirty Cash at ${Math.round(fb.launderRate * 100)}% efficiency.` };
 }
 
-export function launderDirtyCash(state: CareerEconomyState, city: CityConfig, amount: number, viaPhoneSyndicate = false): { ok: boolean; msg: string } {
+export function launderDirtyCash(state: CareerEconomyState, city: CityConfig, amount: number, viaPhone = false): { ok: boolean; msg: string } {
   const actual = Math.min(amount, state.dirtyCash);
   if (actual <= 0) return { ok: false, msg: 'No Dirty Cash to launder.' };
-  let rate = 0.5; // Harsh 50% Brick Phone Syndicate wash if no owned Front
-  if (!viaPhoneSyndicate && state.ownedFrontIds.length > 0) {
+  let rate = 0.5; // Harsh 50% Burner Phone street wash if no owned Front
+  if (!viaPhone && state.ownedFrontIds.length > 0) {
     for (const fid of state.ownedFrontIds) {
       const f = city.frontBusinesses.find((b) => b.id === fid);
       if (f && f.launderRate > rate) rate = f.launderRate;
@@ -348,7 +345,7 @@ export function hireAiFleetTruck(state: CareerEconomyState): { ok: boolean; msg:
   state.cleanCash -= cost;
   state.aiFleetCount++;
   saveCareerToStorage(state);
-  return { ok: true, msg: `Dispatched AI Company Van #${state.aiFleetCount} across Metro Bay!` };
+  return { ok: true, msg: `Dispatched AI Company Van #${state.aiFleetCount} across Chrome Harbor!` };
 }
 
 export function startNextFreightJob(state: CareerEconomyState, index: number): { ok: boolean; msg: string } {
@@ -361,38 +358,19 @@ export function startNextFreightJob(state: CareerEconomyState, index: number): {
     dropoffNodeId: tpl.dropoffNodeId,
     payoutClean: tpl.payoutClean,
     pickedUp: false,
-    smugglingContraband: state.aiFleetSmuggling,
   };
   return { ok: true, msg: `ACCEPTED CONTRACT: ${tpl.title} (+$${tpl.payoutClean.toLocaleString()} Clean)` };
 }
 
-export function paySyndicateDebt(state: CareerEconomyState, amount?: number): { ok: boolean; msg: string } {
-  if (state.syndicateDebt <= 0) return { ok: false, msg: 'No Harbor Debt owed.' };
-  const pay = Math.min(amount ?? state.syndicateDebt, state.syndicateDebt, state.cleanCash);
-  if (pay <= 0) return { ok: false, msg: 'Need Clean Cash to pay Harbor Debt.' };
+export function payLoanSharkDebt(state: CareerEconomyState, amount?: number): { ok: boolean; msg: string } {
+  if (state.loanSharkDebt <= 0) return { ok: false, msg: 'No Loan Shark Debt owed.' };
+  const pay = Math.min(amount ?? state.loanSharkDebt, state.loanSharkDebt, state.cleanCash);
+  if (pay <= 0) return { ok: false, msg: 'Need Clean Cash to pay Loan Shark Debt.' };
   state.cleanCash -= pay;
-  state.syndicateDebt -= pay;
+  state.loanSharkDebt -= pay;
   saveCareerToStorage(state);
   return {
     ok: true,
-    msg: state.syndicateDebt === 0 ? `Paid off Harbor Debt (-$${pay.toLocaleString()} Clean)!` : `Paid $${pay.toLocaleString()} toward Harbor Debt ($${state.syndicateDebt.toLocaleString()} left).`,
+    msg: state.loanSharkDebt === 0 ? `Paid off Loan Shark Debt (-$${pay.toLocaleString()} Clean)!` : `Paid $${pay.toLocaleString()} toward Loan Shark Debt ($${state.loanSharkDebt.toLocaleString()} left).`,
   };
-}
-
-export function buyVehicleArchetype(state: CareerEconomyState, arch: VehicleArchetypeId): { ok: boolean; msg: string } {
-  if (state.ownedVehicleArchetypes.includes(arch)) {
-    return { ok: false, msg: `${VEHICLE_ARCHETYPES[arch].name} already owned!` };
-  }
-  const cost = getVehicleBuyCost(arch);
-  if (state.cleanCash < cost) {
-    return { ok: false, msg: `Need $${cost.toLocaleString()} Clean Cash for ${VEHICLE_ARCHETYPES[arch].name}.` };
-  }
-  state.cleanCash -= cost;
-  state.ownedVehicleArchetypes.push(arch);
-  saveCareerToStorage(state);
-  return { ok: true, msg: `Purchased ${VEHICLE_ARCHETYPES[arch].name}! Delivered to Outskirts Apron.` };
-}
-
-export function getVehicleBuyCost(arch: VehicleArchetypeId): number {
-  return VEHICLE_ARCHETYPES[arch].costClean;
 }

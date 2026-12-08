@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CORP_COLORS } from '../data/itemConfig';
+import { PLAYER_CREW_COLORS } from '../data/itemConfig';
 import type { AgentState, ItemEntity, VehicleState } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import type { PeerStatePacket } from '../net/roomSync';
@@ -76,7 +76,7 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   skirt.position.set(0, wheelR, 0);
   bodyGroup.add(skirt);
 
-  // Corporate accent beltline
+  // Neon accent beltline
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.1, l - 0.12), accentMat);
   stripe.position.set(0, lowerY + lowerH * 0.28, 0);
   bodyGroup.add(stripe);
@@ -335,9 +335,8 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
 export function createItemRig(item: ItemEntity): ItemRig {
   const root = new THREE.Group();
 
-  if (item.kind === 'cash_dirty' || item.kind === 'cash_clean') {
-    const col = item.kind === 'cash_clean' ? 0x10b981 : 0x2f855a;
-    const stack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.18), flatMat(col, 0.85, 0.02));
+  if (item.kind === 'cash_dirty') {
+    const stack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.18), flatMat(0x2f855a, 0.85, 0.02));
     const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.13, 0.19), flatMat(0xfef08a, 0.6));
     root.add(stack, band);
   } else if (item.kind === 'cyber_stash') {
@@ -374,7 +373,7 @@ export function createItemRig(item: ItemEntity): ItemRig {
 }
 
 export function syncItemRig(rig: ItemRig, item: ItemEntity, _allItems?: ItemEntity[]): void {
-  const hidden = item.securedByCorp !== null || item.inVehicleTrunkId !== null;
+  const hidden = item.consumed || item.inVehicleTrunkId !== null;
   rig.root.visible = !hidden;
   if (hidden) return;
 
@@ -383,7 +382,6 @@ export function syncItemRig(rig: ItemRig, item: ItemEntity, _allItems?: ItemEnti
 }
 
 export function createRemotePeerRig(peer: PeerStatePacket): THREE.Group {
-  const cInfo = CORP_COLORS[peer.corp] ?? CORP_COLORS.syndicate;
-  const rig = createVehicleRig({ archetype: peer.archetype ?? 'sedan', color: 0x3b4452, accentColor: cInfo.primary, hasRamBumper: false });
+  const rig = createVehicleRig({ archetype: peer.archetype ?? 'sedan', color: 0x3b4452, accentColor: PLAYER_CREW_COLORS.primary, hasRamBumper: false });
   return rig.root;
 }

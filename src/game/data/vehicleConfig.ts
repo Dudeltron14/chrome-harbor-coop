@@ -20,7 +20,7 @@ export const VEHICLE_ARCHETYPES: Record<VehicleArchetypeId, VehicleArchetypeSpec
   },
   sedan: {
     id: 'sedan',
-    name: 'Corp Executive Sedan',
+    name: 'Crew Sedan',
     length: 4.35,
     width: 1.88,
     height: 1.44,

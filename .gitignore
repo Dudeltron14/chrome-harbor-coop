@@ -9,8 +9,8 @@ guild-and-ledger/
 
 # Local caches & logs
 src/game/graphify-out/
-graphify-out/cache/
-graphify-out/.graphify_*
+# graphify knowledge-graph output (regenerate locally with /graphify)
+graphify-out/
 *.log
 npm-debug.log*
 

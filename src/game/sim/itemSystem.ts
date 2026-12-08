@@ -1,5 +1,5 @@
 import { ITEM_TEMPLATES } from '../data/itemConfig';
-import type { AgentState, CityConfig, CorpId, ItemEntity, Vec3, VehicleState } from '../data/types';
+import type { AgentState, CityConfig, ItemEntity, ItemKind, Vec3, VehicleState } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import { distXZ, querySupportSurface } from './math';
 
@@ -22,7 +22,7 @@ export function createItem(templateKey: keyof typeof ITEM_TEMPLATES, pos: Vec3):
     vel: { x: 0, y: 0, z: 0 },
     yaw: 0,
     grounded: true,
-    securedByCorp: null,
+    consumed: false,
   };
 }
 
@@ -37,10 +37,6 @@ export function getFirstEmptySlot(agent: AgentState): number {
   return agent.slots.findIndex((s) => s === null);
 }
 
-export function computeItemTotalValue(item: ItemEntity): number {
-  return item.value;
-}
-
 export function tryPickupNearestItem(agent: AgentState, items: ItemEntity[], maxRange = 3.5): ItemEntity | null {
   if (agent.vehicleId) return null;
 
@@ -50,7 +46,7 @@ export function tryPickupNearestItem(agent: AgentState, items: ItemEntity[], max
   let best: ItemEntity | null = null;
   let bestDist = maxRange;
   for (const item of items) {
-    if (item.holderId || item.inVehicleTrunkId || item.securedByCorp) continue;
+    if (item.holderId || item.inVehicleTrunkId || item.consumed) continue;
     const d = distXZ(agent.pos, item.pos);
     if (d < bestDist && Math.abs(agent.pos.y - item.pos.y) < 2.2) {
       bestDist = d;
@@ -170,40 +166,36 @@ export function spillOneItemOnImpact(agent: AgentState, items: ItemEntity[]): It
   return null;
 }
 
-export function depositCarriedItemsToSafe(
+/**
+ * Cash in every held item whose kind is accepted (hideout cash drop, fence).
+ * Accepted items are consumed; returns the total value paid out.
+ */
+export function cashInCarriedItems(
   agent: AgentState,
-  corp: CorpId,
-  items: ItemEntity[]
-): { deposited: ItemEntity[]; totalDirty: number; totalClean: number } {
-  const deposited: ItemEntity[] = [];
-  let totalDirty = 0;
-  let totalClean = 0;
-
-  const creditItem = (it: ItemEntity) => {
-    if (it.kind === 'cash_clean') totalClean += it.value;
-    else totalDirty += it.value;
-  };
-
+  items: ItemEntity[],
+  acceptedKinds: ItemKind[]
+): { cashedIn: ItemEntity[]; total: number } {
+  const cashedIn: ItemEntity[] = [];
+  let total = 0;
   for (let i = 0; i < agent.slots.length; i++) {
     const id = agent.slots[i];
     if (!id) continue;
     const item = items.find((it) => it.id === id);
-    if (!item || item.kind === 'sidearm' || item.kind === 'garbage_bag') continue;
+    if (!item || !acceptedKinds.includes(item.kind)) continue;
     agent.slots[i] = null;
     item.holderId = null;
-    item.securedByCorp = corp;
-    deposited.push(item);
-    creditItem(item);
+    item.consumed = true;
+    cashedIn.push(item);
+    total += item.value;
   }
-
-  return { deposited, totalDirty, totalClean };
+  return { cashedIn, total };
 }
 
 export function stepWorldItems(items: ItemEntity[], agents: AgentState[], city: CityConfig, dt: number): void {
   const agentMap = new Map(agents.map((a) => [a.id, a]));
 
   for (const item of items) {
-    if (item.securedByCorp || item.inVehicleTrunkId) continue;
+    if (item.consumed || item.inVehicleTrunkId) continue;
 
     if (item.holderId) {
       const holder = agentMap.get(item.holderId);

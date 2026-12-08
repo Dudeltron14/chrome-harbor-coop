@@ -11,7 +11,7 @@
 - [ ] `npm run verify:spatial` passes (0 errors)
 - [ ] `npm run build` succeeds
 - [ ] No Sub Rosa / MMO legacy code re-introduced
-- [ ] No corner GPS minimap added (sightline-first navigation preserved)
+- [ ] Navigation changes follow ADR-011 (corner GPS minimap replaces `[M]` map + 3D waypoint beam)
 - [ ] No secrets or local machine paths (`C:\Users\...`) committed
 
 ## Notes for Reviewers / Other Agents

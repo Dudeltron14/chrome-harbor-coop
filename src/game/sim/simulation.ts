@@ -1,18 +1,16 @@
 import { CITY_CONFIG } from '../data/cityConfig';
-import { CORP_COLORS, RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
+import { GANGS, PLAYER_CREW_COLORS, RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
 import type {
   ActiveHeistProgress,
   AgentState,
   CareerEconomyState,
   CityConfig,
-  CorpId,
-  GameModeId,
+  GangId,
   ItemEntity,
-  ModeHUDState,
+  SandboxHUDState,
   PlayerInput,
   SpatialValidationReport,
   UtilityToolId,
-  VehicleArchetypeId,
   VehicleState,
 } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
@@ -21,19 +19,17 @@ import {
   buyFrontBusiness,
   buyHideoutRack,
   buyUtilityTool,
-  buyVehicleArchetype,
   hireAiFleetTruck,
   launderDirtyCash,
   loadCareerFromStorage,
-  paySyndicateDebt,
+  payLoanSharkDebt,
   saveCareerToStorage,
   startNextFreightJob,
   tickCareerEconomy,
   updateBridgeRoadblocks,
   upgradeRealEstate,
 } from '../modes/economy';
-import { recordStuntJump } from '../modes/freeRoamMode';
-import { ModeManager } from '../modes/modeManager';
+import { recordStuntJump, SandboxSession } from '../modes/sandbox';
 import { RoomSyncAdapter, type PeerStatePacket } from '../net/roomSync';
 import {
   findNearestVehicleRearTrunk,
@@ -42,8 +38,8 @@ import {
 } from './agentPhysics';
 import { computeBotVehicleInput } from './botAI';
 import {
+  cashInCarriedItems,
   createItem,
-  depositCarriedItemsToSafe,
   dropActiveItem,
   getActiveItem,
   giveItemToAgent,
@@ -76,7 +72,7 @@ export interface SimSnapshot {
   peers: PeerStatePacket[];
   localAgent: AgentState;
   localVehicle: VehicleState | null;
-  hud: ModeHUDState;
+  hud: SandboxHUDState;
   career: CareerEconomyState;
   activeHeist: ActiveHeistProgress | null;
   currentDistrict: string;
@@ -88,11 +84,16 @@ export interface SimSnapshot {
   wsConnected: boolean;
 }
 
+const HIDEOUT_BAY_ID = 'bldg_hideout_bay1';
+const FENCE_ID = 'bldg_fence';
+const LOCAL_AGENT_ID = 'local_runner';
+const CHOP_SHOP_COOLDOWN_SEC = 90;
+
 export class GameSimulation {
   public readonly city: CityConfig = CITY_CONFIG;
   public readonly staticColliders: SolidBox[];
   public readonly spatialReport: SpatialValidationReport;
-  public readonly modes = new ModeManager();
+  public readonly sandbox = new SandboxSession();
   public readonly roomSync: RoomSyncAdapter;
   public career: CareerEconomyState;
 
@@ -106,8 +107,7 @@ export class GameSimulation {
   private heistCooldowns: Map<string, number> = new Map();
   private policeRespawnTimers: Map<string, number> = new Map();
   private raidHoldSec = 0;
-  private witnessDelayTimer = 0;
-  private pendingWitnessHeat = 0;
+  private chopShopCooldownSec = 0;
   private freightJobIdx = 0;
 
   constructor(roomId = 'chrome-harbor-01', wsUrl?: string) {
@@ -117,10 +117,7 @@ export class GameSimulation {
     this.roomSync = new RoomSyncAdapter(
       roomId,
       {
-        onModeSwitch: (_mode, fromPeer) => {
-          this.modes.pushEvent(`Peer ${fromPeer} joined Chrome Harbor Sandbox.`, 'info');
-        },
-        onRemoteEvent: (text) => this.modes.pushEvent(text, 'info'),
+        onRemoteEvent: (text) => this.sandbox.pushEvent(text, 'info'),
         onHostWorldSync: (blockedBridgeIds) => {
           this.career.blockedBridgeIds = blockedBridgeIds;
         },
@@ -129,7 +126,7 @@ export class GameSimulation {
     );
 
     this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
-    this.setMode('sandbox', false);
+    this.resetWorld();
   }
 
   public getLocalAgent(): AgentState {
@@ -142,8 +139,9 @@ export class GameSimulation {
     return this.vehicles.find((v) => v.id === local.vehicleId) ?? null;
   }
 
-  public setMode(mode: GameModeId = 'sandbox', _broadcast = false): void {
-    this.modes.resetForMode(mode);
+  /** Reload the career save and respawn every world entity */
+  public resetWorld(): void {
+    this.sandbox.reset();
     this.triggeredSecrets.clear();
     this.activeHeist = null;
     this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
@@ -162,26 +160,26 @@ export class GameSimulation {
     this.career.heat = Math.min(5, this.career.heat + amount);
     if (this.career.heat !== prev) {
       updateBridgeRoadblocks(this.career, this.city);
-      this.modes.pushEvent(`HEAT ${this.career.heat}/5 — ${reason}`, 'alert');
+      this.sandbox.pushEvent(`HEAT ${this.career.heat}/5 — ${reason}`, 'alert');
       if (this.career.heat >= 3 && prev < 3) {
-        this.modes.pushEvent('BRIDGE ALERT: Police barricaded 2 of 3 City Exit Bridges! Look for the GREEN gantry or take the Canal Stunt Jump!', 'alert');
+        this.sandbox.pushEvent('BRIDGE ALERT: Police barricaded 2 of 3 City Exit Bridges! Look for the GREEN gantry or take the Canal Stunt Jump!', 'alert');
       }
     }
   }
 
   // === BURNER-DECK & HIDEOUT TERMINAL ACTIONS ===
-  public phoneSyndicateWash(amount = 5000): void {
+  public phoneStreetWash(amount = 5000): void {
     const res = launderDirtyCash(this.career, this.city, amount, true);
-    this.modes.pushEvent(res.msg, res.ok ? 'gold' : 'info');
+    this.sandbox.pushEvent(res.msg, res.ok ? 'gold' : 'info');
   }
 
   public hideoutLaunderViaFront(amount = 5000): void {
     if (this.career.ownedFrontIds.length === 0) {
-      this.modes.pushEvent('Own a Commercial Strip Front Business first (or use Brick Phone 50% Wash).', 'info');
+      this.sandbox.pushEvent('Own a Chrome Alley Front Business first (or use the Burner Phone 50% street wash).', 'info');
       return;
     }
     const res = launderDirtyCash(this.career, this.city, amount, false);
-    this.modes.pushEvent(res.msg, res.ok ? 'success' : 'info');
+    this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
   }
 
   public hideoutBuyTool(tool: UtilityToolId): void {
@@ -190,7 +188,7 @@ export class GameSimulation {
     // Prefer Dirty Cash if affordable; cleanly fall back to Clean Cash!
     const useDirty = this.career.dirtyCash >= spec.costDirty;
     const res = buyUtilityTool(this.career, local.utilityBelt, tool, useDirty);
-    this.modes.pushEvent(res.msg, res.ok ? 'success' : 'info');
+    this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
   }
 
   public hideoutBuySidearm(): void {
@@ -204,18 +202,18 @@ export class GameSimulation {
       if (this.career.dirtyCash >= refillCost) this.career.dirtyCash -= refillCost;
       else if (this.career.cleanCash >= refillCost) this.career.cleanCash -= refillCost;
       else {
-        this.modes.pushEvent(`Need $${refillCost} Cash to refill 9mm magazine.`, 'info');
+        this.sandbox.pushEvent(`Need $${refillCost} Cash to refill 9mm magazine.`, 'info');
         return;
       }
       existingGun.ammo = 12;
       saveCareerToStorage(this.career);
-      this.modes.pushEvent('Refilled 9mm Executive Pistol magazine (12/12 rounds).', 'success');
+      this.sandbox.pushEvent('Refilled 9mm Pistol magazine (12/12 rounds).', 'success');
       return;
     }
 
     const cost = 2200;
     if (this.career.dirtyCash < cost) {
-      this.modes.pushEvent(`Need $${cost.toLocaleString()} Dirty Cash for 9mm Executive Pistol.`, 'info');
+      this.sandbox.pushEvent(`Need $${cost.toLocaleString()} Dirty Cash for a 9mm Pistol.`, 'info');
       return;
     }
     const gun = createItem('sidearm', local.pos);
@@ -225,34 +223,34 @@ export class GameSimulation {
     }
     this.career.dirtyCash -= cost;
     saveCareerToStorage(this.career);
-    this.modes.pushEvent('Purchased 9mm Executive Pistol (12 rounds). Firing in public spikes Heat!', 'gold');
+    this.sandbox.pushEvent('Purchased 9mm Pistol (12 rounds). Firing in public spikes Heat!', 'gold');
   }
 
   public hideoutBuyRack(kind: 'money_printer' | 'cyber_bench' | 'power_cooler'): void {
     const res = buyHideoutRack(this.career, kind);
-    this.modes.pushEvent(res.msg, res.ok ? 'success' : 'info');
+    this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
   }
 
   public hideoutBuyFront(frontId: string): void {
     const res = buyFrontBusiness(this.career, this.city, frontId);
-    this.modes.pushEvent(res.msg, res.ok ? 'success' : 'info');
+    this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
   }
 
   public hideoutUpgradeRealEstate(): void {
     const res = upgradeRealEstate(this.career);
-    this.modes.pushEvent(res.msg, res.ok ? 'gold' : 'info');
+    this.sandbox.pushEvent(res.msg, res.ok ? 'gold' : 'info');
   }
 
   public hideoutHireAiFleet(): void {
     const res = hireAiFleetTruck(this.career);
-    this.modes.pushEvent(res.msg, res.ok ? 'success' : 'info');
+    this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
     if (res.ok) this.spawnAiFleetVan();
   }
 
   public hideoutToggleSmuggling(): void {
     this.career.aiFleetSmuggling = !this.career.aiFleetSmuggling;
     saveCareerToStorage(this.career);
-    this.modes.pushEvent(
+    this.sandbox.pushEvent(
       `AI Fleet Contraband Smuggling: ${this.career.aiFleetSmuggling ? 'ENABLED (+Dirty Cash per route)' : 'DISABLED (Pure Clean Freight)'}`,
       'gold'
     );
@@ -260,7 +258,7 @@ export class GameSimulation {
 
   public hideoutAcceptFreightJob(): void {
     const res = startNextFreightJob(this.career, this.freightJobIdx++);
-    this.modes.pushEvent(res.msg, 'success');
+    this.sandbox.pushEvent(res.msg, 'success');
     const job = this.career.activeFreightJob;
     if (job) {
       const pickup = this.city.freightNodes.find((n) => n.id === job.pickupNodeId);
@@ -283,63 +281,49 @@ export class GameSimulation {
     const respray = this.city.frontBusinesses.find((f) => f.kind === 'auto_respray');
     const atAutoBay = respray ? distXZ(local.pos, { x: respray.x, y: 0, z: respray.z }) < 12 : false;
     if (!inOutskirts && !atAutoBay) {
-      this.modes.pushEvent('Drive back to Outskirts Settlement or Quick-Spray Auto Bay to Repair & Respray!', 'alert');
+      this.sandbox.pushEvent('Drive back to Outskirts Settlement or Quick-Spray Auto Bay to Repair & Respray!', 'alert');
       return;
     }
     if (this.career.cleanCash < 800) {
-      this.modes.pushEvent('Need $800 Clean Cash for repair & plate respray.', 'info');
+      this.sandbox.pushEvent('Need $800 Clean Cash for repair & respray.', 'info');
       return;
     }
     this.career.cleanCash -= 800;
     v.health = v.maxHealth;
     v.disabled = false;
-    v.plateHot = false;
     saveCareerToStorage(this.career);
-    this.modes.pushEvent(`${v.label} repaired & resprayed (License Plate cleared!).`, 'success');
+    this.sandbox.pushEvent(`${v.label} repaired & resprayed!`, 'success');
   }
 
   public payDebt(): void {
-    const res = paySyndicateDebt(this.career);
-    this.modes.pushEvent(res.msg, res.ok ? 'success' : 'info');
-  }
-
-  public hideoutBuyVehicle(arch: VehicleArchetypeId): void {
-    const res = buyVehicleArchetype(this.career, arch);
-    this.modes.pushEvent(res.msg, res.ok ? 'success' : 'info');
-    if (res.ok) {
-      const existing = this.vehicles.find((v) => v.archetype === arch && v.isPersonalOwned);
-      if (existing) {
-        existing.locked = false;
-        existing.pos = { x: -30, y: 0, z: 134 };
-        existing.yaw = Math.PI;
-      }
-    }
+    const res = payLoanSharkDebt(this.career);
+    this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
   }
 
   public hideoutEquipRamBumper(): void {
     const van = this.vehicles.find((v) => v.archetype === 'van' || v.archetype === 'truck');
     if (!van) return;
     if (van.hasRamBumper) {
-      this.modes.pushEvent('Armored Ram Bumper already installed on Cargo Van!', 'info');
+      this.sandbox.pushEvent('Armored Ram Bumper already installed on Cargo Van!', 'info');
       return;
     }
     if (this.career.cleanCash < 2500) {
-      this.modes.pushEvent('Need $2,500 Clean Cash for Armored Ram Bumper.', 'info');
+      this.sandbox.pushEvent('Need $2,500 Clean Cash for Armored Ram Bumper.', 'info');
       return;
     }
     this.career.cleanCash -= 2500;
     van.hasRamBumper = true;
     saveCareerToStorage(this.career);
-    this.modes.pushEvent('Armored Ram Bumper installed on Cargo Van—can smash 1 Bridge Roadblock!', 'gold');
+    this.sandbox.pushEvent('Armored Ram Bumper installed on Cargo Van—can smash 1 Bridge Roadblock!', 'gold');
   }
 
   public hideoutEndDayAndPayRent(): void {
-    advanceWorkDay(this.career, this.city, this.modes.pushEvent);
+    advanceWorkDay(this.career, this.city, this.sandbox.pushEvent);
   }
 
   public setPinnedWaypoint(wp: { label: string; x: number; z: number } | null): void {
     this.career.pinnedWaypoint = wp;
-    if (wp) this.modes.pushEvent(`MAP PINNED: ${wp.label}`, 'info');
+    if (wp) this.sandbox.pushEvent(`MAP PINNED: ${wp.label}`, 'info');
   }
 
   private spawnAiFleetVan(): void {
@@ -349,11 +333,9 @@ export class GameSimulation {
       id,
       archetype: 'van',
       label: `Bayline AI Fleet Van #${this.career.aiFleetCount}`,
-      corp: 'goldmen',
-      ownerId: 'local_exec',
+      ownerId: LOCAL_AGENT_ID,
       isPersonalOwned: true,
       isStolen: false,
-      plateHot: false,
       hasRamBumper: false,
       locked: true,
       trunkOpen: false,
@@ -393,7 +375,7 @@ export class GameSimulation {
       isBot: true,
       isPolice: false,
       isFleetDriver: true,
-      corp: 'goldmen',
+      gang: null,
       suitColor: 0x1e3a5f,
       tieColor: 0x22c55e,
       pos: { ...car.pos },
@@ -408,7 +390,6 @@ export class GameSimulation {
       insideBuildingId: null,
       health: 100,
       alive: true,
-      stunTimer: 0,
       shootCooldown: 0,
       botState: 'freight_route',
       walkPhase: 0,
@@ -422,8 +403,7 @@ export class GameSimulation {
 
     for (const sp of this.city.spawns) {
       const spec = VEHICLE_ARCHETYPES[sp.archetype];
-      const corp: CorpId = sp.corp ?? 'syndicate';
-      const cInfo = CORP_COLORS[corp];
+      const gang = sp.gang ? GANGS[sp.gang] : null;
       const carColor =
         sp.archetype === 'police'
           ? 0xf8fafc
@@ -433,11 +413,11 @@ export class GameSimulation {
               ? 0xcbd5e1
               : sp.kind === 'street_car'
                 ? 0x8d95a0
-                : corp === 'goldmen'
+                : sp.kind === 'vehicle'
                   ? 0xc8c2b4
-                  : corp === 'monsota'
+                  : sp.gang === 'pier_rats'
                     ? 0xa4383d
-                    : corp === 'oxs'
+                    : sp.gang === 'scrapyard_kings'
                       ? 0x3b7d8e
                       : 0x5c6b7c;
 
@@ -446,17 +426,15 @@ export class GameSimulation {
         id: sp.id,
         archetype: sp.archetype,
         label: sp.label,
-        corp,
-        ownerId: isPlayerFleet ? 'local_exec' : null,
+        ownerId: isPlayerFleet ? LOCAL_AGENT_ID : null,
         isPersonalOwned: isPlayerFleet,
         isStolen: sp.id.startsWith('spawn_burner_'),
-        plateHot: false,
         hasRamBumper: sp.archetype === 'police',
         locked: false,
         trunkOpen: false,
         trunkSlots: [],
         color: carColor,
-        accentColor: sp.archetype === 'police' ? 0x1d4ed8 : cInfo.primary,
+        accentColor: sp.archetype === 'police' ? 0x1d4ed8 : (gang?.primary ?? PLAYER_CREW_COLORS.primary),
         pos: { x: sp.x, y: sp.baseY, z: sp.z },
         vel: { x: 0, y: 0, z: 0 },
         yaw: sp.yaw,
@@ -494,15 +472,15 @@ export class GameSimulation {
     }
 
     const localAgent: AgentState = {
-      id: 'local_exec',
+      id: LOCAL_AGENT_ID,
       name: `Runner-01 (Bay ${this.career.bayIndex})`,
       isLocal: true,
       isBot: false,
       isPolice: false,
       isFleetDriver: false,
-      corp: 'goldmen',
-      suitColor: CORP_COLORS.goldmen.suit,
-      tieColor: CORP_COLORS.goldmen.tie,
+      gang: null,
+      suitColor: PLAYER_CREW_COLORS.suit,
+      tieColor: PLAYER_CREW_COLORS.tie,
       pos: { ...playerCar.pos },
       vel: { x: 0, y: 0, z: 0 },
       yaw: playerCar.yaw,
@@ -521,26 +499,25 @@ export class GameSimulation {
       insideBuildingId: null,
       health: 100,
       alive: true,
-      stunTimer: 0,
       shootCooldown: 0,
       walkPhase: 0,
     };
     playerCar.driverId = localAgent.id;
     this.agents.push(localAgent);
 
-    // Spawn Cyber-Precinct Police & Street Crew Traffic Bots
-    const botDefs: { spawnId: string; id: string; name: string; corp: CorpId; police?: boolean }[] = [
-      { spawnId: 'spawn_bot_monsota', id: 'bot_neon_runner', name: 'Neon Runner Driver', corp: 'monsota' },
-      { spawnId: 'spawn_bot_oxs', id: 'bot_chrome_courier', name: 'Chrome Tech Courier', corp: 'oxs' },
-      { spawnId: 'spawn_bot_broker', id: 'bot_street_fixer', name: 'Harbor Street Fixer', corp: 'syndicate' },
-      { spawnId: 'spawn_police_1', id: 'bot_police_1', name: 'Cyber-Precinct Unit 01', corp: 'syndicate', police: true },
-      { spawnId: 'spawn_police_2', id: 'bot_police_2', name: 'Cyber-Precinct Unit 02', corp: 'syndicate', police: true },
+    // Spawn Cyber-Precinct Police & Rival Gang Traffic Bots
+    const botDefs: { spawnId: string; id: string; name: string; gang: GangId | null; police?: boolean }[] = [
+      { spawnId: 'spawn_bot_pier_rats', id: 'bot_pier_rats', name: 'Pier Rats Driver', gang: 'pier_rats' },
+      { spawnId: 'spawn_bot_scrapyard_kings', id: 'bot_scrapyard_kings', name: 'Scrapyard Kings Driver', gang: 'scrapyard_kings' },
+      { spawnId: 'spawn_bot_chrome_alley', id: 'bot_chrome_alley', name: 'Chrome Alley Crew Driver', gang: 'chrome_alley_crew' },
+      { spawnId: 'spawn_police_1', id: 'bot_police_1', name: 'Cyber-Precinct Unit 01', gang: null, police: true },
+      { spawnId: 'spawn_police_2', id: 'bot_police_2', name: 'Cyber-Precinct Unit 02', gang: null, police: true },
     ];
 
     for (const bd of botDefs) {
       const car = this.vehicles.find((v) => v.id === bd.spawnId);
       if (!car) continue;
-      const cInfo = CORP_COLORS[bd.corp];
+      const look = bd.gang ? GANGS[bd.gang] : PLAYER_CREW_COLORS;
       const bot: AgentState = {
         id: bd.id,
         name: bd.name,
@@ -548,9 +525,9 @@ export class GameSimulation {
         isBot: true,
         isPolice: Boolean(bd.police),
         isFleetDriver: false,
-        corp: bd.corp,
-        suitColor: bd.police ? 0x1e3a8a : cInfo.suit,
-        tieColor: bd.police ? 0x93c5fd : cInfo.tie,
+        gang: bd.gang,
+        suitColor: bd.police ? 0x1e3a8a : look.suit,
+        tieColor: bd.police ? 0x93c5fd : look.tie,
         pos: { ...car.pos },
         vel: { x: 0, y: 0, z: 0 },
         yaw: car.yaw,
@@ -563,7 +540,6 @@ export class GameSimulation {
         insideBuildingId: null,
         health: 100,
         alive: true,
-        stunTimer: 0,
         shootCooldown: 0,
         botState: 'patrol',
         botHostileToLocal: false,
@@ -579,11 +555,9 @@ export class GameSimulation {
       this.spawnAiFleetVan();
     }
 
-    // Starter Physical Items: 9mm Street Sidearm + $5k Dirty Cash Stack
-    const cash1 = createItem('cash_dirty', localAgent.pos);
+    // Starter Physical Item: 9mm Street Sidearm (starter $5k Dirty Cash lives in the wallet only — no duplicate cash item)
     const pistol = createItem('sidearm', localAgent.pos);
-    this.items.push(cash1, pistol);
-    giveItemToAgent(localAgent, cash1);
+    this.items.push(pistol);
     giveItemToAgent(localAgent, pistol);
 
     // World E-Waste Scrap Bags around City & Outskirts
@@ -610,12 +584,12 @@ export class GameSimulation {
       this.items.push(createItem('cyber_stash', { x: mezzSecret.x, y: mezzSecret.baseY + 0.25, z: mezzSecret.z }));
     }
 
-    this.modes.pushEvent('CHROME HARBOR READY — Play Your Way! [P] Burner-Deck · [U] Hideout · [M] Map', 'gold');
+    this.sandbox.pushEvent('CHROME HARBOR READY — Play Your Way! [P] Burner-Deck · [U] Hideout · [M] Map', 'gold');
   }
 
   public step(input: PlayerInput, dt: number): void {
     this.elapsedSec += dt;
-    this.modes.tick(dt);
+    this.sandbox.tick(dt);
 
     const local = this.getLocalAgent();
     const inOutskirts = isInOutskirts(this.city, local.pos.z);
@@ -631,9 +605,9 @@ export class GameSimulation {
 
     if (input.toggleMask && local.utilityBelt.mask) {
       local.masked = !local.masked;
-      this.modes.pushEvent(
+      this.sandbox.pushEvent(
         local.masked
-          ? 'MASK ON — Faction Trust protected on unscheduled heists, but Police will flag you Criminal in City!'
+          ? 'MASK ON — hides your face on street jobs, but Police will flag you Criminal in the City!'
           : 'MASK OFF — Clean civilian appearance.',
         local.masked ? 'gold' : 'info'
       );
@@ -642,11 +616,11 @@ export class GameSimulation {
     if (input.enterExitVehicle) {
       const res = tryToggleEnterExitVehicle(local, this.vehicles);
       if (res.action === 'entered' && res.vehicle) {
-        this.modes.pushEvent(`Entered ${res.vehicle.label}`, 'info');
+        this.sandbox.pushEvent(`Entered ${res.vehicle.label}`, 'info');
       } else if (res.action === 'exited') {
-        this.modes.pushEvent('On foot — [E] interact/trunk/heist, [I] inspect case, [X] mask, [F] car', 'info');
+        this.sandbox.pushEvent('On foot — [E] interact/trunk/heist, [G] drop, [X] mask, [F] car', 'info');
       } else if (res.action === 'locked') {
-        this.modes.pushEvent('Vehicle is locked!', 'alert');
+        this.sandbox.pushEvent('Vehicle is locked!', 'alert');
       }
     }
 
@@ -655,13 +629,13 @@ export class GameSimulation {
       if (v) {
         v.locked = !v.locked;
         v.ownerId = local.id;
-        this.modes.pushEvent(`${v.label} ${v.locked ? 'LOCKED' : 'UNLOCKED'}`, 'info');
+        this.sandbox.pushEvent(`${v.label} ${v.locked ? 'LOCKED' : 'UNLOCKED'}`, 'info');
       }
     }
 
     if (input.drop) {
       const dropped = dropActiveItem(local, this.items);
-      if (dropped) this.modes.pushEvent(`Dropped ${dropped.label}`, 'info');
+      if (dropped) this.sandbox.pushEvent(`Dropped ${dropped.label}`, 'info');
     }
 
     if (input.interact) {
@@ -669,7 +643,7 @@ export class GameSimulation {
     }
 
     if (input.trade) {
-      this.handleLocalTradeOrTackle(local);
+      this.handleLocalHandOff(local);
     }
 
     if (input.fireSidearm && !local.vehicleId) {
@@ -683,20 +657,20 @@ export class GameSimulation {
       const callbacks = {
         onStuntLanding: (ev: { vehicleId: string; distanceMeters: number; airTime: number; surfaceId: string; clearedCanal: boolean }) => {
           if (ev.vehicleId === local.vehicleId) {
-            recordStuntJump(this.modes.freeRoamCtx, ev.distanceMeters, ev.surfaceId, this.modes.pushEvent);
+            recordStuntJump(this.sandbox.stunts, ev.distanceMeters, ev.surfaceId, this.sandbox.pushEvent);
             if (ev.clearedCanal) {
-              this.modes.pushEvent('SECRET CANAL STUNT CROSSING CLEARED! Escaped into Outskirts!', 'success');
+              this.sandbox.pushEvent('SECRET CANAL STUNT CROSSING CLEARED! Escaped into Outskirts!', 'success');
             }
           }
         },
         onBarricadeSmash: (veh: VehicleState, bridgeId: string) => {
           this.career.blockedBridgeIds = this.career.blockedBridgeIds.filter((id) => id !== bridgeId);
-          this.modes.pushEvent(`ARMORED RAM BUMPER SMASHED ${bridgeId.toUpperCase()} ROADBLOCK! (-42 Armor)`, 'gold');
-          if (veh.health <= 15) this.modes.pushEvent('Van armor critically damaged—repair at Outskirts Hideout!', 'alert');
+          this.sandbox.pushEvent(`ARMORED RAM BUMPER SMASHED ${bridgeId.toUpperCase()} ROADBLOCK! (-42 Armor)`, 'gold');
+          if (veh.health <= 15) this.sandbox.pushEvent('Van armor critically damaged—repair at Outskirts Hideout!', 'alert');
         },
         onCanalSplash: (veh: VehicleState) => {
           if (veh.id === local.vehicleId) {
-            this.modes.pushEvent('SPLASHED IN HARBOR CANAL! Heavy vehicles cannot clear the 32m gap—recovered to shore.', 'alert');
+            this.sandbox.pushEvent('SPLASHED IN HARBOR CANAL! Heavy vehicles cannot clear the 32m gap—recovered to shore.', 'alert');
           }
         },
       };
@@ -730,7 +704,7 @@ export class GameSimulation {
       }
     }
 
-    // 3. Vehicle-to-vehicle collisions (ram damage, ambush, item spill, Eliminator, freight integrity)
+    // 3. Vehicle-to-vehicle collisions (ram damage, item spill, freight integrity)
     const carHits = resolveVehicleToVehicleCollisions(this.vehicles);
     for (const hit of carHits) {
       const attackerCar = this.vehicles.find((v) => v.id === hit.attackerId);
@@ -759,7 +733,7 @@ export class GameSimulation {
         }
         if (hit.impactSpeed > 10.0) {
           const spilled = spillOneItemOnImpact(victim, this.items);
-          if (spilled) this.modes.pushEvent(`RAM IMPACT! ${victim.name} dropped ${spilled.label}!`, 'gold');
+          if (spilled) this.sandbox.pushEvent(`RAM IMPACT! ${victim.name} dropped ${spilled.label}!`, 'gold');
         }
       }
     }
@@ -816,21 +790,15 @@ export class GameSimulation {
     // 6. Step active timed Heist (Lockpick / Keycard / Bank Vault Drill)
     this.stepActiveHeist(local, dt);
 
-    // 7. Step witness delay timer (Deal Alleys & Industrial Yards give 15-20s before Police Heat spikes!)
-    if (this.witnessDelayTimer > 0) {
-      this.witnessDelayTimer -= dt;
-      if (this.witnessDelayTimer <= 0 && this.pendingWitnessHeat > 0) {
-        this.addHeat(this.pendingWitnessHeat, 'Witnesses reported gunfire in the district!');
-        this.pendingWitnessHeat = 0;
-      }
-    }
+    // 7. Chop shop cooldown
+    if (this.chopShopCooldownSec > 0) this.chopShopCooldownSec = Math.max(0, this.chopShopCooldownSec - dt);
 
     // 8. Check Police Criminal Mask spotting & Busted box-in stakes inside City Limits
     this.stepPoliceDetectionAndBust(local, inOutskirts, dt);
 
     // 8b. Respawn E-Waste Scrap Bags when fewer than 3 remain
     const activeLitter = this.items.filter(
-      (it) => it.kind === 'garbage_bag' && !it.holderId && !it.securedByCorp && (it.trashCount ?? 0) > 0
+      (it) => it.kind === 'garbage_bag' && !it.holderId && !it.consumed && (it.trashCount ?? 0) > 0
     ).length;
     if (activeLitter < 3) {
       const spots = [
@@ -847,7 +815,7 @@ export class GameSimulation {
     }
 
     // 9. Tick Sandbox Economy (Day Clock, Hideout Benches, AI Fleet, Raids, Heat Cooling)
-    tickCareerEconomy(this.career, this.city, inOutskirts, dt, this.modes.pushEvent);
+    tickCareerEconomy(this.career, this.city, inOutskirts, dt, this.sandbox.pushEvent);
 
     // 10. Safe Zones, Secrets, Freight/Taxi Drops
     this.checkZonesAndDeliveries(local);
@@ -858,7 +826,6 @@ export class GameSimulation {
     this.roomSync.broadcastState(
       {
         name: local.name,
-        corp: local.corp,
         archetype: lv?.archetype ?? 'sedan',
         inVehicle: lv !== null,
         pos: { ...local.pos },
@@ -879,13 +846,13 @@ export class GameSimulation {
     if (!held || held.kind !== 'sidearm') return;
     if (local.shootCooldown > 0) return;
     if ((held.ammo ?? 0) <= 0) {
-      this.modes.pushEvent('Click! 9mm Pistol magazine empty.', 'alert');
+      this.sandbox.pushEvent('Click! 9mm Pistol magazine empty.', 'alert');
       return;
     }
 
     held.ammo = (held.ammo ?? 1) - 1;
     local.shootCooldown = 0.34;
-    // Deliberate Sub Rosa recoil kick
+    // Recoil kick
     local.pitch = Math.min(0.65, local.pitch + 0.055);
 
     // Hitscan ray in agent facing direction (max 34m)
@@ -921,23 +888,15 @@ export class GameSimulation {
           this.policeRespawnTimers.set(hitTarget.id, 25);
         }
         spillOneItemOnImpact(hitTarget, this.items);
-        this.modes.pushEvent(`SHOT HIT! Neutralized ${hitTarget.name}!`, 'alert');
+        this.sandbox.pushEvent(`SHOT HIT! Neutralized ${hitTarget.name}!`, 'alert');
       } else {
-        this.modes.pushEvent(`SHOT HIT ${hitTarget.name} (${Math.round(hitTarget.health)} HP)`, 'gold');
+        this.sandbox.pushEvent(`SHOT HIT ${hitTarget.name} (${Math.round(hitTarget.health)} HP)`, 'gold');
       }
     } else {
-      this.modes.pushEvent(`Fired 9mm Pistol (${held.ammo} rounds left).`, 'info');
+      this.sandbox.pushEvent(`Fired 9mm Pistol (${held.ammo} rounds left).`, 'info');
     }
 
-    // Witness Call-In Delay inside Deal Alleys & Industrial Yards (15-20s so Sub Rosa firefights breathe!)
-    const nearDealSpot = this.city.dealSpots.find((s) => distXZ(local.pos, { x: s.x, y: s.baseY, z: s.z }) < 34);
-    if (nearDealSpot) {
-      if (this.witnessDelayTimer <= 0) {
-        this.witnessDelayTimer = nearDealSpot.witnessDelaySec;
-        this.pendingWitnessHeat = 2;
-        this.modes.pushEvent(`SHOTS IN ${nearDealSpot.district}: ~${nearDealSpot.witnessDelaySec}s before Police dispatch!`, 'gold');
-      }
-    } else if (!isInOutskirts(this.city, local.pos.z)) {
+    if (!isInOutskirts(this.city, local.pos.z)) {
       this.addHeat(2, 'Gunfire reported in public district!');
     }
   }
@@ -948,22 +907,27 @@ export class GameSimulation {
     if (lv) {
       const chop = this.city.freightNodes.find((n) => n.kind === 'chop_shop');
       if (chop && lv.isStolen && distXZ(lv.pos, { x: chop.x, y: 0, z: chop.z }) < chop.radius + 2) {
+        if (this.chopShopCooldownSec > 0) {
+          this.sandbox.pushEvent(`Chop shop is busy stripping the last car—come back in ${Math.ceil(this.chopShopCooldownSec)}s.`, 'info');
+          return;
+        }
+        this.chopShopCooldownSec = CHOP_SHOP_COOLDOWN_SEC;
         this.career.cleanCash += 2400;
         this.career.dirtyCash += 1600;
         // Eject player right here at Outskirts Chop Shop FIRST
         tryToggleEnterExitVehicle(local, this.vehicles);
-        // Recycle stolen burner back to city & keep isStolen=true so chop loop is repeatable
+        // Recycle stolen burner back to city & keep isStolen=true (repeatable, gated by CHOP_SHOP_COOLDOWN_SEC)
         lv.pos = { x: -14, y: 0, z: -102 };
         lv.vel = { x: 0, y: 0, z: 0 };
         lv.health = lv.maxHealth;
         lv.disabled = false;
         lv.isStolen = true;
         saveCareerToStorage(this.career);
-        this.modes.pushEvent('CHOP SHOP DELIVERY: +$2,400 Clean Salvage Papers & +$1,600 Dirty Cash!', 'success');
+        this.sandbox.pushEvent('CHOP SHOP DELIVERY: +$2,400 Clean Salvage Papers & +$1,600 Dirty Cash!', 'success');
         return;
       }
 
-      // Auto Respray Front Bay (drive-in respray to clear plateHot!)
+      // Auto Respray Front Bay (drive-in repair & respray)
       const respray = this.city.frontBusinesses.find((f) => f.kind === 'auto_respray');
       if (respray && distXZ(lv.pos, { x: respray.x, y: 0, z: respray.z }) < 7.0) {
         this.hideoutRepairAndRespray();
@@ -972,9 +936,9 @@ export class GameSimulation {
     }
 
     // 2. Collect output from 3D Modular Hideout Racks inside Bay 1
-    if (local.insideBuildingId === 'bldg_hideout_bay1') {
+    if (local.insideBuildingId === HIDEOUT_BAY_ID) {
       let collectedCash = 0;
-      let collectedDisks = 0;
+      let collectedCrates = 0;
       for (const r of this.career.racks) {
         if (r.outputReady <= 0) continue;
         if (r.kind === 'money_printer') {
@@ -984,16 +948,16 @@ export class GameSimulation {
             const crate = createItem('cyber_stash', local.pos);
             this.items.push(crate);
             if (!giveItemToAgent(local, crate)) crate.pos = { x: local.pos.x + 1, y: 0.3, z: local.pos.z };
-            collectedDisks++;
+            collectedCrates++;
           }
         }
         r.outputReady = 0;
       }
-      if (collectedCash > 0 || collectedDisks > 0) {
+      if (collectedCash > 0 || collectedCrates > 0) {
         this.career.dirtyCash += collectedCash;
         saveCareerToStorage(this.career);
-        this.modes.pushEvent(
-          `HIDEOUT BENCHES COLLECTED: +$${collectedCash.toLocaleString()} Dirty Cash${collectedDisks > 0 ? ` & ${collectedDisks} Cyber-Tech Stash Crate(s)` : ''}!`,
+        this.sandbox.pushEvent(
+          `HIDEOUT BENCHES COLLECTED: +$${collectedCash.toLocaleString()} Dirty Cash${collectedCrates > 0 ? ` & ${collectedCrates} Cyber-Tech Stash Crate(s)` : ''}!`,
           'gold'
         );
         return;
@@ -1007,17 +971,17 @@ export class GameSimulation {
       if (held && held.kind === 'garbage_bag') {
         const count = held.trashCount ?? 0;
         if (count <= 0) {
-          this.modes.pushEvent('Garbage bag is empty! Collect city litter bags with [E] before dumping.', 'info');
+          this.sandbox.pushEvent('Garbage bag is empty! Collect city litter bags with [E] before dumping.', 'info');
           return;
         }
         local.slots[local.activeSlot] = null;
-        held.securedByCorp = 'goldmen';
+        held.consumed = true;
         const pay = count * 600;
         this.career.cleanCash += pay;
         this.career.heat = Math.max(0, this.career.heat - 1);
         updateBridgeRoadblocks(this.career, this.city);
         saveCareerToStorage(this.career);
-        this.modes.pushEvent(`COMMUNITY SERVICE: Recycled ${count} bag(s) for +$${pay.toLocaleString()} Clean Cash (-1 Heat)!`, 'success');
+        this.sandbox.pushEvent(`COMMUNITY SERVICE: Recycled ${count} bag(s) for +$${pay.toLocaleString()} Clean Cash (-1 Heat)!`, 'success');
         return;
       }
       if (!local.vehicleId) {
@@ -1025,7 +989,7 @@ export class GameSimulation {
         freeBag.trashCount = 0;
         this.items.push(freeBag);
         if (giveItemToAgent(local, freeBag)) {
-          this.modes.pushEvent('Picked up FREE Community Garbage Bag (0/5)! Collect city litter bags & return for Clean Cash.', 'success');
+          this.sandbox.pushEvent('Picked up FREE Community Garbage Bag (0/5)! Collect city litter bags & return for Clean Cash.', 'success');
           return;
         }
       }
@@ -1042,14 +1006,14 @@ export class GameSimulation {
             (it.trashCount ?? 0) > 0 &&
             !it.holderId &&
             !it.inVehicleTrunkId &&
-            !it.securedByCorp &&
+            !it.consumed &&
             distXZ(local.pos, it.pos) < 3.6
         );
         if (litter) {
-          litter.securedByCorp = 'goldmen';
+          litter.consumed = true;
           held.trashCount = Math.min(5, (held.trashCount ?? 0) + (litter.trashCount ?? 0));
           held.label = `Garbage Bag (${held.trashCount}/5)`;
-          this.modes.pushEvent(`Collected city litter! Bag now ${held.trashCount}/5—dump at Outskirts Recycling for Clean Cash.`, 'success');
+          this.sandbox.pushEvent(`Collected city litter! Bag now ${held.trashCount}/5—dump at Outskirts Recycling for Clean Cash.`, 'success');
           return;
         }
       }
@@ -1060,7 +1024,7 @@ export class GameSimulation {
       const trunkCar = findNearestVehicleRearTrunk(local, this.vehicles);
       if (trunkCar) {
         const res = loadOrUnloadVehicleTrunk(local, trunkCar, this.items);
-        this.modes.pushEvent(res.message, res.ok ? 'gold' : 'alert');
+        this.sandbox.pushEvent(res.message, res.ok ? 'gold' : 'alert');
         return;
       }
     }
@@ -1071,11 +1035,11 @@ export class GameSimulation {
         if (distXZ(local.pos, { x: hn.x, y: hn.baseY, z: hn.z }) < 4.5) {
           const cd = this.heistCooldowns.get(hn.id);
           if (cd && cd > 0) {
-            this.modes.pushEvent(`${hn.name} recently hit—security lockdown (${Math.ceil(cd)}s remaining).`, 'info');
+            this.sandbox.pushEvent(`${hn.name} recently hit—security lockdown (${Math.ceil(cd)}s remaining).`, 'info');
             return;
           }
           if (hn.requiredTool && !local.utilityBelt[hn.requiredTool]) {
-            this.modes.pushEvent(`Requires ${hn.requiredTool.toUpperCase()} on Utility Belt (buy at Hideout [U])!`, 'alert');
+            this.sandbox.pushEvent(`Requires ${hn.requiredTool.toUpperCase()} on Utility Belt (buy at Hideout [U])!`, 'alert');
             return;
           }
           const jammed = hn.jammerSupported && local.utilityBelt.jammer;
@@ -1086,7 +1050,7 @@ export class GameSimulation {
             durationSec: hn.durationSec,
             jammed,
           };
-          this.modes.pushEvent(
+          this.sandbox.pushEvent(
             `STARTED ${hn.name.toUpperCase()} (${hn.durationSec}s)${jammed ? ' — ALARM JAMMED!' : ' — STAY CLOSE!'}`,
             'gold'
           );
@@ -1095,18 +1059,24 @@ export class GameSimulation {
       }
     }
 
-    // 6. Bank Carried Assets at Harbor Safe Drop
-    const mySafe = this.city.safeZones.find((z) => z.corp === local.corp);
-    if (mySafe && distXZ(local.pos, { x: mySafe.x, y: mySafe.baseY, z: mySafe.z }) < mySafe.radius + 1.5) {
-      const res = depositCarriedItemsToSafe(local, local.corp, this.items);
-      if (res.deposited.length > 0) {
-        this.career.cleanCash += res.totalClean;
-        this.career.dirtyCash += res.totalDirty;
+    // 6a. Bank loose Dirty Cash stacks inside your Hideout Bay
+    if (local.insideBuildingId === HIDEOUT_BAY_ID) {
+      const res = cashInCarriedItems(local, this.items, ['cash_dirty']);
+      if (res.total > 0) {
+        this.career.dirtyCash += res.total;
         saveCareerToStorage(this.career);
-        this.modes.pushEvent(
-          `STASH BANKED: +$${res.totalClean.toLocaleString()} Clean / +$${res.totalDirty.toLocaleString()} Dirty`,
-          'success'
-        );
+        this.sandbox.pushEvent(`CASH BANKED AT HIDEOUT: +$${res.total.toLocaleString()} Dirty Cash`, 'success');
+        return;
+      }
+    }
+
+    // 6b. Sell goods to the Chrome Alley Fence
+    if (local.insideBuildingId === FENCE_ID) {
+      const res = cashInCarriedItems(local, this.items, ['cyber_stash']);
+      if (res.total > 0) {
+        this.career.dirtyCash += res.total;
+        saveCareerToStorage(this.career);
+        this.sandbox.pushEvent(`FENCE PAID: Sold ${res.cashedIn.length} item(s) for +$${res.total.toLocaleString()} Dirty Cash`, 'success');
         return;
       }
     }
@@ -1114,9 +1084,9 @@ export class GameSimulation {
     // 7. Pick Up Nearest Loose Physical Item (on foot only!)
     const picked = tryPickupNearestItem(local, this.items, 3.6);
     if (picked) {
-      this.modes.pushEvent(`Picked up ${picked.label}`, 'gold');
+      this.sandbox.pushEvent(`Picked up ${picked.label}`, 'gold');
     } else if (local.vehicleId) {
-      this.modes.pushEvent('Step out of vehicle [F] to pick up items or load trunk.', 'info');
+      this.sandbox.pushEvent('Step out of vehicle [F] to pick up items or load trunk.', 'info');
     }
   }
 
@@ -1124,7 +1094,7 @@ export class GameSimulation {
     if (!this.activeHeist) return;
     const node = this.city.heistNodes.find((n) => n.id === this.activeHeist!.nodeId);
     if (!node || local.vehicleId || distXZ(local.pos, { x: node.x, y: node.baseY, z: node.z }) > 6.0) {
-      this.modes.pushEvent('Heist interrupted—moved too far from target!', 'alert');
+      this.sandbox.pushEvent('Heist interrupted—moved too far from target!', 'alert');
       this.activeHeist = null;
       return;
     }
@@ -1138,25 +1108,16 @@ export class GameSimulation {
       duffel.value = node.rewardValue;
       this.items.push(duffel);
       if (!giveItemToAgent(local, duffel)) duffel.pos = { x: local.pos.x, y: 0.4, z: local.pos.z };
-      this.modes.pushEvent('BANK VAULT CRACKED! Grabbed HEAVY BULK Gold Duffel—load into a Cargo Van trunk!', 'success');
+      this.sandbox.pushEvent('BANK VAULT CRACKED! Grabbed HEAVY BULK Gold Duffel—load into a Cargo Van trunk!', 'success');
     } else if (node.rewardKind === 'cyber_stash') {
       const crate = createItem('cyber_stash', { x: node.x, y: node.baseY + 0.5, z: node.z });
       crate.value = node.rewardValue;
       this.items.push(crate);
       if (!giveItemToAgent(local, crate)) crate.pos = { x: local.pos.x, y: 0.4, z: local.pos.z };
-      this.modes.pushEvent('LAB VAULT BREACHED! Acquired high-value Cyber-Tech Stash Crate!', 'success');
+      this.sandbox.pushEvent('LAB VAULT BREACHED! Acquired high-value Cyber-Tech Stash Crate!', 'success');
     } else {
       this.career.dirtyCash += node.rewardValue;
-      this.modes.pushEvent(`${node.name.toUpperCase()} COMPLETE! +$${node.rewardValue.toLocaleString()} Dirty Cash!`, 'success');
-    }
-
-    // License-Plate Tracking check: personal car parked within 28m gets flagged hot
-    const nearbyOwnedCar = this.vehicles.find(
-      (v) => v.isPersonalOwned && distXZ(v.pos, { x: node.x, y: node.baseY, z: node.z }) < 28
-    );
-    if (nearbyOwnedCar) {
-      nearbyOwnedCar.plateHot = true;
-      this.modes.pushEvent(`PLATE TRACKED! Witnesses logged your ${nearbyOwnedCar.label}—respray it or use a burner next time!`, 'alert');
+      this.sandbox.pushEvent(`${node.name.toUpperCase()} COMPLETE! +$${node.rewardValue.toLocaleString()} Dirty Cash!`, 'success');
     }
 
     const heatAdd = this.activeHeist.jammed ? Math.max(1, node.heatGain - 1) : node.heatGain;
@@ -1204,7 +1165,7 @@ export class GameSimulation {
       if (!id) continue;
       const it = this.items.find((x) => x.id === id);
       if (it && it.kind !== 'sidearm') {
-        it.securedByCorp = 'syndicate';
+        it.consumed = true;
         local.slots[i] = null;
       }
     }
@@ -1213,7 +1174,7 @@ export class GameSimulation {
     if (lv) {
       for (const tid of lv.trunkSlots) {
         const it = this.items.find((x) => x.id === tid);
-        if (it) it.securedByCorp = 'syndicate';
+        if (it) it.consumed = true;
       }
       lv.trunkSlots = [];
       lv.pos = { x: -54, y: 0, z: 134 };
@@ -1228,7 +1189,7 @@ export class GameSimulation {
         if (distXZ(local.pos, v.pos) <= 24.0) {
           for (const tid of v.trunkSlots) {
             const it = this.items.find((x) => x.id === tid);
-            if (it) it.securedByCorp = 'syndicate';
+            if (it) it.consumed = true;
           }
           v.trunkSlots = [];
           searchedNearbyCount++;
@@ -1242,13 +1203,13 @@ export class GameSimulation {
     this.career.blockedBridgeIds = [];
     local.masked = false;
     saveCareerToStorage(this.career);
-    this.modes.pushEvent(
+    this.sandbox.pushEvent(
       `BUSTED BY METRO POLICE! Hand${searchedNearbyCount > 0 ? ' & nearby car trunk' : lv ? ' & trunk' : ''} loot confiscated—respawned at Outskirts Hideout.`,
       'alert'
     );
   }
 
-  private handleLocalTradeOrTackle(local: AgentState): void {
+  private handleLocalHandOff(local: AgentState): void {
     let nearest: AgentState | null = null;
     let bestD = 6.2;
     for (const a of this.agents) {
@@ -1261,15 +1222,15 @@ export class GameSimulation {
     }
 
     if (!nearest) {
-      this.modes.pushEvent('Move closer to an agent to hand off an item.', 'info');
+      this.sandbox.pushEvent('Move closer to an agent to hand off an item.', 'info');
       return;
     }
 
     const res = handOffActiveItem(local, nearest, this.items);
     if (res.ok && res.item) {
-      this.modes.pushEvent(`Handed ${res.item.label} to ${nearest.name}`, 'gold');
+      this.sandbox.pushEvent(`Handed ${res.item.label} to ${nearest.name}`, 'gold');
     } else if (res.reason) {
-      this.modes.pushEvent(res.reason, 'info');
+      this.sandbox.pushEvent(res.reason, 'info');
     }
   }
 
@@ -1279,13 +1240,13 @@ export class GameSimulation {
       if (this.triggeredSecrets.has(st.id)) continue;
       if (distXZ(local.pos, { x: st.x, y: st.baseY, z: st.z }) < st.radius && Math.abs(local.pos.y - st.baseY) < 2.2) {
         this.triggeredSecrets.add(st.id);
-        this.modes.freeRoamCtx.discoveredSecrets.add(st.id);
+        this.sandbox.stunts.discoveredSecrets.add(st.id);
         this.career.dirtyCash += st.rewardCash;
-        this.modes.pushEvent(`SECRET ROUTE DISCOVERED: ${st.name}! +$${st.rewardCash.toLocaleString()} Dirty Cash!`, 'gold');
+        this.sandbox.pushEvent(`SECRET ROUTE DISCOVERED: ${st.name}! +$${st.rewardCash.toLocaleString()} Dirty Cash!`, 'gold');
       }
     }
 
-    // Active Motor Town Freight / Executive Taxi Contract completion!
+    // Active Motor Town Freight / Night-Cab Contract completion!
     const fj = this.career.activeFreightJob;
     if (fj) {
       const pickup = this.city.freightNodes.find((n) => n.id === fj.pickupNodeId);
@@ -1297,13 +1258,13 @@ export class GameSimulation {
         const pallet = this.items.find(
           (it) =>
             it.kind === 'freight_pallet' &&
-            !it.securedByCorp &&
+            !it.consumed &&
             (it.holderId === local.id || (lv && it.inVehicleTrunkId === lv.id))
         );
         if (!fj.pickedUp && pallet) {
           fj.pickedUp = true;
           if (dropoff) this.career.pinnedWaypoint = { label: `DELIVER: ${dropoff.name}`, x: dropoff.x, z: dropoff.z };
-          this.modes.pushEvent(`FREIGHT PALLET LOADED! Drive smoothly to ${dropoff?.name ?? 'destination'}!`, 'success');
+          this.sandbox.pushEvent(`FREIGHT PALLET LOADED! Drive smoothly to ${dropoff?.name ?? 'destination'}!`, 'success');
         } else if (fj.pickedUp && pallet && dropoff && distXZ(local.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + 2.5) {
           const integrity = Math.max(0.25, (pallet.freightIntegrity ?? 100) / 100);
           const pay = Math.round(fj.payoutClean * integrity);
@@ -1316,19 +1277,19 @@ export class GameSimulation {
           }
           pallet.holderId = null;
           pallet.inVehicleTrunkId = null;
-          pallet.securedByCorp = 'goldmen';
+          pallet.consumed = true;
           this.career.cleanCash += pay;
           this.career.activeFreightJob = null;
           this.career.pinnedWaypoint = null;
           saveCareerToStorage(this.career);
-          this.modes.pushEvent(`FREIGHT PALLET DELIVERED! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% cargo integrity)!`, 'success');
+          this.sandbox.pushEvent(`FREIGHT PALLET DELIVERED! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% cargo integrity)!`, 'success');
         }
       } else {
-        // Executive Taxi requires driving an actual vehicle (not on foot!)
+        // Night-Cab requires driving an actual vehicle (not on foot!)
         if (lv && !fj.pickedUp && pickup && distXZ(lv.pos, { x: pickup.x, y: 0, z: pickup.z }) < pickup.radius + 2) {
           fj.pickedUp = true;
           if (dropoff) this.career.pinnedWaypoint = { label: `TAXI DROP: ${dropoff.name}`, x: dropoff.x, z: dropoff.z };
-          this.modes.pushEvent(`EXECUTIVE PASSENGER ON BOARD! Drive smoothly to ${dropoff?.name ?? 'destination'}!`, 'success');
+          this.sandbox.pushEvent(`PASSENGER ON BOARD! Drive smoothly to ${dropoff?.name ?? 'destination'}!`, 'success');
         } else if (lv && fj.pickedUp && dropoff && distXZ(lv.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + 2) {
           const integrity = Math.max(0.5, lv.health / lv.maxHealth);
           const pay = Math.round(fj.payoutClean * integrity);
@@ -1336,7 +1297,7 @@ export class GameSimulation {
           this.career.activeFreightJob = null;
           this.career.pinnedWaypoint = null;
           saveCareerToStorage(this.career);
-          this.modes.pushEvent(`EXECUTIVE TAXI COMPLETE! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% ride rating)!`, 'success');
+          this.sandbox.pushEvent(`NIGHT-CAB FARE COMPLETE! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% ride rating)!`, 'success');
         }
       }
     }
@@ -1347,7 +1308,7 @@ export class GameSimulation {
         this.raidHoldSec += 1 / 60;
         if (this.raidHoldSec >= 8.0) {
           this.raidHoldSec = 0;
-          this.modes.pushEvent(`SECURED ${this.career.activeRaid.frontName} FROM RAID! +1 Heat — evacuate across an Exit Bridge!`, 'success');
+          this.sandbox.pushEvent(`SECURED ${this.career.activeRaid.frontName} FROM RAID! +1 Heat — evacuate across an Exit Bridge!`, 'success');
           this.career.activeRaid = null;
           this.addHeat(1, 'Escaping defended City Front raid!');
         }
@@ -1359,26 +1320,26 @@ export class GameSimulation {
     }
 
     // Bank Vault / Outskirts Hideout Bulk Gold Duffel dropoff!
-    if (local.insideBuildingId === 'bldg_hideout_bay1') {
+    if (local.insideBuildingId === HIDEOUT_BAY_ID) {
       const lv = this.getLocalVehicle();
       const duffelsInHand = local.slots.filter((sid) => sid && this.items.find((i) => i.id === sid)?.kind === 'vault_duffel');
       for (const sid of duffelsInHand) {
         const it = this.items.find((i) => i.id === sid)!;
         local.slots[local.slots.indexOf(sid)] = null;
-        it.securedByCorp = 'goldmen';
+        it.consumed = true;
         this.career.dirtyCash += it.value;
         saveCareerToStorage(this.career);
-        this.modes.pushEvent(`EXTRACTED BANK VAULT DUFFEL TO HIDEOUT! +$${it.value.toLocaleString()} Dirty Cash!`, 'success');
+        this.sandbox.pushEvent(`EXTRACTED BANK VAULT DUFFEL TO HIDEOUT! +$${it.value.toLocaleString()} Dirty Cash!`, 'success');
       }
       if (lv) {
         for (let i = lv.trunkSlots.length - 1; i >= 0; i--) {
           const it = this.items.find((x) => x.id === lv.trunkSlots[i]);
           if (it && it.kind === 'vault_duffel') {
             lv.trunkSlots.splice(i, 1);
-            it.securedByCorp = 'goldmen';
+            it.consumed = true;
             this.career.dirtyCash += it.value;
             saveCareerToStorage(this.career);
-            this.modes.pushEvent(`UNLOADED BANK VAULT DUFFEL AT HIDEOUT! +$${it.value.toLocaleString()} Dirty Cash!`, 'success');
+            this.sandbox.pushEvent(`UNLOADED BANK VAULT DUFFEL AT HIDEOUT! +$${it.value.toLocaleString()} Dirty Cash!`, 'success');
           }
         }
       }
@@ -1390,21 +1351,28 @@ export class GameSimulation {
       return `EXECUTING ${this.activeHeist.label}: ${Math.round(this.activeHeist.progress * 100)}%${this.activeHeist.jammed ? ' [JAMMED]' : ''}`;
     }
 
-    if (local.insideBuildingId === 'bldg_hideout_bay1') {
+    if (local.insideBuildingId === HIDEOUT_BAY_ID) {
       const ready = this.career.racks.reduce((acc, r) => acc + r.outputReady, 0);
       if (ready > 0) return `[E] Collect ${ready} ready Rack Output(s) · [U] Hideout Terminal`;
+      if (this.isHoldingKind(local, 'cash_dirty')) return '[E] Bank held Dirty Cash · [U] Hideout Terminal';
       return '[U] Open Hideout Shop, Racks & Freight Dispatch Terminal';
+    }
+
+    if (local.insideBuildingId === FENCE_ID) {
+      return this.isHoldingKind(local, 'cyber_stash') ? '[E] Sell goods to the Fence (Dirty Cash)' : 'FENCE: bring Cyber-Tech Stash Crates to sell';
     }
 
     const lv = this.getLocalVehicle();
     if (lv) {
       const chop = this.city.freightNodes.find((n) => n.kind === 'chop_shop');
       if (chop && lv.isStolen && distXZ(lv.pos, { x: chop.x, y: 0, z: chop.z }) < chop.radius + 2) {
-        return '[E] Deliver Stolen Car to Chop Shop (+$2,400 Clean / +$1,600 Dirty)';
+        return this.chopShopCooldownSec > 0
+          ? `Chop shop busy (${Math.ceil(this.chopShopCooldownSec)}s)`
+          : '[E] Deliver Stolen Car to Chop Shop (+$2,400 Clean / +$1,600 Dirty)';
       }
       const respray = this.city.frontBusinesses.find((f) => f.kind === 'auto_respray');
       if (respray && distXZ(lv.pos, { x: respray.x, y: 0, z: respray.z }) < 7.0) {
-        return '[E] Repair & Respray Vehicle ($800 Clean — clears Hot Plate)';
+        return '[E] Repair & Respray Vehicle ($800 Clean)';
       }
     }
 
@@ -1412,7 +1380,7 @@ export class GameSimulation {
     if (recycle && distXZ(local.pos, { x: recycle.x, y: 0, z: recycle.z }) < recycle.radius + 2) {
       const held = getActiveItem(local, this.items);
       return held?.kind === 'garbage_bag'
-        ? '[E] Dump Garbage Bag (+$1,200 Clean Cash & -1 Heat)'
+        ? `[E] Dump Garbage Bag (+$${((held.trashCount ?? 0) * 600).toLocaleString()} Clean Cash & -1 Heat)`
         : '[E] Grab FREE Community Garbage Bag';
     }
 
@@ -1428,7 +1396,7 @@ export class GameSimulation {
         }
       }
       for (const it of this.items) {
-        if (it.holderId || it.inVehicleTrunkId || it.securedByCorp) continue;
+        if (it.holderId || it.inVehicleTrunkId || it.consumed) continue;
         if (distXZ(local.pos, it.pos) < 3.6 && Math.abs(local.pos.y - it.pos.y) < 2.2) {
           return `[E] Pick up ${it.label}`;
         }
@@ -1449,6 +1417,10 @@ export class GameSimulation {
     return null;
   }
 
+  private isHoldingKind(agent: AgentState, kind: ItemEntity['kind']): boolean {
+    return agent.slots.some((sid) => sid !== null && this.items.find((i) => i.id === sid)?.kind === kind);
+  }
+
   public getSnapshot(): SimSnapshot {
     const local = this.getLocalAgent();
     return {
@@ -1458,7 +1430,7 @@ export class GameSimulation {
       peers: Array.from(this.roomSync.peers.values()),
       localAgent: local,
       localVehicle: this.getLocalVehicle(),
-      hud: this.modes.buildHUDState(),
+      hud: this.sandbox.buildHUDState(),
       career: this.career,
       activeHeist: this.activeHeist,
       currentDistrict: getDistrictAt(this.city, local.pos.x, local.pos.z),

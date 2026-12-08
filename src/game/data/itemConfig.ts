@@ -1,4 +1,4 @@
-import type { CorpId, ItemCategory, ItemKind, UtilityToolId } from './types';
+import type { GangId, ItemCategory, ItemKind, UtilityToolId } from './types';
 
 export interface ItemTemplate {
   kind: ItemKind;
@@ -9,12 +9,15 @@ export interface ItemTemplate {
   ammo?: number;
 }
 
-export const CORP_COLORS: Record<CorpId, { name: string; primary: number; hex: string; suit: number; tie: number }> = {
-  goldmen: { name: 'HARBOR CREW', primary: 0x00d4ff, hex: '#00d4ff', suit: 0x1e2430, tie: 0x00d4ff },
-  monsota: { name: 'NEON RUNNERS', primary: 0xf43f5e, hex: '#f43f5e', suit: 0x261d28, tie: 0xf43f5e },
-  oxs: { name: 'CHROME TECHS', primary: 0x10b981, hex: '#10b981', suit: 0x192a28, tie: 0x10b981 },
-  syndicate: { name: 'STREET CREW', primary: 0xf59e0b, hex: '#f59e0b', suit: 0x2a2723, tie: 0xf59e0b },
+/** Placeholder rival gang identities (real names TBD) — named after ADR-003 districts */
+export const GANGS: Record<GangId, { name: string; primary: number; hex: string; suit: number; tie: number }> = {
+  pier_rats: { name: 'PIER RATS', primary: 0xf43f5e, hex: '#f43f5e', suit: 0x261d28, tie: 0xf43f5e },
+  scrapyard_kings: { name: 'SCRAPYARD KINGS', primary: 0x10b981, hex: '#10b981', suit: 0x192a28, tie: 0x10b981 },
+  chrome_alley_crew: { name: 'CHROME ALLEY CREW', primary: 0xf59e0b, hex: '#f59e0b', suit: 0x2a2723, tie: 0xf59e0b },
 };
+
+/** Default look for player crews (remote peers + local runner) */
+export const PLAYER_CREW_COLORS = { primary: 0x00d4ff, hex: '#00d4ff', suit: 0x1e2430, tie: 0x00d4ff };
 
 export const UTILITY_TOOL_SHOP: Record<
   UtilityToolId,
@@ -81,13 +84,6 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     label: '$5,000 Dirty Cash',
     value: 5000,
     colorHex: 0x2f855a,
-  },
-  cash_clean: {
-    kind: 'cash_clean',
-    category: 'compact',
-    label: '$3,000 Clean Cash',
-    value: 3000,
-    colorHex: 0x10b981,
   },
   cyber_stash: {
     kind: 'cyber_stash',

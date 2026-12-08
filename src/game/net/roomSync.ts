@@ -1,9 +1,8 @@
-import type { CorpId, GameModeId, Vec3, VehicleArchetypeId } from '../data/types';
+import type { Vec3, VehicleArchetypeId } from '../data/types';
 
 export interface PeerStatePacket {
   peerId: string;
   name: string;
-  corp: CorpId;
   archetype: VehicleArchetypeId;
   bayIndex: number;
   inVehicle: boolean;
@@ -20,12 +19,10 @@ export interface PeerStatePacket {
 export type RoomSyncMessage =
   | { type: 'state'; payload: PeerStatePacket }
   | { type: 'host_world'; hostId: string; blockedBridgeIds: string[] }
-  | { type: 'mode_switch'; peerId: string; mode: GameModeId }
   | { type: 'chat_event'; peerId: string; text: string }
   | { type: 'leave'; peerId: string };
 
 export interface RoomSyncCallbacks {
-  onModeSwitch: (mode: GameModeId, fromPeer: string) => void;
   onRemoteEvent: (text: string) => void;
   onHostWorldSync?: (blockedBridgeIds: string[]) => void;
 }
@@ -48,10 +45,10 @@ export class RoomSyncAdapter {
   constructor(roomId: string, callbacks: RoomSyncCallbacks, wsUrl?: string) {
     this.roomId = roomId;
     this.callbacks = callbacks;
-    this.peerId = `exec_${Math.random().toString(36).slice(2, 7)}`;
+    this.peerId = `runner_${Math.random().toString(36).slice(2, 7)}`;
 
     if (typeof BroadcastChannel !== 'undefined') {
-      this.channel = new BroadcastChannel(`goldmen-metro-${roomId}`);
+      this.channel = new BroadcastChannel(`chrome-harbor-${roomId}`);
       this.channel.onmessage = (ev: MessageEvent<RoomSyncMessage>) => this.handleIncoming(ev.data);
     }
 
@@ -97,9 +94,6 @@ export class RoomSyncAdapter {
     } else if (msg.type === 'host_world') {
       if (msg.hostId === this.peerId || this.isHost) return;
       this.callbacks.onHostWorldSync?.(msg.blockedBridgeIds);
-    } else if (msg.type === 'mode_switch') {
-      if (msg.peerId === this.peerId) return;
-      this.callbacks.onModeSwitch(msg.mode, msg.peerId);
     } else if (msg.type === 'chat_event') {
       if (msg.peerId === this.peerId) return;
       this.callbacks.onRemoteEvent(msg.text);
@@ -131,14 +125,6 @@ export class RoomSyncAdapter {
     if (this.isHost) {
       this.transmit({ type: 'host_world', hostId: this.peerId, blockedBridgeIds });
     }
-  }
-
-  public broadcastModeSwitch(mode: GameModeId): void {
-    this.transmit({ type: 'mode_switch', peerId: this.peerId, mode });
-  }
-
-  public broadcastEvent(text: string): void {
-    this.transmit({ type: 'chat_event', peerId: this.peerId, text });
   }
 
   public dispose(): void {

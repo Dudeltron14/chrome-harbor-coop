@@ -36,9 +36,10 @@ This document records every locked design decision made for **Chrome Harbor Co-o
 ---
 
 ## ADR-005: Sightline-First Navigation & Automated Spatial Validation
-- **Status:** Locked
+- **Status:** Locked — *the "NO corner GPS minimap" rule is Superseded by ADR-011*; the spatial-validation gate below still stands.
 - **Decision:** **NO permanent corner GPS minimap.** Players read the 3D world directly using named districts, bold neon signage, skyline Bridge Status Gantries, a subtle Top Compass Bar, and the diegetic folded-paper `[M]` Scouting Map (hold-to-glance while driving/flying).
 - **Engineering Gate:** Every map/ramp/bridge/airstrip change must pass `npm run verify:spatial` with **0 errors**. Secret vertical routes follow `start -> connector -> payoff`, and stunt ramps remain parameterized (`launchImpulse`, `landingZone`, `recoveryDrop`).
+- **Note (M1 cleanup):** The unused `secretRoutes`, `recoveryDrop`, and `expectedLanding` config data was removed because no code read it. Re-add it together with the feature (or validator check) that consumes it.
 
 ---
 
@@ -105,3 +106,11 @@ This document records every locked design decision made for **Chrome Harbor Co-o
 | `src/game/render/hud.ts` | **CLEAN & EXPAND** | Remove Deal/Eliminator switcher & corp faction UI; add Curfew indicator, Burner-Deck text order inbox, and flight telemetry (airspeed/altitude/load). |
 | `src/game/net/roomSync.ts` | **KEEP & EXPAND** | Support up to 8 personal bay assignments & multi-crew vehicle/aircraft seat sync. |
 | `src/game/sim/spatialValidator.ts` | **KEEP & EXPAND** | Add airstrip runway clearance & offshore landing pad checks. |
+
+---
+
+## ADR-011: Corner GPS Minimap (Supersedes ADR-005's No-Minimap Rule)
+- **Status:** Locked
+- **Decision:** Add a **corner GPS minimap** as a quality-of-life feature. Players set a **waypoint on the minimap**, and the minimap draws a **pathfinding route** to it. The minimap **replaces** the diegetic folded-paper `[M]` Scouting Map **and** the 3D waypoint light-beam; both are removed in the same PR that ships the minimap (not before, so navigation never has a gap). The Top Compass Bar, neon landmarks, and Bridge Status Gantries stay.
+- **Rationale:** GPS-style navigation is expected quality of life in a cyberpunk driving/heist game, and the crew preferred it over sightline-only navigation.
+- **Considered Options:** In-world neon route line + compass arrow (no corner map); corner minimap that is opt-in/off by default; keeping `[M]` alongside the minimap. Chose a single always-available corner minimap to keep one navigation surface.

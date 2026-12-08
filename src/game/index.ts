@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { DebugAngleId, DebugTargetId, GameModeId, PlayerInput } from './data/types';
+import type { DebugAngleId, DebugTargetId, PlayerInput } from './data/types';
 import { CameraRig } from './render/cameraRig';
 import {
   createAgentRig,
@@ -20,10 +20,10 @@ import { GameSimulation } from './sim/simulation';
 
 declare global {
   interface Window {
-    __SUBROSA_DEBUG__?: {
+    __CHROME_HARBOR_DEBUG__?: {
       setVerificationView: (target: DebugTargetId | null, angle?: DebugAngleId) => void;
       setHudVisible: (visible: boolean) => void;
-      setMode: (mode: GameModeId) => void;
+      resetWorld: () => void;
       setHeat: (heat: number) => void;
       toggleMap: (open: boolean) => void;
       teleportLocalCar: (x: number, y: number, z: number, yaw?: number) => void;
@@ -34,16 +34,16 @@ declare global {
   }
 }
 
-export function mountCorporateGame(container: HTMLElement): () => void {
+export function mountChromeHarborGame(container: HTMLElement): () => void {
   const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room') || 'goldmen-bay-01';
+  const roomId = params.get('room') || 'chrome-harbor-01';
   const wsUrl = params.get('ws') || undefined;
   const showDebug = params.get('debug') === '1';
 
   // 1. Initialize Simulation
   const sim = new GameSimulation(roomId, wsUrl);
 
-  // 2. Three.js WebGL Renderer with warm golden-hour corporate atmosphere
+  // 2. Three.js WebGL Renderer with warm golden-hour harbor atmosphere
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
@@ -91,11 +91,11 @@ export function mountCorporateGame(container: HTMLElement): () => void {
     {
       onToggleCamera: () => {
         const m = cameraRig.togglePlayMode();
-        sim.modes.pushEvent(`Camera: ${m.toUpperCase()} VIEW`, 'info');
+        sim.sandbox.pushEvent(`Camera: ${m.toUpperCase()} VIEW`, 'info');
       },
       onProvokeChase: () => sim.provokeBotChase(),
       onSetDebugCamera: (target, angle) => cameraRig.setVerificationView(target, angle),
-      onPhoneWash: () => sim.phoneSyndicateWash(5000),
+      onPhoneWash: () => sim.phoneStreetWash(5000),
       onAcceptFreight: () => sim.hideoutAcceptFreightJob(),
       onBuyTool: (tool) => sim.hideoutBuyTool(tool),
       onBuySidearm: () => sim.hideoutBuySidearm(),
@@ -266,7 +266,7 @@ export function mountCorporateGame(container: HTMLElement): () => void {
       syncAgentRig(rig, a, cameraRig.isFirstPersonInterior);
     }
 
-    // Sync physical items (including openable briefcases!)
+    // Sync physical items
     const activeItemIds = new Set(snap.items.map((i) => i.id));
     for (const [id, rig] of itemRigs) {
       if (!activeItemIds.has(id)) {
@@ -322,10 +322,7 @@ export function mountCorporateGame(container: HTMLElement): () => void {
     // Sync 3D Modular Hideout Racks inside Bay 1
     cityScene.updateRacks(snap.career.racks);
 
-    for (const r of cityScene.safeZoneRings) r.rotation.z = sim.elapsedSec * 0.7;
     for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
-
-    cityScene.contractBeacon.visible = false;
 
     if (snap.career.pinnedWaypoint) {
       cityScene.waypointBeacon.visible = true;
@@ -343,7 +340,7 @@ export function mountCorporateGame(container: HTMLElement): () => void {
     renderer.render(scene, cameraRig.camera);
   };
 
-  window.__SUBROSA_DEBUG__ = {
+  window.__CHROME_HARBOR_DEBUG__ = {
     setVerificationView: (target, angle = 'approach') => {
       cameraRig.setVerificationView(target, angle);
       renderOnce();
@@ -352,8 +349,8 @@ export function mountCorporateGame(container: HTMLElement): () => void {
       hud.setVisible(visible);
       renderOnce();
     },
-    setMode: (mode) => {
-      sim.setMode(mode, false);
+    resetWorld: () => {
+      sim.resetWorld();
       renderOnce();
     },
     setHeat: (heat) => {
@@ -380,7 +377,7 @@ export function mountCorporateGame(container: HTMLElement): () => void {
     getStateSummary: () => {
       const s = sim.getSnapshot();
       return {
-        mode: s.hud.mode,
+        title: s.hud.title,
         spatialPassed: sim.spatialReport.passed,
         vehicles: s.vehicles.length,
         agents: s.agents.length,

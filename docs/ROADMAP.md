@@ -7,14 +7,16 @@
 ## Milestone 1 — Cyberpunk Pivot, Schedule I Core & Smuggler Aviation
 **Goal:** Strip all Sub Rosa & MMO legacy code, re-theme into **Chrome Harbor**, and land the core Schedule I + Cartel Pilots Wanted sandbox loop.
 
-- [ ] **Clean Cut (Sub Rosa & MMO Removal)**
-  - [ ] Delete `dealMode.ts` and `eliminatorMode.ts`; unify `modeManager.ts` and `modeConfig.ts` into a single Sandbox mode.
-  - [ ] Remove Goldmen/Monsota/OXS lore, Intel Disks, Corporate Vaults, Faction Trust, Decoy Briefcases, and GPS-tracked corporate cash from `types.ts`, `itemConfig.ts`, `botAI.ts`, `simulation.ts`, and `hud.ts`.
+- [x] **Clean Cut (Sub Rosa & MMO Removal)**
+  - [x] Delete `dealMode.ts` and `eliminatorMode.ts`; collapse `modeManager.ts` / `modeConfig.ts` into a single Sandbox session (`modes/sandbox.ts` + `data/economyConfig.ts`).
+  - [x] Remove Goldmen/Monsota/OXS lore, Intel Disks, Corporate Vaults, Faction Trust, Decoy Briefcases, and GPS-tracked corporate cash from `types.ts`, `itemConfig.ts`, `botAI.ts`, `simulation.ts`, and `hud.ts`.
 - [ ] **Cyberpunk Port Town Re-Theme & 8 Garage Bays**
-  - [ ] Re-theme city districts (`Neon Pier`, `Chrome Alley / Laundromat Row`, `Harbor Credit Bank`, `Auto District`, `Outskirts Garage Bays`).
+  - [ ] Re-theme city districts (`Neon Pier`, `Chrome Alley / Laundromat Row`, `Harbor Credit Bank`, `Auto District`, `Outskirts Garage Bays`). *(Placeholder names applied in the M1 cleanup; final names + neon visual pass still to do.)*
   - [ ] Expand Outskirts from 4 to **8 personal Garage/Hideout Bays** (supporting <8 community members with separate hideouts/wallets).
   - [ ] Add **Harbor Smuggler Airstrip** + **2–3 Offshore Islands/Barges** & rooftop drop zones.
   - [ ] Update `spatialValidator.ts` with runway clearance & landing pad checks (`0 errors`).
+- [ ] **Corner GPS Minimap (ADR-011)**
+  - [ ] Corner minimap with waypoint pinning and pathfinding route; remove the `[M]` Scouting Map and 3D waypoint beam in the same PR.
 - [ ] **Schedule I Core Loop**
   - [ ] Burner-Deck `[P]` incoming NPC text orders with timers & custom drop locations.
   - [ ] Alley dead-drop stash boxes (leave cash/supplies, pick up stock, restock runners).
@@ -59,4 +61,4 @@
 - [ ] **Multi-Crew Co-op Roles & Aircraft Upgrades**
   - [ ] Multi-seat van & aircraft roles: pilot/driver + mid-flight cargo dropper, lookout, and bay-door gunner.
   - [ ] Hangar aircraft upgrades: engine thrust, cargo racks, armor plating, and radar stealth.
-- [ ] **Verification Gate:** Full co-op multiplayer smoke test (2–3 clients), CI green, updated `GAME_DOC.md`.
+- [ ] **Verification Gate:** Full co-op multiplayer smoke test (2–3 clients), CI green, updated `README.md`.

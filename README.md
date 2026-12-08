@@ -28,10 +28,10 @@ npm run build           # Production Vite bundle
 
 ## Project Status
 
-We are currently at **v0.1.0 (Pre-Pivot Playable Baseline)** and transitioning into **Milestone 1** of our 3-Milestone Roadmap:
+We are in **Milestone 1** of our 3-Milestone Roadmap. The legacy Sub Rosa / MMO code is gone; the game is one unified **Chrome Harbor Sandbox**.
 
-- **Currently playable in `main`:** Two-Zone Bay Map (Outskirts Garage Bays, Harbor Canal, 3 Exit Bridges w/ Green/Red Status Gantries, Secret Canal Stunt Crossing, Multi-Level Parking Garage → Scaffolding Bridge → Rooftop Sky-Ramp), 5 vehicle classes, walkable interiors, sightline-first navigation (`[M]` Scouting Map + Top Compass Bar), Burner Phone (`[P]`), Hideout Terminal (`[U]`), Motor Town freight/trash/taxi jobs, and local room sync.
-- **Next up (Milestone 1):** Strip legacy Sub Rosa corporate lore/modes, re-theme into **Chrome Harbor**, expand to **8 personal Garage Bays**, add **Schedule I** loops (Burner-Deck orders, alley dead-drops, nighttime curfew bonus, front business laundering, NPC runners/techs), and add **Cartel Pilots Wanted** arcade smuggler aircraft + cargo weight physics.
+- **Playable now:** Two-Zone Bay Map (Outskirts Garage Bays, Harbor Canal, 3 Exit Bridges w/ Green/Red Status Gantries, Secret Canal Stunt Crossing, Multi-Level Parking Garage → Scaffolding Bridge → Rooftop Sky-Ramp), 5 vehicle classes, walkable interiors, `[M]` Scouting Map + Top Compass Bar, Burner Phone (`[P]`), Hideout Terminal (`[U]`), freight/recycling/night-cab jobs, chop shop, 4 tiered heists, hideout racks, Clean/Dirty cash with rent & Loan Shark Debt, the Chrome Alley **Fence** (sell stash crates) and hideout cash drop, police heat & bridge roadblocks, rival street gangs, and local room sync. District, gang, and debt names are placeholders.
+- **Next up (Milestone 1):** Corner GPS minimap (ADR-011), expand to **8 personal Garage Bays**, add **Schedule I** loops (Burner-Deck orders, alley dead-drops, nighttime curfew bonus, front business laundering, NPC runners/techs), and add **Cartel Pilots Wanted** arcade smuggler aircraft + cargo weight physics.
 
 ---
 
@@ -40,22 +40,22 @@ We are currently at **v0.1.0 (Pre-Pivot Playable Baseline)** and transitioning i
 If you (or your AI coding agent) are jumping in to contribute, start here:
 
 1. **[AGENTS.md](./AGENTS.md)** — Mandatory agent handbook, hard rules, and codebase map.
-2. **[docs/DESIGN_DECISIONS.md](./docs/DESIGN_DECISIONS.md)** — Every locked design decision (ADR-001 to ADR-010) and the exact Legacy Cut List.
+2. **[docs/DESIGN_DECISIONS.md](./docs/DESIGN_DECISIONS.md)** — Every locked design decision (ADR-001 to ADR-011) and the Legacy Cut List.
 3. **[docs/ROADMAP.md](./docs/ROADMAP.md)** — The 3 Playable Milestones with task checklists.
 4. **[CONTRIBUTING.md](./CONTRIBUTING.md)** — Branching & Pull Request workflow (`main` requires PRs + passing CI).
-5. **[GAME_DOC.md](./GAME_DOC.md)** — Reference guide for the v0.1 playable prototype.
 
 ---
 
-## Core Controls (v0.1 Prototype)
+## Core Controls
 
 | Key / Input | Action |
 |---|---|
 | `W A S D` | Move on foot / Drive |
 | `Mouse` | Look / Aim (click canvas for pointer lock on foot) |
-| `E` | Enter/Exit vehicle, interact, pick up/drop crates |
-| `F` | Load/Unload vehicle trunk |
-| `M` | Hold or toggle folded-paper Scouting Map (no corner minimap!) |
+| `F` | Enter / Exit vehicle |
+| `E` | Interact: rear trunk load/unload, pick up, heists, chop shop, recycling, racks, hideout cash drop, fence |
+| `G` | Drop / toss held item |
+| `M` | Hold or toggle folded-paper Scouting Map (replaced by a corner GPS minimap per ADR-011) |
 | `P` | Open Burner-Deck Phone (jobs, orders, cab, deliveries) |
 | `U` | Open Hideout Terminal (inside Outskirts bays) |
 | `C` | Cycle camera (Chase / Driver / FPS Interior) |
