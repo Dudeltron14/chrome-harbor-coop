@@ -34,4 +34,4 @@ Welcome! This project is co-developed by a small group of friends and their AI c
 
 - Tell your agent: *"Read `AGENTS.md`, `docs/DESIGN_DECISIONS.md`, and `docs/ROADMAP.md` before starting, then work on a new branch for [task]."*
 - Keep PRs scoped to a single feature or bugfix so multiple friends' agents don't collide in `simulation.ts` or `hud.ts`.
-- Never re-introduce cut Sub Rosa / MMO mechanics or a corner GPS minimap.
+- Never re-introduce cut Sub Rosa / MMO mechanics. Navigation follows ADR-011 (corner GPS minimap).

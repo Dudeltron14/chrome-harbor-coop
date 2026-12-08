@@ -1,81 +1,74 @@
-import type { CorpId, DiskColor, ItemCategory, ItemKind, UtilityToolId } from './types';
+import type { GangId, ItemCategory, ItemKind, UtilityToolId } from './types';
 
 export interface ItemTemplate {
   kind: ItemKind;
   category: ItemCategory;
   label: string;
   value: number;
-  diskColor?: DiskColor;
   colorHex: number;
   ammo?: number;
 }
 
-export const BRIEFCASE_CAPACITY = 3;
-
-export const DISK_COLOR_HEX: Record<DiskColor, number> = {
-  red: 0xe63946,
-  blue: 0x3b82f6,
-  gold: 0xf5b700,
-  emerald: 0x10b981,
+/** Placeholder rival gang identities (real names TBD) — named after ADR-003 districts */
+export const GANGS: Record<GangId, { name: string; primary: number; hex: string; suit: number; tie: number }> = {
+  pier_rats: { name: 'PIER RATS', primary: 0xf43f5e, hex: '#f43f5e', suit: 0x261d28, tie: 0xf43f5e },
+  scrapyard_kings: { name: 'SCRAPYARD KINGS', primary: 0x10b981, hex: '#10b981', suit: 0x192a28, tie: 0x10b981 },
+  chrome_alley_crew: { name: 'CHROME ALLEY CREW', primary: 0xf59e0b, hex: '#f59e0b', suit: 0x2a2723, tie: 0xf59e0b },
 };
 
-export const CORP_COLORS: Record<CorpId, { name: string; primary: number; hex: string; suit: number; tie: number }> = {
-  goldmen: { name: 'GOLDMEN', primary: 0xe6b43c, hex: '#e6b43c', suit: 0x26262a, tie: 0xe6b43c },
-  monsota: { name: 'MONSOTA', primary: 0xd94343, hex: '#d94343', suit: 0x232024, tie: 0xd94343 },
-  oxs: { name: 'OXS TECH', primary: 0x26b5c4, hex: '#26b5c4', suit: 0x1f2830, tie: 0x26b5c4 },
-  syndicate: { name: 'SYNDICATE', primary: 0x9ca3af, hex: '#9ca3af', suit: 0x35373c, tie: 0xd1d5db },
-};
+/** Default look for player crews (remote peers + local runner) */
+export const PLAYER_CREW_COLORS = { primary: 0x00d4ff, hex: '#00d4ff', suit: 0x1e2430, tie: 0x00d4ff };
 
 export const UTILITY_TOOL_SHOP: Record<
   UtilityToolId,
   { label: string; costDirty: number; costClean: number; description: string }
 > = {
   mask: {
-    label: 'Ski Mask [X]',
+    label: 'Cyber Mask [X]',
     costDirty: 800,
     costClean: 1000,
-    description: 'Hides Faction Trust on unscheduled crimes; flags Criminal to Police in City.',
+    description: 'Conceals identity during street jobs; flags you to Cyber-Precinct patrols in the City.',
   },
   lockpick: {
     label: 'Lockpick Kit',
     costDirty: 1200,
     costClean: 1500,
-    description: 'Quietly breaches Tier-1 Commercial Strip apartments & offices.',
+    description: 'Quietly breaches Tier-1 Chrome Alley apartments & storefronts.',
   },
   keycard: {
     label: 'Cloned Keycard',
     costDirty: 3000,
     costClean: 3500,
-    description: 'Bypasses security doors at SynChem Industrial Lab & Deal Rooms.',
+    description: 'Bypasses security doors at Synth-Chem Lab & locked stashes.',
   },
   jammer: {
     label: 'Alarm Jammer',
     costDirty: 3800,
     costClean: 4500,
-    description: 'Silences Bank Vault & Lab police alarms during drills.',
+    description: 'Silences Harbor Credit Bank & Lab police alarms during drills.',
   },
   drill: {
     label: 'Thermal Vault Drill',
     costDirty: 5500,
     costClean: 6500,
-    description: 'Cracks the Clearing House Bank Vault for Heavy Gold Duffels.',
+    description: 'Cracks the Harbor Credit Bank Vault for Heavy Gold Duffels.',
   },
 };
 
 export const RACK_CATALOG = {
   money_printer: {
-    label: 'Counterfeit Money Printer',
+    label: 'Counterfeit Credit Printer',
     costDirty: 4500,
     powerDraw: 2,
     cycleSec: 28,
     yieldDirty: 3500,
   },
-  disk_cloner: {
-    label: 'Intel Disk Cloner',
+  cyber_bench: {
+    label: 'Black-Market Cyber Bench',
     costDirty: 5200,
     powerDraw: 2,
     cycleSec: 32,
-    yieldLabel: 'Forged Decoy Disk',
+    yieldLabel: 'Cyber-Tech Stash Crate',
   },
   power_cooler: {
     label: 'Power Splitter & Cooler',
@@ -92,73 +85,12 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     value: 5000,
     colorHex: 0x2f855a,
   },
-  cash_clean: {
-    kind: 'cash_clean',
+  cyber_stash: {
+    kind: 'cyber_stash',
     category: 'compact',
-    label: '$3,000 Clean Cash',
-    value: 3000,
-    colorHex: 0x10b981,
-  },
-  gps_cash: {
-    kind: 'gps_cash',
-    category: 'compact',
-    label: 'GPS-Tracked Cash ($6,000)',
-    value: 6000,
-    colorHex: 0xef4444,
-  },
-  fake_cash: {
-    kind: 'fake_cash',
-    category: 'compact',
-    label: 'Fake Paper Stack',
-    value: 0,
-    colorHex: 0x9ca3af,
-  },
-  briefcase: {
-    kind: 'briefcase',
-    category: 'compact',
-    label: 'Corp Briefcase',
-    value: 500,
-    colorHex: 0x2b241f,
-  },
-  disk_red: {
-    kind: 'disk',
-    category: 'compact',
-    label: 'Red Intel Disk',
-    value: 12000,
-    diskColor: 'red',
-    colorHex: DISK_COLOR_HEX.red,
-  },
-  disk_blue: {
-    kind: 'disk',
-    category: 'compact',
-    label: 'Blue Intel Disk',
-    value: 12000,
-    diskColor: 'blue',
-    colorHex: DISK_COLOR_HEX.blue,
-  },
-  disk_gold: {
-    kind: 'disk',
-    category: 'compact',
-    label: 'Gold Intel Disk',
-    value: 20000,
-    diskColor: 'gold',
-    colorHex: DISK_COLOR_HEX.gold,
-  },
-  disk_emerald: {
-    kind: 'disk',
-    category: 'compact',
-    label: 'Emerald Intel Disk',
-    value: 16000,
-    diskColor: 'emerald',
-    colorHex: DISK_COLOR_HEX.emerald,
-  },
-  decoy_disk: {
-    kind: 'decoy_disk',
-    category: 'compact',
-    label: 'Cloned Decoy Disk',
-    value: 0,
-    diskColor: 'red',
-    colorHex: 0xf43f5e,
+    label: 'Cyber-Tech Stash Crate',
+    value: 9500,
+    colorHex: 0x06b6d4,
   },
   vault_duffel: {
     kind: 'vault_duffel',
@@ -170,21 +102,21 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
   freight_pallet: {
     kind: 'freight_pallet',
     category: 'bulk',
-    label: 'Commercial Freight Pallet (BULK)',
+    label: 'Neon Freight Pallet (BULK)',
     value: 4500,
     colorHex: 0x8b6c42,
   },
   garbage_bag: {
     kind: 'garbage_bag',
     category: 'compact',
-    label: 'Community Garbage Bag',
+    label: 'E-Waste Scrap Bag',
     value: 600,
     colorHex: 0x1e293b,
   },
   sidearm: {
     kind: 'sidearm',
     category: 'compact',
-    label: '9mm Executive Pistol',
+    label: '9mm Street Sidearm',
     value: 2200,
     colorHex: 0x334155,
     ammo: 12,

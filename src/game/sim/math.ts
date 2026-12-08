@@ -85,7 +85,7 @@ export function getDistrictAt(city: CityConfig, x: number, z: number): string {
     }
   }
   if (z > city.canalMinZ && z < city.canalMaxZ) return 'HARBOR CANAL';
-  return z >= city.canalMaxZ ? 'OUTSKIRTS TERRITORY' : 'METRO BAY';
+  return z >= city.canalMaxZ ? 'OUTSKIRTS TERRITORY' : 'CHROME HARBOR';
 }
 
 /**

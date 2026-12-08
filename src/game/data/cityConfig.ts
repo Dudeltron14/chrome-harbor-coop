@@ -1,13 +1,13 @@
 import type { CityConfig } from './types';
 
 /**
- * GOLDMEN METRO BAY — 480m x 360m Two-Zone Extraction & Freight Map
+ * CHROME HARBOR — 480m x 360m Two-Zone Extraction & Freight Map
  * - Zone B (Urban Hub): z in [-178, +72] across 5 Named Districts
  * - Harbor / Canal Channel: z in [+72, +104] (32m water gap, y = -1.8)
  * - Zone A (Outskirts Settlement & Hideout Territory): z in [+104, +178]
  */
 export const CITY_CONFIG: CityConfig = {
-  name: 'GOLDMEN METRO BAY',
+  name: 'CHROME HARBOR',
   worldHalfX: 236,
   worldHalfZ: 178,
   canalMinZ: 72,
@@ -15,18 +15,18 @@ export const CITY_CONFIG: CityConfig = {
   waterY: -1.8,
 
   districts: [
-    { id: 'dist_corp', name: 'CORPORATE TOWERS', zone: 'city', minX: -112, maxX: -10, minZ: -124, maxZ: -52, color: '#e6b43c' },
-    { id: 'dist_garage', name: 'MONSOTA & GARAGE ROW', zone: 'city', minX: 10, maxX: 196, minZ: -124, maxZ: -52, color: '#d94343' },
-    { id: 'dist_commercial', name: 'COMMERCIAL STRIP & DEAL ALLEYS', zone: 'city', minX: -112, maxX: -10, minZ: -36, maxZ: 40, color: '#f59e0b' },
+    { id: 'dist_credit', name: 'HARBOR CREDIT ROW', zone: 'city', minX: -112, maxX: -10, minZ: -124, maxZ: -52, color: '#e6b43c' },
+    { id: 'dist_garage', name: 'SCRAPYARD & AUTO DISTRICT', zone: 'city', minX: 10, maxX: 196, minZ: -124, maxZ: -52, color: '#d94343' },
+    { id: 'dist_commercial', name: 'CHROME ALLEY & LAUNDROMAT ROW', zone: 'city', minX: -112, maxX: -10, minZ: -36, maxZ: 40, color: '#f59e0b' },
     { id: 'dist_industrial', name: 'INDUSTRIAL & LAB YARD', zone: 'city', minX: 10, maxX: 196, minZ: -36, maxZ: 40, color: '#26b5c4' },
-    { id: 'dist_docks', name: 'WATERFRONT DOCKS', zone: 'city', minX: -196, maxX: 196, minZ: 40, maxZ: 72, color: '#fb923c' },
+    { id: 'dist_docks', name: 'NEON PIER DOCKS', zone: 'city', minX: -196, maxX: 196, minZ: 40, maxZ: 72, color: '#fb923c' },
     { id: 'dist_outskirts', name: 'OUTSKIRTS SETTLEMENT & HIDEOUTS', zone: 'outskirts', minX: -196, maxX: 196, minZ: 104, maxZ: 176, color: '#34d399' },
   ],
 
   roads: [
     // North-South Avenues (City side: z in [-140, +72] -> center z = -34, depth = 212)
     { id: 'road_west_ave_n', name: 'WEST HARBOR AVE', x: -120, z: -34, width: 16, depth: 212, orientation: 'ns' },
-    { id: 'road_central_blvd_n', name: 'GOLDMEN BLVD', x: 0, z: -34, width: 18, depth: 212, orientation: 'ns' },
+    { id: 'road_central_blvd_n', name: 'CHROME BLVD', x: 0, z: -34, width: 18, depth: 212, orientation: 'ns' },
     { id: 'road_east_ave_n', name: 'EAST INDUSTRIAL AVE', x: 120, z: -34, width: 16, depth: 212, orientation: 'ns' },
 
     // North-South Avenues (Outskirts side: connect bridges z=104 cleanly to Outskirts Hwy z=132 -> center z=118, depth=28)
@@ -44,26 +44,25 @@ export const CITY_CONFIG: CityConfig = {
 
     // Named Back Alleys
     { id: 'alley_garage_east', name: 'SCAFFOLDING ALLEY', x: 51, z: -82, width: 10, depth: 58, orientation: 'ns' },
-    { id: 'alley_deal_sw', name: 'DEAL ALLEY', x: -46, z: 2, width: 12, depth: 70, orientation: 'ns' },
+    { id: 'alley_chrome_sw', name: 'CHROME ALLEY', x: -46, z: 2, width: 12, depth: 70, orientation: 'ns' },
   ],
 
   gantries: [
     // Bold skyline-readable street & district overhead gantries
-    { id: 'gantry_central_city', label: 'GOLDMEN BLVD', sublabel: 'CORPORATE TOWERS ↑  |  DOCKS ↓', x: 0, baseY: 0, z: -26, spanWidth: 20, height: 7.5, yaw: 0, color: 0x1e3a5f },
-    { id: 'gantry_midtown_west', label: 'COMMERCIAL STRIP', sublabel: 'FRONTS & DEAL ALLEY', x: -64, baseY: 0, z: -44, spanWidth: 20, height: 7.5, yaw: Math.PI / 2, color: 0x7c2d12 },
+    { id: 'gantry_central_city', label: 'CHROME BLVD', sublabel: 'HARBOR CREDIT ROW ↑  |  NEON PIER ↓', x: 0, baseY: 0, z: -26, spanWidth: 20, height: 7.5, yaw: 0, color: 0x1e3a5f },
+    { id: 'gantry_midtown_west', label: 'CHROME ALLEY', sublabel: 'LAUNDROMAT ROW & FENCE', x: -64, baseY: 0, z: -44, spanWidth: 20, height: 7.5, yaw: Math.PI / 2, color: 0x7c2d12 },
     { id: 'gantry_midtown_east', label: 'INDUSTRIAL LABS', sublabel: 'SYNCHEM & FREIGHT DOCK', x: 64, baseY: 0, z: -44, spanWidth: 20, height: 7.5, yaw: Math.PI / 2, color: 0x164e63 },
     { id: 'gantry_outskirts_hq', label: 'OUTSKIRTS SETTLEMENT', sublabel: 'GARAGE BAYS 1-4  ·  CHOP SHOP  ·  FREIGHT YARD', x: 0, baseY: 0, z: 112, spanWidth: 22, height: 8.5, yaw: 0, color: 0x065f46 },
   ],
 
   buildings: [
     // =========================================================================
-    // DISTRICT 1: CORPORATE TOWERS (NW: x in [-110, -12], z in [-122, -54])
+    // DISTRICT 1: HARBOR CREDIT ROW (NW: x in [-110, -12], z in [-122, -54])
     // =========================================================================
     {
-      id: 'bldg_goldmen_hq',
-      name: 'Goldmen Financial Tower',
-      district: 'Corporate Towers',
-      corp: 'goldmen',
+      id: 'bldg_credit_tower',
+      name: 'Harbor Credit Tower',
+      district: 'Harbor Credit Row',
       x: -74,
       baseY: 0,
       z: -98,
@@ -78,10 +77,9 @@ export const CITY_CONFIG: CityConfig = {
       crownInset: 4,
     },
     {
-      id: 'bldg_goldmen_mezzanine',
-      name: 'Goldmen Mezzanine Annex',
-      district: 'Corporate Towers',
-      corp: 'goldmen',
+      id: 'bldg_credit_mezzanine',
+      name: 'Harbor Credit Mezzanine Annex',
+      district: 'Harbor Credit Row',
       x: -32,
       baseY: 0,
       z: -66,
@@ -92,12 +90,11 @@ export const CITY_CONFIG: CityConfig = {
       accentColor: 0xe6b43c,
       roofDriveable: true,
     },
-    // HERO INTERIOR #2: CLEARING HOUSE BANK (Walkable Lobby + Timed Drill Vault!)
+    // HERO INTERIOR #2: HARBOR CREDIT BANK (Walkable Lobby + Timed Drill Vault!)
     {
       id: 'bldg_clearing_bank',
-      name: 'Clearing House Bank',
-      district: 'Corporate Towers',
-      corp: 'goldmen',
+      name: 'Harbor Credit Bank',
+      district: 'Harbor Credit Row',
       x: -82,
       baseY: 0,
       z: -66,
@@ -119,13 +116,12 @@ export const CITY_CONFIG: CityConfig = {
     },
 
     // =========================================================================
-    // DISTRICT 2: MONSOTA & GARAGE ROW (NE: x in [12, 194], z in [-122, -54])
+    // DISTRICT 2: SCRAPYARD & AUTO DISTRICT (NE: x in [12, 194], z in [-122, -54])
     // =========================================================================
     {
-      id: 'bldg_monsota_annex',
-      name: 'Monsota Rooftop Annex',
-      district: 'Monsota & Garage Row',
-      corp: 'monsota',
+      id: 'bldg_scrapyard_annex',
+      name: 'Scrapyard Rooftop Annex',
+      district: 'Scrapyard & Auto District',
       x: 63,
       baseY: 0,
       z: -79,
@@ -137,10 +133,9 @@ export const CITY_CONFIG: CityConfig = {
       roofDriveable: true,
     },
     {
-      id: 'bldg_monsota_hq',
-      name: 'Monsota Corporate Tower',
-      district: 'Monsota & Garage Row',
-      corp: 'monsota',
+      id: 'bldg_auto_tower',
+      name: 'Chrome Auto Tower',
+      district: 'Scrapyard & Auto District',
       x: 160,
       baseY: 0,
       z: -92,
@@ -156,13 +151,13 @@ export const CITY_CONFIG: CityConfig = {
     },
 
     // =========================================================================
-    // DISTRICT 3: COMMERCIAL STRIP & DEAL ALLEYS (SW: x in [-110, -12], z in [-34, +38])
+    // DISTRICT 3: CHROME ALLEY & LAUNDROMAT ROW (SW: x in [-110, -12], z in [-34, +38])
     // =========================================================================
     // HERO INTERIOR #5: SPIN-CYCLE LAUNDROMAT (Buyable Commercial Front #1!)
     {
       id: 'bldg_front_laundromat',
       name: 'Spin-Cycle Laundromat',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       x: -88,
       baseY: 0,
       z: -16,
@@ -185,7 +180,7 @@ export const CITY_CONFIG: CityConfig = {
     {
       id: 'bldg_front_pawn',
       name: 'Apex Pawn & Tech Flats',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       x: -88,
       baseY: 0,
       z: 14,
@@ -200,7 +195,7 @@ export const CITY_CONFIG: CityConfig = {
     {
       id: 'bldg_front_respray',
       name: 'Quick-Spray Auto Bay',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       x: -26,
       baseY: 0,
       z: 22,
@@ -210,11 +205,11 @@ export const CITY_CONFIG: CityConfig = {
       color: 0xb2b8bf,
       accentColor: 0xef4444,
     },
-    // Deal Alley West Flank (Tier-1 Breachable Office Block)
+    // Chrome Alley West Flank (Tier-1 Breachable Apartments)
     {
-      id: 'bldg_deal_west',
+      id: 'bldg_alley_west',
       name: 'West Exchange Apartments',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       x: -60,
       baseY: 0,
       z: 2,
@@ -225,11 +220,11 @@ export const CITY_CONFIG: CityConfig = {
       accentColor: 0x6b7280,
       hasRoofDetails: true,
     },
-    // HERO INTERIOR #3: CORPORATE DEAL ROOM (off Deal Alley East Flank!)
+    // HERO INTERIOR #3: CHROME ALLEY FENCE (off Chrome Alley East Flank — sell goods for Dirty Cash)
     {
-      id: 'bldg_deal_room',
-      name: 'Mercantile Deal Room',
-      district: 'Commercial Strip',
+      id: 'bldg_fence',
+      name: 'Chrome Alley Fence',
+      district: 'Chrome Alley',
       x: -28,
       baseY: 0,
       z: -14,
@@ -245,15 +240,15 @@ export const CITY_CONFIG: CityConfig = {
         doorHeight: 3.4,
         wallThickness: 0.85,
         floorColor: 0x4b4640,
-        role: 'deal_room',
-        label: 'CORPORATE DEAL ROOM',
+        role: 'fence',
+        label: 'FENCE BACK ROOM',
       },
     },
     // Metro Police Precinct (West of West Ave)
     {
       id: 'bldg_police_hq',
       name: 'Metro Police Precinct',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       x: -162,
       baseY: 0,
       z: -6,
@@ -269,10 +264,9 @@ export const CITY_CONFIG: CityConfig = {
     // DISTRICT 4: INDUSTRIAL & LAB YARD (SE: x in [12, 194], z in [-34, +38])
     // =========================================================================
     {
-      id: 'bldg_oxs_hq',
-      name: 'OXS Systems Spire',
+      id: 'bldg_lab_spire',
+      name: 'Neon Systems Spire',
       district: 'Industrial & Lab Yard',
-      corp: 'oxs',
       x: 34,
       baseY: 0,
       z: 14,
@@ -286,10 +280,9 @@ export const CITY_CONFIG: CityConfig = {
       crownInset: 4.5,
     },
     {
-      id: 'bldg_oxs_terrace',
-      name: 'OXS Sky-Landing Terrace',
+      id: 'bldg_lab_terrace',
+      name: 'Sky-Landing Terrace',
       district: 'Industrial & Lab Yard',
-      corp: 'oxs',
       x: 63,
       baseY: 0,
       z: -20,
@@ -305,7 +298,6 @@ export const CITY_CONFIG: CityConfig = {
       id: 'bldg_synchem_lab',
       name: 'SynChem Research Lab',
       district: 'Industrial & Lab Yard',
-      corp: 'oxs',
       x: 92,
       baseY: 0,
       z: 14,
@@ -347,7 +339,7 @@ export const CITY_CONFIG: CityConfig = {
     {
       id: 'bldg_north_west',
       name: 'Federal Reserve Annex',
-      district: 'Corporate Towers',
+      district: 'Harbor Credit Row',
       x: -56,
       baseY: 0,
       z: -158,
@@ -360,8 +352,8 @@ export const CITY_CONFIG: CityConfig = {
     },
     {
       id: 'bldg_north_east',
-      name: 'Apex Syndicate Tower',
-      district: 'Monsota & Garage Row',
+      name: 'Apex Tower',
+      district: 'Scrapyard & Auto District',
       x: 58,
       baseY: 0,
       z: -158,
@@ -565,10 +557,10 @@ export const CITY_CONFIG: CityConfig = {
       landingTargetId: 'garage_d2_south',
       approachClearance: 10,
     },
-    // Rooftop Sky-Ramp launching South across Midtown Cross St onto OXS Sky-Landing Terrace!
+    // Rooftop Sky-Ramp launching South across Midtown Cross St onto the Sky-Landing Terrace!
     {
       id: 'ramp_rooftop_sky',
-      name: 'Monsota Rooftop Sky-Launch',
+      name: 'Rooftop Sky-Ramp',
       category: 'stunt',
       x: 63.0,
       z: -63.25,
@@ -582,15 +574,13 @@ export const CITY_CONFIG: CityConfig = {
       solidBase: true,
       color: 0x3b424c,
       stripeColor: 0xffb703,
-      landingTargetId: 'bldg_oxs_terrace',
-      expectedLanding: { x: 63.0, y: 6.4, z: -26.0 },
-      recoveryDrop: { x: 63.0, y: 0.0, z: -44.0 },
+      landingTargetId: 'bldg_lab_terrace',
       approachClearance: 14,
     },
-    // OXS Terrace Exit Return Ramp (OXS Terrace south edge z=-7, return ramp runs z=-7..+9)
+    // Terrace Exit Return Ramp (Terrace south edge z=-7, return ramp runs z=-7..+9)
     {
-      id: 'ramp_oxs_return',
-      name: 'OXS Terrace Exit Ramp',
+      id: 'ramp_terrace_return',
+      name: 'Terrace Exit Ramp',
       category: 'return',
       x: 63.0,
       z: 1.0,
@@ -604,13 +594,13 @@ export const CITY_CONFIG: CityConfig = {
       solidBase: true,
       color: 0x75838c,
       stripeColor: 0x26b5c4,
-      landingTargetId: 'bldg_oxs_terrace',
+      landingTargetId: 'bldg_lab_terrace',
       approachClearance: 8,
     },
-    // Goldmen Plaza Stunt Ramp launching onto Goldmen Mezzanine Annex
+    // Credit Plaza Stunt Ramp launching onto Harbor Credit Mezzanine Annex
     {
       id: 'ramp_plaza',
-      name: 'Goldmen Plaza Mezzanine Kicker',
+      name: 'Credit Plaza Mezzanine Kicker',
       category: 'stunt',
       x: -32.0,
       z: -84.5,
@@ -624,9 +614,7 @@ export const CITY_CONFIG: CityConfig = {
       solidBase: true,
       color: 0x3f444a,
       stripeColor: 0xe6b43c,
-      landingTargetId: 'bldg_goldmen_mezzanine',
-      expectedLanding: { x: -32.0, y: 4.2, z: -66.0 },
-      recoveryDrop: { x: -32.0, y: 0.0, z: -44.0 },
+      landingTargetId: 'bldg_credit_mezzanine',
       approachClearance: 14,
     },
     // SECRET CANAL STUNT CROSSING (Launches fast Coupes/boosted Sedans across the 32m Harbor Canal into Outskirts; heavy Vans splash short!)
@@ -646,14 +634,12 @@ export const CITY_CONFIG: CityConfig = {
       solidBase: true,
       color: 0x3b424c,
       stripeColor: 0x22c55e,
-      expectedLanding: { x: 62.0, y: 0.0, z: 112.0 },
-      recoveryDrop: { x: 62.0, y: 0.0, z: 54.0 },
       approachClearance: 16,
     },
-    // Deal Alley Escape Kicker
+    // Chrome Alley Escape Kicker
     {
       id: 'ramp_alley',
-      name: 'Deal Alley Escape Kicker',
+      name: 'Chrome Alley Escape Kicker',
       category: 'stunt',
       x: -46.0,
       z: 32.0,
@@ -667,13 +653,12 @@ export const CITY_CONFIG: CityConfig = {
       solidBase: true,
       color: 0x3b4046,
       stripeColor: 0xef4444,
-      recoveryDrop: { x: -46.0, y: 0.0, z: 48.0 },
       approachClearance: 12,
     },
   ],
 
   bridges: [
-    // 1. Scaffolding Service Bridge (Garage Top Deck -> Monsota Annex Rooftop)
+    // 1. Scaffolding Service Bridge (Garage Top Deck -> Scrapyard Annex Rooftop)
     {
       id: 'bridge_garage_to_roof',
       name: 'Scaffolding Service Bridge',
@@ -687,7 +672,7 @@ export const CITY_CONFIG: CityConfig = {
       groundY: 0.0,
       stanchionXs: [46.6, 55.4],
       fromSurfaceId: 'garage_d2_ne',
-      toSurfaceId: 'bldg_monsota_annex',
+      toSurfaceId: 'bldg_scrapyard_annex',
       color: 0x6c7278,
       railColor: 0xf5b700,
     },
@@ -748,43 +733,11 @@ export const CITY_CONFIG: CityConfig = {
     },
   ],
 
-  secretRoutes: [
-    {
-      id: 'route_garage_skybridge',
-      name: 'Parking Garage → Scaffolding Bridge → Rooftop Sky-Ramp',
-      startNodeId: 'ramp_garage_1',
-      connectorId: 'bridge_garage_to_roof',
-      payoffId: 'secret_rooftop_stash',
-      description: 'Climb two garage ramps, cross the yellow scaffolding bridge onto Monsota Roof, grab the Gold Disk stash, and launch onto OXS Terrace.',
-    },
-    {
-      id: 'route_canal_jump',
-      name: 'Waterfront Canal Stunt Crossing',
-      startNodeId: 'ramp_canal_stunt',
-      connectorId: 'ramp_canal_stunt',
-      payoffId: 'dist_outskirts',
-      description: 'Bypass Heat >= 3 Bridge Roadblocks by launching a Getaway Coupe or boosted Sedan across the 32 m harbor canal directly into Outskirts.',
-    },
-  ],
-
-  safeZones: [
-    { id: 'safe_goldmen', corp: 'goldmen', name: 'Goldmen Vault Drop', x: -32, baseY: 0, z: -106, radius: 5.5, color: 0xe6b43c },
-    { id: 'safe_monsota', corp: 'monsota', name: 'Monsota Vault Drop', x: 140, baseY: 0, z: -64, radius: 5.5, color: 0xd94343 },
-    { id: 'safe_oxs', corp: 'oxs', name: 'OXS Vault Drop', x: 24, baseY: 0, z: -14, radius: 5.5, color: 0x26b5c4 },
-  ],
-
-  dealSpots: [
-    { id: 'deal_alley_mid', name: 'Deal Alley Exchange', district: 'Commercial Strip', x: -46, baseY: 0, z: -6, hasTable: true, witnessDelaySec: 18 },
-    { id: 'deal_room_interior', name: 'Mercantile Deal Room', district: 'Commercial Strip', x: -28, baseY: 0, z: -14, hasTable: true, witnessDelaySec: 20 },
-    { id: 'deal_dockyard', name: 'Waterfront Pier 4', district: 'Waterfront Docks', x: -38, baseY: 0, z: 62, hasTable: true, witnessDelaySec: 16 },
-    { id: 'deal_garage_d1', name: 'Garage Deck 1 Overlook', district: 'Monsota & Garage Row', x: 34, baseY: 4.0, z: -96, hasTable: false, witnessDelaySec: 18 },
-  ],
-
   heistNodes: [
     {
       id: 'heist_apt_breach',
       name: 'West Exchange Apt Breach',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       tier: 1,
       kind: 'apartment_breach',
       x: -51,
@@ -800,7 +753,7 @@ export const CITY_CONFIG: CityConfig = {
     {
       id: 'heist_shop_extort',
       name: 'Apex Strip Protection Shakedown',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       tier: 1,
       kind: 'shop_extort',
       x: -76,
@@ -815,7 +768,7 @@ export const CITY_CONFIG: CityConfig = {
     },
     {
       id: 'heist_synchem_lab',
-      name: 'SynChem Lab Intel Vault',
+      name: 'SynChem Lab Vault',
       district: 'Industrial & Lab Yard',
       tier: 2,
       kind: 'lab_vault',
@@ -825,14 +778,14 @@ export const CITY_CONFIG: CityConfig = {
       requiredTool: 'keycard',
       jammerSupported: true,
       durationSec: 7.0,
-      rewardKind: 'disk',
+      rewardKind: 'cyber_stash',
       rewardValue: 16000,
       heatGain: 2,
     },
     {
       id: 'heist_bank_vault',
       name: 'Clearing House Bank Vault',
-      district: 'Corporate Towers',
+      district: 'Harbor Credit Row',
       tier: 3,
       kind: 'bank_vault',
       x: -82,
@@ -850,13 +803,13 @@ export const CITY_CONFIG: CityConfig = {
   freightNodes: [
     { id: 'freight_outskirts_yard', name: 'Outskirts Freight Yard', district: 'Outskirts Settlement', kind: 'pickup', x: 136, baseY: 0, z: 144, radius: 6.5 },
     { id: 'freight_east_depot', name: 'East Freight Loading Dock', district: 'Industrial & Lab Yard', kind: 'pickup', x: 144, baseY: 0, z: 12, radius: 6.5 },
-    { id: 'freight_dock_bay', name: 'Waterfront Cargo Apron', district: 'Waterfront Docks', kind: 'dropoff', x: -76, baseY: 0, z: 64, radius: 6.5 },
+    { id: 'freight_dock_bay', name: 'Waterfront Cargo Apron', district: 'Neon Pier Docks', kind: 'dropoff', x: -76, baseY: 0, z: 64, radius: 6.5 },
     { id: 'chop_outskirts', name: 'Rustvale Chop Shop Drop', district: 'Outskirts Settlement', kind: 'chop_shop', x: -136, baseY: 0, z: 144, radius: 6.5 },
     { id: 'recycle_outskirts', name: 'Community Service Recycling', district: 'Outskirts Settlement', kind: 'recycling', x: -92, baseY: 0, z: 112, radius: 5.0 },
-    { id: 'taxi_outskirts', name: 'Outskirts Executive Stand', district: 'Outskirts Settlement', kind: 'taxi_stand', x: 14, baseY: 0, z: 114, radius: 5.0 },
-    { id: 'taxi_goldmen', name: 'Goldmen Plaza Curb', district: 'Corporate Towers', kind: 'taxi_stand', x: -14, baseY: 0, z: -76, radius: 5.5 },
-    { id: 'taxi_docks', name: 'Harbor Ferry Terminal', district: 'Waterfront Docks', kind: 'taxi_stand', x: 24, baseY: 0, z: 62, radius: 5.5 },
-    { id: 'taxi_commercial', name: 'Commercial Strip Plaza', district: 'Commercial Strip', kind: 'taxi_stand', x: -14, baseY: 0, z: 6, radius: 5.5 },
+    { id: 'taxi_outskirts', name: 'Outskirts Cab Stand', district: 'Outskirts Settlement', kind: 'taxi_stand', x: 14, baseY: 0, z: 114, radius: 5.0 },
+    { id: 'taxi_credit', name: 'Credit Plaza Curb', district: 'Harbor Credit Row', kind: 'taxi_stand', x: -14, baseY: 0, z: -76, radius: 5.5 },
+    { id: 'taxi_docks', name: 'Harbor Ferry Terminal', district: 'Neon Pier Docks', kind: 'taxi_stand', x: 24, baseY: 0, z: 62, radius: 5.5 },
+    { id: 'taxi_commercial', name: 'Chrome Alley Plaza', district: 'Chrome Alley', kind: 'taxi_stand', x: -14, baseY: 0, z: 6, radius: 5.5 },
   ],
 
   frontBusinesses: [
@@ -864,7 +817,7 @@ export const CITY_CONFIG: CityConfig = {
       id: 'front_laundromat',
       name: 'Spin-Cycle Laundromat',
       kind: 'laundromat',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       buildingId: 'bldg_front_laundromat',
       x: -76,
       baseY: 0,
@@ -877,7 +830,7 @@ export const CITY_CONFIG: CityConfig = {
       id: 'front_pawn',
       name: 'Apex Pawn & Tech',
       kind: 'pawn_shop',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       buildingId: 'bldg_front_pawn',
       x: -76,
       baseY: 0,
@@ -890,7 +843,7 @@ export const CITY_CONFIG: CityConfig = {
       id: 'front_respray',
       name: 'Quick-Spray Auto Bay',
       kind: 'auto_respray',
-      district: 'Commercial Strip',
+      district: 'Chrome Alley',
       buildingId: 'bldg_front_respray',
       x: -26,
       baseY: 0,
@@ -902,15 +855,11 @@ export const CITY_CONFIG: CityConfig = {
   ],
 
   secretTriggers: [
-    { id: 'secret_rooftop_stash', name: 'Monsota Rooftop Black-Market Stash', x: 63, baseY: 8.0, z: -92, radius: 4.2, rewardCash: 15000, rewardDiskColor: 'gold' },
-    { id: 'secret_mezzanine_stash', name: 'Goldmen Mezzanine Dead-Drop', x: -32, baseY: 4.2, z: -66, radius: 4.0, rewardCash: 10000, rewardDiskColor: 'emerald' },
+    { id: 'secret_rooftop_stash', name: 'Rooftop Black-Market Stash', x: 63, baseY: 8.0, z: -92, radius: 4.2, rewardCash: 15000 },
+    { id: 'secret_mezzanine_stash', name: 'Mezzanine Dead-Drop', x: -32, baseY: 4.2, z: -66, radius: 4.0, rewardCash: 10000 },
   ],
 
   props: [
-    // Deal tables (flush at baseY = 0)
-    { id: 'prop_table_alley', kind: 'table', x: -46, baseY: 0, z: -6, width: 2.4, height: 0.9, depth: 1.1, yaw: 0, color: 0x6b5b4b, solid: true },
-    { id: 'prop_table_dealroom', kind: 'table', x: -28, baseY: 0, z: -14, width: 2.6, height: 0.9, depth: 1.2, yaw: 0, color: 0x5c4738, solid: true },
-    { id: 'prop_table_dock', kind: 'table', x: -38, baseY: 0, z: 62, width: 2.4, height: 0.9, depth: 1.1, yaw: 0, color: 0x6b5b4b, solid: true },
     // Rooftop crate table
     { id: 'prop_crate_roof', kind: 'crate', x: 67.2, baseY: 8.0, z: -92, width: 1.6, height: 1.0, depth: 1.6, yaw: 0, color: 0x8b6c42, solid: true },
     // Recycling Dumpster at Outskirts Community Service node
@@ -919,7 +868,7 @@ export const CITY_CONFIG: CityConfig = {
     { id: 'prop_cont_1', kind: 'container', x: -16, baseY: 0, z: 64, width: 6.4, height: 2.6, depth: 2.8, yaw: 0, color: 0xb93b3b, solid: true },
     { id: 'prop_cont_2', kind: 'container', x: 36, baseY: 0, z: 64, width: 6.4, height: 2.6, depth: 2.8, yaw: 0, color: 0x2b6cb0, solid: true },
     { id: 'prop_cont_3', kind: 'container', x: 96, baseY: 0, z: 64, width: 6.4, height: 2.6, depth: 2.8, yaw: 0, color: 0xd97706, solid: true },
-    // Street lamps along Goldmen Blvd & Waterfront Blvd
+    // Street lamps along Chrome Blvd & Waterfront Blvd
     { id: 'lamp_1', kind: 'lamp', x: -11, baseY: 0, z: -86, width: 0.4, height: 6.5, depth: 0.4, yaw: 0, color: 0x3f4650, solid: false },
     { id: 'lamp_2', kind: 'lamp', x: 11, baseY: 0, z: -86, width: 0.4, height: 6.5, depth: 0.4, yaw: 0, color: 0x3f4650, solid: false },
     { id: 'lamp_3', kind: 'lamp', x: -11, baseY: 0, z: 12, width: 0.4, height: 6.5, depth: 0.4, yaw: 0, color: 0x3f4650, solid: false },
@@ -936,25 +885,25 @@ export const CITY_CONFIG: CityConfig = {
   ],
 
   spawns: [
-    // Player starting Corp Executive Sedan parked right outside Outskirts Hideout Bay 1 facing North toward Central Causeway!
-    { id: 'spawn_player_sedan', kind: 'vehicle', archetype: 'sedan', corp: 'goldmen', x: -54, baseY: 0, z: 136, yaw: Math.PI, label: 'Goldmen Executive Sedan' },
+    // Player starting Crew Sedan parked right outside Outskirts Hideout Bay 1 facing North toward Central Causeway!
+    { id: 'spawn_player_sedan', kind: 'vehicle', archetype: 'sedan', x: -54, baseY: 0, z: 136, yaw: Math.PI, label: 'Crew Sedan' },
     // Player starter Armored Cargo Van parked at Outskirts Bay 1 apron
-    { id: 'spawn_player_van', kind: 'street_car', archetype: 'van', corp: 'goldmen', x: -42, baseY: 0, z: 136, yaw: Math.PI, label: 'Bayline Armored Cargo Van' },
+    { id: 'spawn_player_van', kind: 'street_car', archetype: 'van', x: -42, baseY: 0, z: 136, yaw: Math.PI, label: 'Bayline Armored Cargo Van' },
     // Player Getaway Coupe parked at Outskirts Bay 2 apron (ready to test Canal Stunt Jump!)
-    { id: 'spawn_player_coupe', kind: 'street_car', archetype: 'coupe', corp: 'goldmen', x: -18, baseY: 0, z: 136, yaw: Math.PI, label: 'Goldmen Getaway Coupe' },
+    { id: 'spawn_player_coupe', kind: 'street_car', archetype: 'coupe', x: -18, baseY: 0, z: 136, yaw: Math.PI, label: 'Crew Getaway Coupe' },
     // Motor Town Freight Box Truck at Outskirts Freight Yard
-    { id: 'spawn_freight_truck', kind: 'street_car', archetype: 'truck', corp: 'goldmen', x: 136, baseY: 0, z: 136, yaw: Math.PI, label: 'Bayline Freight Box Truck' },
-    // Rival Corp & Syndicate Drivers
-    { id: 'spawn_bot_monsota', kind: 'bot_vehicle', archetype: 'sedan', corp: 'monsota', x: 120, baseY: 0, z: -72, yaw: 0, label: 'Monsota Interceptor' },
-    { id: 'spawn_bot_oxs', kind: 'bot_vehicle', archetype: 'sedan', corp: 'oxs', x: 0, baseY: 0, z: -16, yaw: Math.PI, label: 'OXS Tech Sedan' },
-    { id: 'spawn_bot_broker', kind: 'bot_vehicle', archetype: 'sedan', corp: 'syndicate', x: -120, baseY: 0, z: -12, yaw: Math.PI / 2, label: 'Syndicate Broker Towncar' },
+    { id: 'spawn_freight_truck', kind: 'street_car', archetype: 'truck', x: 136, baseY: 0, z: 136, yaw: Math.PI, label: 'Bayline Freight Box Truck' },
+    // Rival Gang Drivers (placeholder gangs)
+    { id: 'spawn_bot_pier_rats', kind: 'bot_vehicle', archetype: 'sedan', gang: 'pier_rats', x: 120, baseY: 0, z: -72, yaw: 0, label: 'Pier Rats Interceptor' },
+    { id: 'spawn_bot_scrapyard_kings', kind: 'bot_vehicle', archetype: 'sedan', gang: 'scrapyard_kings', x: 0, baseY: 0, z: -16, yaw: Math.PI, label: 'Scrapyard Kings Sedan' },
+    { id: 'spawn_bot_chrome_alley', kind: 'bot_vehicle', archetype: 'sedan', gang: 'chrome_alley_crew', x: -120, baseY: 0, z: -12, yaw: Math.PI / 2, label: 'Chrome Alley Crew Towncar' },
     // Street-following AI Police Cruisers
-    { id: 'spawn_police_1', kind: 'police_cruiser', archetype: 'police', corp: 'syndicate', x: -120, baseY: 0, z: 24, yaw: Math.PI, label: 'Metro Police Unit 01' },
-    { id: 'spawn_police_2', kind: 'police_cruiser', archetype: 'police', corp: 'syndicate', x: 120, baseY: 0, z: 24, yaw: Math.PI, label: 'Metro Police Unit 02' },
+    { id: 'spawn_police_1', kind: 'police_cruiser', archetype: 'police', x: -120, baseY: 0, z: 24, yaw: Math.PI, label: 'Metro Police Unit 01' },
+    { id: 'spawn_police_2', kind: 'police_cruiser', archetype: 'police', x: 120, baseY: 0, z: 24, yaw: Math.PI, label: 'Metro Police Unit 02' },
     // Street Burner Sedans (usable for un-tracked masked heists or Chop Shop carjacking!)
-    { id: 'spawn_burner_1', kind: 'street_car', archetype: 'sedan', corp: 'syndicate', x: -14, baseY: 0, z: -102, yaw: Math.PI / 2, label: 'Street Burner Sedan' },
-    { id: 'spawn_burner_2', kind: 'street_car', archetype: 'coupe', corp: 'syndicate', x: -100, baseY: 0, z: 36, yaw: 0, label: 'Commercial Alley Coupe' },
-    { id: 'spawn_burner_3', kind: 'street_car', archetype: 'sedan', corp: 'syndicate', x: 38, baseY: 0, z: -68, yaw: Math.PI, label: 'Garage Ground Sedan' },
+    { id: 'spawn_burner_1', kind: 'street_car', archetype: 'sedan', x: -14, baseY: 0, z: -102, yaw: Math.PI / 2, label: 'Street Burner Sedan' },
+    { id: 'spawn_burner_2', kind: 'street_car', archetype: 'coupe', x: -100, baseY: 0, z: 36, yaw: 0, label: 'Commercial Alley Coupe' },
+    { id: 'spawn_burner_3', kind: 'street_car', archetype: 'sedan', x: 38, baseY: 0, z: -68, yaw: Math.PI, label: 'Garage Ground Sedan' },
   ],
 
   // Full street-intersection graph for road-following A* Police Cruisers & Autonomous AI Freight Fleet!

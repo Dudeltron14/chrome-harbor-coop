@@ -1,5 +1,5 @@
-import { BRIEFCASE_CAPACITY, ITEM_TEMPLATES } from '../data/itemConfig';
-import type { AgentState, CityConfig, CorpId, ItemEntity, Vec3, VehicleState } from '../data/types';
+import { ITEM_TEMPLATES } from '../data/itemConfig';
+import type { AgentState, CityConfig, ItemEntity, ItemKind, Vec3, VehicleState } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import { distXZ, querySupportSurface } from './math';
 
@@ -13,10 +13,6 @@ export function createItem(templateKey: keyof typeof ITEM_TEMPLATES, pos: Vec3):
     category: tpl.category,
     label: tpl.label,
     value: tpl.value,
-    diskColor: tpl.diskColor,
-    contents: [],
-    isOpen: false,
-    insideBriefcaseId: null,
     inVehicleTrunkId: null,
     holderId: null,
     ammo: tpl.ammo,
@@ -26,7 +22,7 @@ export function createItem(templateKey: keyof typeof ITEM_TEMPLATES, pos: Vec3):
     vel: { x: 0, y: 0, z: 0 },
     yaw: 0,
     grounded: true,
-    securedByCorp: null,
+    consumed: false,
   };
 }
 
@@ -41,19 +37,7 @@ export function getFirstEmptySlot(agent: AgentState): number {
   return agent.slots.findIndex((s) => s === null);
 }
 
-export function computeItemTotalValue(item: ItemEntity, allItems: ItemEntity[]): number {
-  let total = item.value;
-  if (item.kind === 'briefcase') {
-    for (const cid of item.contents) {
-      const child = allItems.find((i) => i.id === cid);
-      if (child) total += child.value;
-    }
-  }
-  return total;
-}
-
 export function tryPickupNearestItem(agent: AgentState, items: ItemEntity[], maxRange = 3.5): ItemEntity | null {
-  // Enforce grounded Sub Rosa cadence: no vacuuming items from inside a car!
   if (agent.vehicleId) return null;
 
   const slot = getFirstEmptySlot(agent);
@@ -62,7 +46,7 @@ export function tryPickupNearestItem(agent: AgentState, items: ItemEntity[], max
   let best: ItemEntity | null = null;
   let bestDist = maxRange;
   for (const item of items) {
-    if (item.holderId || item.insideBriefcaseId || item.inVehicleTrunkId || item.securedByCorp) continue;
+    if (item.holderId || item.inVehicleTrunkId || item.consumed) continue;
     const d = distXZ(agent.pos, item.pos);
     if (d < bestDist && Math.abs(agent.pos.y - item.pos.y) < 2.2) {
       bestDist = d;
@@ -83,7 +67,6 @@ export function giveItemToAgent(agent: AgentState, item: ItemEntity): boolean {
   const slot = getFirstEmptySlot(agent);
   if (slot === -1) return false;
   item.holderId = agent.id;
-  item.insideBriefcaseId = null;
   item.inVehicleTrunkId = null;
   item.grounded = false;
   agent.slots[slot] = item.id;
@@ -106,8 +89,8 @@ export function dropActiveItem(agent: AgentState, items: ItemEntity[], tossSpeed
 
 /**
  * Enforces Compact vs Heavy Bulk rules:
- * - Compact items fit in Briefcases and any vehicle trunk.
- * - Heavy Bulk items (Bank Vault Gold Duffels, Freight Pallets) CANNOT fit in Briefcases or Coupe/Sedan trunks!
+ * - Compact items fit in any vehicle trunk.
+ * - Heavy Bulk items (Bank Vault Gold Duffels, Freight Pallets) require Cargo Van or Freight Truck!
  */
 export function loadOrUnloadVehicleTrunk(
   agent: AgentState,
@@ -150,96 +133,6 @@ export function loadOrUnloadVehicleTrunk(
   return { ok: true, message: `Closed ${vehicle.label} trunk.` };
 }
 
-/**
- * Physically toggles a held or nearby table briefcase lid open/closed for inspection!
- */
-export function toggleBriefcaseInspect(
-  agent: AgentState,
-  items: ItemEntity[]
-): { ok: boolean; briefcase?: ItemEntity; summary: string } {
-  let target = getActiveItem(agent, items);
-  if (!target || target.kind !== 'briefcase') {
-    // Check for a nearby world/table briefcase within 3.2m
-    target =
-      items.find(
-        (i) =>
-          i.kind === 'briefcase' &&
-          !i.holderId &&
-          !i.inVehicleTrunkId &&
-          !i.securedByCorp &&
-          distXZ(agent.pos, i.pos) < 3.4
-      ) ?? null;
-  }
-  if (!target) return { ok: false, summary: 'Hold or stand near a Briefcase to inspect [I].' };
-
-  target.isOpen = !target.isOpen;
-  if (!target.isOpen) return { ok: true, briefcase: target, summary: 'Closed briefcase.' };
-
-  if (target.contents.length === 0) {
-    return { ok: true, briefcase: target, summary: 'INSPECTED BRIEFCASE: EMPTY!' };
-  }
-  const labels = target.contents.map((cid) => items.find((i) => i.id === cid)?.label ?? 'Unknown');
-  return { ok: true, briefcase: target, summary: `INSPECTED BRIEFCASE [${labels.length}/3]: ${labels.join(' · ')}` };
-}
-
-export function toggleBriefcasePack(agent: AgentState, items: ItemEntity[]): { ok: boolean; message: string } {
-  const active = getActiveItem(agent, items);
-  if (!active) return { ok: false, message: 'No active item in hand.' };
-
-  if (active.kind === 'briefcase') {
-    if (active.contents.length === 0) {
-      for (let i = 0; i < agent.slots.length; i++) {
-        if (i === agent.activeSlot) continue;
-        const otherId = agent.slots[i];
-        if (!otherId) continue;
-        const other = items.find((it) => it.id === otherId);
-        if (other && other.kind !== 'briefcase' && other.category === 'compact') {
-          agent.slots[i] = null;
-          other.holderId = null;
-          other.insideBriefcaseId = active.id;
-          active.contents.push(other.id);
-          return { ok: true, message: `Packed ${other.label} into briefcase (${active.contents.length}/${BRIEFCASE_CAPACITY}).` };
-        }
-      }
-      return { ok: false, message: 'Briefcase empty and no compact items in other slots.' };
-    }
-    const childId = active.contents.pop()!;
-    const child = items.find((it) => it.id === childId);
-    if (!child) return { ok: false, message: 'Briefcase empty.' };
-    child.insideBriefcaseId = null;
-    const emptySlot = agent.slots.findIndex((s) => s === null);
-    if (emptySlot !== -1) {
-      child.holderId = agent.id;
-      agent.slots[emptySlot] = child.id;
-      return { ok: true, message: `Unpacked ${child.label} into slot ${emptySlot + 1}.` };
-    }
-    child.holderId = null;
-    child.pos = { x: agent.pos.x + Math.sin(agent.yaw) * 1.2, y: agent.pos.y + 0.9, z: agent.pos.z + Math.cos(agent.yaw) * 1.2 };
-    child.vel = { x: Math.sin(agent.yaw) * 2.5, y: 2.0, z: Math.cos(agent.yaw) * 2.5 };
-    child.grounded = false;
-    return { ok: true, message: `Unpacked ${child.label} onto ground.` };
-  }
-
-  if (active.category === 'bulk') {
-    return { ok: false, message: `${active.label} is HEAVY BULK—cannot fit inside a briefcase!` };
-  }
-
-  for (let i = 0; i < agent.slots.length; i++) {
-    if (i === agent.activeSlot) continue;
-    const otherId = agent.slots[i];
-    if (!otherId) continue;
-    const other = items.find((it) => it.id === otherId);
-    if (other && other.kind === 'briefcase' && other.contents.length < BRIEFCASE_CAPACITY) {
-      agent.slots[agent.activeSlot] = null;
-      active.holderId = null;
-      active.insideBriefcaseId = other.id;
-      other.contents.push(active.id);
-      return { ok: true, message: `Stowed ${active.label} in briefcase (${other.contents.length}/${BRIEFCASE_CAPACITY}).` };
-    }
-  }
-  return { ok: false, message: 'Carry a Briefcase in another slot to pack this item.' };
-}
-
 export function handOffActiveItem(
   giver: AgentState,
   receiver: AgentState,
@@ -273,53 +166,36 @@ export function spillOneItemOnImpact(agent: AgentState, items: ItemEntity[]): It
   return null;
 }
 
-export function depositCarriedItemsToSafe(
+/**
+ * Cash in every held item whose kind is accepted (hideout cash drop, fence).
+ * Accepted items are consumed; returns the total value paid out.
+ */
+export function cashInCarriedItems(
   agent: AgentState,
-  corp: CorpId,
-  items: ItemEntity[]
-): { deposited: ItemEntity[]; totalDirty: number; totalClean: number } {
-  const deposited: ItemEntity[] = [];
-  let totalDirty = 0;
-  let totalClean = 0;
-
-  const creditItem = (it: ItemEntity) => {
-    if (it.kind === 'cash_clean') totalClean += it.value;
-    else if (it.kind === 'disk') totalClean += Math.round(it.value * 0.65);
-    else totalDirty += it.value;
-  };
-
+  items: ItemEntity[],
+  acceptedKinds: ItemKind[]
+): { cashedIn: ItemEntity[]; total: number } {
+  const cashedIn: ItemEntity[] = [];
+  let total = 0;
   for (let i = 0; i < agent.slots.length; i++) {
     const id = agent.slots[i];
     if (!id) continue;
     const item = items.find((it) => it.id === id);
-    if (!item || item.kind === 'sidearm' || item.kind === 'garbage_bag') continue;
+    if (!item || !acceptedKinds.includes(item.kind)) continue;
     agent.slots[i] = null;
     item.holderId = null;
-    item.securedByCorp = corp;
-    deposited.push(item);
-    creditItem(item);
-
-    if (item.kind === 'briefcase') {
-      for (const cid of item.contents) {
-        const child = items.find((c) => c.id === cid);
-        if (child) {
-          child.securedByCorp = corp;
-          deposited.push(child);
-          creditItem(child);
-        }
-      }
-      item.contents = [];
-    }
+    item.consumed = true;
+    cashedIn.push(item);
+    total += item.value;
   }
-
-  return { deposited, totalDirty, totalClean };
+  return { cashedIn, total };
 }
 
 export function stepWorldItems(items: ItemEntity[], agents: AgentState[], city: CityConfig, dt: number): void {
   const agentMap = new Map(agents.map((a) => [a.id, a]));
 
   for (const item of items) {
-    if (item.securedByCorp || item.insideBriefcaseId || item.inVehicleTrunkId) continue;
+    if (item.consumed || item.inVehicleTrunkId) continue;
 
     if (item.holderId) {
       const holder = agentMap.get(item.holderId);

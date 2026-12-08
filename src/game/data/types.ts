@@ -4,11 +4,8 @@ export interface Vec3 {
   z: number;
 }
 
-export type CorpId = 'goldmen' | 'monsota' | 'oxs' | 'syndicate';
-
-export type GameModeId = 'career' | 'deal' | 'eliminator' | 'freeroam';
-
-export type EliminatorRole = 'eliminator' | 'protector' | 'civilian';
+/** Placeholder rival street gangs (names/colors in itemConfig GANGS) */
+export type GangId = 'pier_rats' | 'scrapyard_kings' | 'chrome_alley_crew';
 
 export type VehicleArchetypeId = 'van' | 'sedan' | 'coupe' | 'truck' | 'police';
 
@@ -16,20 +13,13 @@ export type ItemCategory = 'compact' | 'bulk';
 
 export type ItemKind =
   | 'cash_dirty'
-  | 'cash_clean'
-  | 'gps_cash'
-  | 'briefcase'
-  | 'disk'
-  | 'decoy_disk'
-  | 'fake_cash'
+  | 'cyber_stash'
   | 'vault_duffel'
   | 'freight_pallet'
   | 'garbage_bag'
   | 'sidearm';
 
 export type UtilityToolId = 'mask' | 'lockpick' | 'keycard' | 'jammer' | 'drill';
-
-export type DiskColor = 'red' | 'blue' | 'gold' | 'emerald';
 
 export type DoorSide = 'north' | 'south' | 'east' | 'west';
 
@@ -39,7 +29,7 @@ export interface InteriorDef {
   doorHeight: number;
   wallThickness: number;
   floorColor: number;
-  role: 'hideout' | 'bank_vault' | 'deal_room' | 'lab' | 'front_shop';
+  role: 'hideout' | 'bank_vault' | 'fence' | 'lab' | 'front_shop';
   label: string;
 }
 
@@ -47,7 +37,6 @@ export interface BuildingDef {
   id: string;
   name: string;
   district: string;
-  corp?: CorpId;
   x: number;
   baseY: number;
   z: number;
@@ -120,9 +109,6 @@ export interface RampDef {
   color: number;
   stripeColor: number;
   landingTargetId?: string;
-  expectedLanding?: Vec3;
-  /** Safe drop-down recovery point if a jump falls short */
-  recoveryDrop?: Vec3;
   approachClearance: number;
 }
 
@@ -149,15 +135,6 @@ export interface BridgeDef {
   gantryZ?: number;
 }
 
-export interface SecretRouteDef {
-  id: string;
-  name: string;
-  startNodeId: string;
-  connectorId: string;
-  payoffId: string;
-  description: string;
-}
-
 export interface StreetGantryDef {
   id: string;
   label: string;
@@ -182,28 +159,6 @@ export interface DistrictDef {
   color: string;
 }
 
-export interface SafeZoneDef {
-  id: string;
-  corp: CorpId;
-  name: string;
-  x: number;
-  baseY: number;
-  z: number;
-  radius: number;
-  color: number;
-}
-
-export interface DealSpotDef {
-  id: string;
-  name: string;
-  district: string;
-  x: number;
-  baseY: number;
-  z: number;
-  hasTable: boolean;
-  witnessDelaySec: number;
-}
-
 export interface HeistNodeDef {
   id: string;
   name: string;
@@ -216,7 +171,7 @@ export interface HeistNodeDef {
   requiredTool: UtilityToolId | null;
   jammerSupported: boolean;
   durationSec: number;
-  rewardKind: 'dirty_cash' | 'vault_duffel' | 'disk';
+  rewardKind: 'dirty_cash' | 'vault_duffel' | 'cyber_stash';
   rewardValue: number;
   heatGain: number;
 }
@@ -254,7 +209,6 @@ export interface SecretTriggerDef {
   z: number;
   radius: number;
   rewardCash: number;
-  rewardDiskColor: DiskColor;
 }
 
 export interface RoadDef {
@@ -285,7 +239,8 @@ export interface SpawnPointDef {
   id: string;
   kind: 'vehicle' | 'agent' | 'bot_vehicle' | 'street_car' | 'police_cruiser' | 'ai_freight';
   archetype: VehicleArchetypeId;
-  corp?: CorpId;
+  /** Rival gang that owns this bot vehicle */
+  gang?: GangId;
   x: number;
   baseY: number;
   z: number;
@@ -319,9 +274,6 @@ export interface CityConfig {
   parapets: ParapetDef[];
   ramps: RampDef[];
   bridges: BridgeDef[];
-  secretRoutes: SecretRouteDef[];
-  safeZones: SafeZoneDef[];
-  dealSpots: DealSpotDef[];
   heistNodes: HeistNodeDef[];
   freightNodes: FreightNodeDef[];
   frontBusinesses: FrontBusinessDef[];
@@ -356,12 +308,6 @@ export interface ItemEntity {
   category: ItemCategory;
   label: string;
   value: number;
-  diskColor?: DiskColor;
-  /** Briefcase nested item IDs (compact items only, max 3) */
-  contents: string[];
-  /** Whether briefcase lid is physically open for inspection */
-  isOpen: boolean;
-  insideBriefcaseId: string | null;
   /** If stowed in a vehicle trunk */
   inVehicleTrunkId: string | null;
   holderId: string | null;
@@ -376,18 +322,17 @@ export interface ItemEntity {
   vel: Vec3;
   yaw: number;
   grounded: boolean;
-  securedByCorp: CorpId | null;
+  /** True once the item is spent (sold, banked, delivered, confiscated); it leaves the world */
+  consumed: boolean;
 }
 
 export interface VehicleState {
   id: string;
   archetype: VehicleArchetypeId;
   label: string;
-  corp: CorpId;
   ownerId: string | null;
   isPersonalOwned: boolean;
   isStolen: boolean;
-  plateHot: boolean;
   hasRamBumper: boolean;
   locked: boolean;
   trunkOpen: boolean;
@@ -427,7 +372,7 @@ export interface AgentState {
   isBot: boolean;
   isPolice: boolean;
   isFleetDriver: boolean;
-  corp: CorpId;
+  gang: GangId | null;
   suitColor: number;
   tieColor: number;
   pos: Vec3;
@@ -444,23 +389,20 @@ export interface AgentState {
   insideBuildingId: string | null;
   health: number;
   alive: boolean;
-  stunTimer: number;
   shootCooldown: number;
-  role: EliminatorRole;
-  botState?: 'patrol' | 'meet_deal' | 'chase' | 'flee' | 'return_safe' | 'hunt' | 'police_pursuit' | 'freight_route' | 'raid';
+  botState?: 'patrol' | 'chase' | 'flee' | 'return_safe' | 'police_pursuit' | 'freight_route' | 'raid';
   botPath?: string[];
   botHostileToLocal?: boolean;
-  botTradeProgress?: number;
   walkPhase: number;
 }
 
 export interface HideoutRackState {
   id: string;
-  kind: 'money_printer' | 'disk_cloner' | 'power_cooler';
+  kind: 'money_printer' | 'cyber_bench' | 'power_cooler';
   slotIndex: number;
   powerDraw: number;
   progress: number; // 0..1
-  outputReady: number; // number of stacks or cloned disks ready to collect
+  outputReady: number; // number of cash stacks or cyber stash crates ready to collect
 }
 
 export interface ActiveHeistProgress {
@@ -480,23 +422,6 @@ export interface ActiveRaidState {
   active: boolean;
 }
 
-export interface DealContract {
-  id: string;
-  title: string;
-  description: string;
-  buyerCorp: CorpId;
-  desiredDiskColor: DiskColor;
-  rewardBonus: number;
-  dealSpotId: string;
-  brokerBotId: string;
-  brokerPriceCash: number;
-  completed: boolean;
-  ambushed: boolean;
-  /** If player passed a cloned decoy disk, countdown before buyer scanner catches it */
-  scamDetectTimer: number | null;
-  scamTargetCorp: CorpId | null;
-}
-
 export interface FreightJobState {
   id: string;
   kind: 'pallet' | 'taxi';
@@ -505,7 +430,6 @@ export interface FreightJobState {
   dropoffNodeId: string;
   payoutClean: number;
   pickedUp: boolean;
-  smugglingContraband: boolean;
 }
 
 export interface CareerEconomyState {
@@ -517,18 +441,16 @@ export interface CareerEconomyState {
   clockPausedInOutskirts: boolean;
   cleanCash: number;
   dirtyCash: number;
-  syndicateDebt: number;
+  loanSharkDebt: number;
   dailyRent: number;
   realEstateTier: 1 | 2 | 3; // 1=Outskirts Garage, 2=Waterfront Depot, 3=Hillside Estate
   ownedFrontIds: string[];
-  ownedVehicleArchetypes: VehicleArchetypeId[];
   racks: HideoutRackState[];
   powerCapacity: number;
   powerUsed: number;
   brownoutTimer: number;
   aiFleetCount: number;
   aiFleetSmuggling: boolean;
-  factionTrust: Record<CorpId, number>; // -100..100
   heat: number; // 0..5
   heatClearTimer: number;
   bustedTimer: number;
@@ -539,28 +461,9 @@ export interface CareerEconomyState {
   bayIndex: number;
 }
 
-export interface ModeHUDState {
-  mode: GameModeId;
-  modeTitle: string;
+export interface SandboxHUDState {
+  title: string;
   subtitle: string;
-  timerSeconds: number | null;
-  corpFunds: Record<CorpId, number>;
-  activeContract: DealContract | null;
-  localRole: EliminatorRole | null;
-  eliminatorStatusText: string;
-  radarPing: {
-    active: boolean;
-    bearingDeg: number;
-    distance: number;
-    label: string;
-    age: number;
-  } | null;
-  stuntStats: {
-    bestJumpMeters: number;
-    lastJumpMeters: number;
-    secretDiscovered: boolean;
-  };
-  roundWinner: string | null;
   eventLog: { id: number; text: string; tone: 'info' | 'gold' | 'alert' | 'success'; age: number }[];
 }
 
@@ -579,8 +482,6 @@ export interface PlayerInput {
   interact: boolean;
   drop: boolean;
   trade: boolean;
-  packBriefcase: boolean;
-  inspectBriefcase: boolean;
   toggleMask: boolean;
   fireSidearm: boolean;
   recover: boolean;
@@ -617,6 +518,5 @@ export interface SpatialValidationReport {
   checkedBridges: number;
   checkedGantries: number;
   checkedSpawns: number;
-  checkedSafeZones: number;
   issues: SpatialIssue[];
 }

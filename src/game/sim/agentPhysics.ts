@@ -28,10 +28,6 @@ export function stepAgentOnFoot(
   carryWeightPenalty = 1.0
 ): void {
   if (!agent.alive) return;
-  if (agent.stunTimer > 0) {
-    agent.stunTimer = Math.max(0, agent.stunTimer - dt);
-    return;
-  }
 
   // Mouse look (if pointer locked / dragging) + smooth keyboard fallback
   if (Math.abs(input.lookDeltaX) > 1e-4 || Math.abs(input.lookDeltaY) > 1e-4) {

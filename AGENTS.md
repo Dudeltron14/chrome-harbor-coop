@@ -25,10 +25,10 @@
 ## 2. Hard Rules (Do Not Violate)
 
 1. **NO Sub Rosa or MMO Code:**
-   - Do **not** extend or add new features to legacy Sub Rosa mechanics (`dealMode.ts`, `eliminatorMode.ts`, Goldmen/Monsota/OXS corps, Intel Disks, Corporate Vaults, Faction Trust, Decoy Briefcases, GPS-tracked corp cash). Those are marked for **removal in Milestone 1** (see `docs/DESIGN_DECISIONS.md` ADR-010).
-2. **Sightline-First Navigation (NO Corner GPS Minimap):**
-   - Never add a permanent corner GPS minimap.
-   - Navigation relies on bold 3D neon landmarks, skyline Bridge Status Gantries (Green/Red), the subtle Top Compass Bar, and the diegetic folded-paper `[M]` Scouting Map (hold-to-glance while driving/flying).
+   - Do **not** re-introduce legacy Sub Rosa mechanics (Deal Match / Eliminator modes, Goldmen/Monsota/OXS corps or any corp-ownership system, Intel Disks, Corporate Vaults, Faction Trust, Decoy Briefcases, GPS-tracked corp cash) or MMO systems (shards, factions, leaderboards, lobbies). They were **removed in Milestone 1** (see `docs/DESIGN_DECISIONS.md` ADR-001 and ADR-010).
+2. **Navigation = Corner GPS Minimap (ADR-011):**
+   - Navigation uses a corner GPS minimap with waypoint pinning and a pathfinding route drawn on the minimap, plus bold 3D neon landmarks, skyline Bridge Status Gantries (Green/Red), and the Top Compass Bar.
+   - The `[M]` folded-paper Scouting Map and the 3D waypoint beam are removed **in the same PR that ships the minimap** — not before. Do not add a second map surface alongside the minimap.
 3. **Automated Verification Required Before Every PR:**
    - `npm run typecheck` — must pass with 0 TypeScript errors.
    - `npm run verify:spatial` — must pass with **0 spatial errors** (building overlaps, ramp crests, bridge clearances, spawns).
@@ -51,8 +51,8 @@ src/
       types.ts                # Core state interfaces (SimState, Vehicles, Items, Economy)
       cityConfig.ts           # Two-Zone Bay Map geometry, districts, bridges, ramps, interiors
       vehicleConfig.ts        # Vehicle archetypes (Coupe, Sedan, Van, Box Truck, Police -> + Aircraft in M1)
-      itemConfig.ts           # Physical carryable/loadable items & crates
-      modeConfig.ts           # [LEGACY] Mode definitions — unify to Sandbox in M1
+      itemConfig.ts           # Physical carryable/loadable items & crates, rival gang placeholders, tool shop, racks
+      economyConfig.ts        # Sandbox title, rent table, real-estate tiers, freight/night-cab job templates
     sim/
       simulation.ts           # Fixed-timestep (60 Hz) authoritative game simulation
       vehiclePhysics.ts       # Arcade car/truck physics + ramp/bridge grounding (+ weight & flight in M1)
@@ -64,11 +64,8 @@ src/
       runSpatialCheck.ts      # CLI runner for `npm run verify:spatial`
       math.ts                 # Vector/angle helpers
     modes/
-      economy.ts              # Clean/Dirty cash, bills, fronts, hideout upgrades, localStorage save
-      freeRoamMode.ts         # Sandbox mode logic (KEEP & EVOLVE into unified Sandbox)
-      modeManager.ts          # Mode dispatcher (simplify to unified Sandbox in M1)
-      dealMode.ts             # [LEGACY — REMOVE IN M1] Sub Rosa Deal Match
-      eliminatorMode.ts       # [LEGACY — REMOVE IN M1] Sub Rosa Eliminator
+      economy.ts              # Clean/Dirty cash, bills, Loan Shark Debt, fronts, hideout upgrades, localStorage save
+      sandbox.ts              # Unified Sandbox session: HUD event log + stunt-jump records (only mode)
     net/
       roomSync.ts             # BroadcastChannel + optional ?ws= WebSocket host-authority sync
     render/
@@ -82,7 +79,18 @@ src/
 
 ## 4. Where to Read More
 
-- **`docs/DESIGN_DECISIONS.md`** — Full Architecture Decision Records (ADR-001 through ADR-010) capturing every decision from the pivot interview, including the exact file-by-file Legacy Cut List.
+- **`docs/DESIGN_DECISIONS.md`** — Full Architecture Decision Records (ADR-001 through ADR-011) capturing every decision from the pivot interview, including the file-by-file Legacy Cut List.
 - **`docs/ROADMAP.md`** — The 3 Playable Milestones with checklists and acceptance criteria.
 - **`CONTRIBUTING.md`** — Branching, Pull Request rules, and CI workflow.
-- **`GAME_DOC.md`** — Snapshot of the v0.1 pre-pivot playable prototype (being evolved in Milestone 1).
+
+---
+
+## 5. Recording Decisions & Domain Terms (ADRs + Glossary)
+
+These rules override generic agent skills (e.g. `domain-modeling`, `grill-with-docs`) that default to a `docs/adr/NNNN-slug.md` layout.
+
+- **ADRs live in ONE file:** `docs/DESIGN_DECISIONS.md`. Do **not** create a `docs/adr/` directory or per-decision ADR files.
+- **Numbering:** Append new decisions at the end as `## ADR-0NN: <Title>`, incrementing from the highest existing number (next is **ADR-012**). Never renumber existing ADRs.
+- **Format:** Match existing entries — `- **Status:**` (`Proposed` until the crew agrees, then `Locked`), `- **Decision:**`, and `- **Rationale:**`; add `- **Considered Options:**` only when rejected alternatives are worth remembering. Separate entries with `---`.
+- **Changing a Locked ADR:** Do not delete or silently rewrite it. Add a new ADR that supersedes it, and mark the old one `- **Status:** Superseded by ADR-0NN`.
+- **Glossary:** Domain terms (e.g. Clean vs. Dirty Cash, Front Shop, Hideout Bay, Gantry, Dead-Drop) go in a single root `GLOSSARY.md`, created lazily when the first term is resolved. Definitions only — no implementation details.

@@ -8,9 +8,7 @@ export interface BridgeVisualHandle {
 
 export interface BuiltCityScene {
   root: THREE.Group;
-  safeZoneRings: THREE.Mesh[];
   secretBeacons: THREE.Mesh[];
-  contractBeacon: THREE.Group;
   waypointBeacon: THREE.Group;
   bridgeHandles: Map<string, BridgeVisualHandle>;
   rackGroup: THREE.Group;
@@ -145,7 +143,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   roof.receiveShadow = true;
   group.add(roof);
 
-  // Corporate accent band along roofline
+  // Neon accent band along roofline
   const band = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.2, 0.7, b.depth + 0.2), accentMat);
   band.position.y = h - 0.4;
   group.add(band);
@@ -520,7 +518,6 @@ function createCityExitBridgeMesh(br: BridgeDef): { group: THREE.Group; handle: 
 
 export function buildCityScene(city: CityConfig): BuiltCityScene {
   const root = new THREE.Group();
-  const safeZoneRings: THREE.Mesh[] = [];
   const secretBeacons: THREE.Mesh[] = [];
   const bridgeHandles = new Map<string, BridgeVisualHandle>();
 
@@ -682,21 +679,6 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     }
   }
 
-  // 8. Corporate Safe Zones
-  for (const sz of city.safeZones) {
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(sz.radius, sz.radius + 0.3, 0.12, 24), flatMat(0x2a2f38, 0.7, 0.25));
-    pad.position.set(sz.x, sz.baseY + 0.06, sz.z);
-    root.add(pad);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(sz.radius - 0.2, 0.14, 8, 28),
-      new THREE.MeshStandardMaterial({ color: sz.color, emissive: sz.color, emissiveIntensity: 0.55, flatShading: true })
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(sz.x, sz.baseY + 0.18, sz.z);
-    root.add(ring);
-    safeZoneRings.push(ring);
-  }
-
   // 9. Freight / Chop Shop / Recycling / Front Business Ground Pads
   for (const fn of city.freightNodes) {
     const col = fn.kind === 'chop_shop' ? 0xf97316 : fn.kind === 'recycling' ? 0x22c55e : fn.kind === 'taxi_stand' ? 0xfacc15 : 0x38bdf8;
@@ -779,7 +761,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
       const row = Math.floor(r.slotIndex / 3);
       const rx = -60 + col * 6.0;
       const rz = 156 - row * 4.5;
-      const color = r.kind === 'money_printer' ? 0x16a34a : r.kind === 'disk_cloner' ? 0x0ea5e9 : 0xf59e0b;
+      const color = r.kind === 'money_printer' ? 0x16a34a : r.kind === 'cyber_bench' ? 0x0ea5e9 : 0xf59e0b;
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.0, 1.1), flatMat(0x272b33, 0.6, 0.4));
       frame.position.set(rx, 1.0, rz);
       const led = new THREE.Mesh(
@@ -791,7 +773,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     }
   };
 
-  // 13. Dynamic Contract & Waypoint Beacons
+  // 13. Dynamic Waypoint Beacon
   const makeBeacon = (color: number) => {
     const g = new THREE.Group();
     const beam = new THREE.Mesh(
@@ -806,9 +788,8 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     g.visible = false;
     return g;
   };
-  const contractBeacon = makeBeacon(0xe6b43c);
   const waypointBeacon = makeBeacon(0x38bdf8);
-  root.add(contractBeacon, waypointBeacon);
+  root.add(waypointBeacon);
 
-  return { root, safeZoneRings, secretBeacons, contractBeacon, waypointBeacon, bridgeHandles, rackGroup, updateRacks };
+  return { root, secretBeacons, waypointBeacon, bridgeHandles, rackGroup, updateRacks };
 }
