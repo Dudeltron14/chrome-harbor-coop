@@ -41,7 +41,7 @@ Raw HTTP works too: `curl -s 127.0.0.1:4180 -d '{"cmd":"goto","target":"hideout"
 | `wait` | `wait <seconds>` | Heists progress while you stay close; heat cools in the Outskirts |
 | `menu` | `menu <action>` | HUD buttons: `accept_freight`, `phone_wash`, `launder_front`, `buy_sidearm`, `pay_debt`, `end_day`, `repair_respray`, `ram_bumper`, `upgrade_estate`, `hire_ai_fleet`, `toggle_smuggling`, `buy_tool:<tool>`, `buy_rack:<rack>`, `buy_front:<id>` |
 | `reset` | `reset [seed]` | Fresh career and world |
-| `cheat` | `cheat teleport=x,z clean= dirty= heat= give=<item> tool=<tool>` | **Test setup only** — don't use when judging normal play |
+| `cheat` | `cheat teleport=x,z clean= dirty= heat= give=<item> tool=<tool> vehicle=<coupe|sedan|van|truck>` | **Test setup only** (new careers start with only the crew sedan; use `vehicle=` to add others) — don't use when judging normal play |
 
 Add `--full` to the CLI to keep empty/null fields in the output.
 
@@ -103,3 +103,7 @@ The sound report is a proxy. It reliably catches silence, clipping, late starts,
 ## Browser
 
 Playwright's bundled Chromium is used when installed (`npx playwright install chromium`). Otherwise it falls back to installed Edge or Chrome. WebGL runs on SwiftShader, so no GPU is needed; `--headed` uses a real window.
+
+## Video of the AI playing
+
+`npm run record -- freight` plays the freight loop in the real rendered game and saves `agent-captures/video/freight.webm` (gitignored). The page runs paused; the script advances the sim in 0.15 s slices through `runCommand` so every slice renders. Playback speed follows render speed, not wall-clock. Add a loop by writing an async function in `look/record.ts` and registering it in `LOOPS`.

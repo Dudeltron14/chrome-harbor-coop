@@ -11,6 +11,7 @@ import type {
   PlayerInput,
   SpatialValidationReport,
   UtilityToolId,
+  VehicleArchetypeId,
   VehicleState,
 } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
@@ -88,6 +89,20 @@ const HIDEOUT_BAY_ID = 'bldg_hideout_bay1';
 const FENCE_ID = 'bldg_fence';
 const LOCAL_AGENT_ID = 'local_runner';
 const CHOP_SHOP_COOLDOWN_SEC = 90;
+/** Chop shop is a small side payout: stolen cars are easy to come by. */
+const CHOP_PAY_CLEAN = 150;
+const CHOP_PAY_DIRTY = 350;
+/** Loose e-waste scattered around the city and Outskirts; scoop with a Community Service bag from City Hall. */
+const LITTER_SPOTS = [
+  { x: -16, z: 42 },
+  { x: -42, z: 18 },
+  { x: 18, z: -38 },
+  { x: -64, z: 116 },
+  { x: 34, z: 118 },
+  { x: -11, z: -76 },
+  { x: -11, z: 6 },
+  { x: 27, z: 62 },
+];
 
 export class GameSimulation {
   public readonly city: CityConfig = CITY_CONFIG;
@@ -248,12 +263,54 @@ export class GameSimulation {
   }
 
   public hideoutToggleSmuggling(): void {
-    this.career.aiFleetSmuggling = !this.career.aiFleetSmuggling;
-    saveCareerToStorage(this.career);
-    this.sandbox.pushEvent(
-      `AI Fleet Contraband Smuggling: ${this.career.aiFleetSmuggling ? 'ENABLED (+Dirty Cash per route)' : 'DISABLED (Pure Clean Freight)'}`,
-      'gold'
-    );
+    // Smuggling routes are parked until a later feature pass adds their depth.
+    this.sandbox.pushEvent('Smuggling routes are not available yet.', 'info');
+  }
+
+  /** Test/dev helper: add a player-owned vehicle of any archetype next to a position. */
+  public spawnPlayerVehicle(archetype: VehicleArchetypeId, pos: { x: number; z: number }, yaw = Math.PI): VehicleState {
+    const spec = VEHICLE_ARCHETYPES[archetype];
+    const id = `cheat_${archetype}_${this.vehicles.length + 1}`;
+    const car: VehicleState = {
+      id,
+      archetype,
+      label: `Crew ${spec.name}`,
+      ownerId: LOCAL_AGENT_ID,
+      isPersonalOwned: true,
+      isStolen: false,
+      hasRamBumper: false,
+      locked: false,
+      trunkOpen: false,
+      trunkSlots: [],
+      color: 0xc8c2b4,
+      accentColor: 0x38bdf8,
+      pos: { x: pos.x, y: 0, z: pos.z },
+      vel: { x: 0, y: 0, z: 0 },
+      yaw,
+      pitch: 0,
+      roll: 0,
+      speed: 0,
+      steerAngle: 0,
+      wheelSpin: 0,
+      gear: 1,
+      rpm: 0.2,
+      boost: 100,
+      boosting: false,
+      drifting: false,
+      grounded: true,
+      health: spec.maxHealth,
+      maxHealth: spec.maxHealth,
+      disabled: false,
+      driverId: null,
+      sirenActive: false,
+      airTime: 0,
+      lastLaunchPos: null,
+      lastSafePos: { x: pos.x, y: 0, z: pos.z },
+      lastSafeYaw: yaw,
+      impactFlash: 0,
+    };
+    this.vehicles.push(car);
+    return car;
   }
 
   public hideoutAcceptFreightJob(): void {
@@ -561,13 +618,7 @@ export class GameSimulation {
     giveItemToAgent(localAgent, pistol);
 
     // World E-Waste Scrap Bags around City & Outskirts
-    const litterCoords = [
-      { x: -16, z: 42 },
-      { x: -42, z: 18 },
-      { x: 18, z: -38 },
-      { x: -64, z: 116 },
-      { x: 34, z: 118 },
-    ];
+    const litterCoords = LITTER_SPOTS;
     for (const lc of litterCoords) {
       const bag = createItem('garbage_bag', { x: lc.x, y: 0.2, z: lc.z });
       bag.trashCount = 1;
@@ -801,13 +852,7 @@ export class GameSimulation {
       (it) => it.kind === 'garbage_bag' && !it.holderId && !it.consumed && (it.trashCount ?? 0) > 0
     ).length;
     if (activeLitter < 3) {
-      const spots = [
-        { x: -16, z: 42 },
-        { x: -42, z: 18 },
-        { x: 18, z: -38 },
-        { x: -64, z: 116 },
-        { x: 34, z: 118 },
-      ];
+      const spots = LITTER_SPOTS;
       const pick = spots[Math.floor(this.elapsedSec) % spots.length];
       const bag = createItem('garbage_bag', { x: pick.x, y: 0.2, z: pick.z });
       bag.trashCount = 1;
@@ -912,8 +957,8 @@ export class GameSimulation {
           return;
         }
         this.chopShopCooldownSec = CHOP_SHOP_COOLDOWN_SEC;
-        this.career.cleanCash += 2400;
-        this.career.dirtyCash += 1600;
+        this.career.cleanCash += CHOP_PAY_CLEAN;
+        this.career.dirtyCash += CHOP_PAY_DIRTY;
         // Eject player right here at Outskirts Chop Shop FIRST
         tryToggleEnterExitVehicle(local, this.vehicles);
         // Recycle stolen burner back to city & keep isStolen=true (repeatable, gated by CHOP_SHOP_COOLDOWN_SEC)
@@ -923,7 +968,7 @@ export class GameSimulation {
         lv.disabled = false;
         lv.isStolen = true;
         saveCareerToStorage(this.career);
-        this.sandbox.pushEvent('CHOP SHOP DELIVERY: +$2,400 Clean Salvage Papers & +$1,600 Dirty Cash!', 'success');
+        this.sandbox.pushEvent(`CHOP SHOP DELIVERY: +$${CHOP_PAY_CLEAN} Clean & +$${CHOP_PAY_DIRTY} Dirty Cash.`, 'success');
         return;
       }
 
@@ -971,7 +1016,7 @@ export class GameSimulation {
       if (held && held.kind === 'garbage_bag') {
         const count = held.trashCount ?? 0;
         if (count <= 0) {
-          this.sandbox.pushEvent('Garbage bag is empty! Collect city litter bags with [E] before dumping.', 'info');
+          this.sandbox.pushEvent('Bag is empty. Scoop litter around the city with [E], then bring it back to City Hall.', 'info');
           return;
         }
         local.slots[local.activeSlot] = null;
@@ -981,7 +1026,7 @@ export class GameSimulation {
         this.career.heat = Math.max(0, this.career.heat - 1);
         updateBridgeRoadblocks(this.career, this.city);
         saveCareerToStorage(this.career);
-        this.sandbox.pushEvent(`COMMUNITY SERVICE: Recycled ${count} bag(s) for +$${pay.toLocaleString()} Clean Cash (-1 Heat)!`, 'success');
+        this.sandbox.pushEvent(`CITY HALL: Turned in ${count} bag(s) for +$${pay.toLocaleString()} Clean Cash (-1 Heat)!`, 'success');
         return;
       }
       if (!local.vehicleId) {
@@ -989,7 +1034,7 @@ export class GameSimulation {
         freeBag.trashCount = 0;
         this.items.push(freeBag);
         if (giveItemToAgent(local, freeBag)) {
-          this.sandbox.pushEvent('Picked up FREE Community Garbage Bag (0/5)! Collect city litter bags & return for Clean Cash.', 'success');
+          this.sandbox.pushEvent('City Hall issued you a Community Service bag (0/5). Scoop litter around the city and bring it back for Clean Cash.', 'success');
           return;
         }
       }
@@ -1013,7 +1058,7 @@ export class GameSimulation {
           litter.consumed = true;
           held.trashCount = Math.min(5, (held.trashCount ?? 0) + (litter.trashCount ?? 0));
           held.label = `Garbage Bag (${held.trashCount}/5)`;
-          this.sandbox.pushEvent(`Collected city litter! Bag now ${held.trashCount}/5—dump at Outskirts Recycling for Clean Cash.`, 'success');
+          this.sandbox.pushEvent(`Collected city litter! Bag now ${held.trashCount}/5—return to City Hall for Clean Cash.`, 'success');
           return;
         }
       }
@@ -1368,7 +1413,7 @@ export class GameSimulation {
       if (chop && lv.isStolen && distXZ(lv.pos, { x: chop.x, y: 0, z: chop.z }) < chop.radius + 2) {
         return this.chopShopCooldownSec > 0
           ? `Chop shop busy (${Math.ceil(this.chopShopCooldownSec)}s)`
-          : '[E] Deliver Stolen Car to Chop Shop (+$2,400 Clean / +$1,600 Dirty)';
+          : `[E] Deliver Stolen Car to Chop Shop (+$${CHOP_PAY_CLEAN} Clean / +$${CHOP_PAY_DIRTY} Dirty)`;
       }
       const respray = this.city.frontBusinesses.find((f) => f.kind === 'auto_respray');
       if (respray && distXZ(lv.pos, { x: respray.x, y: 0, z: respray.z }) < 7.0) {
@@ -1380,8 +1425,8 @@ export class GameSimulation {
     if (recycle && distXZ(local.pos, { x: recycle.x, y: 0, z: recycle.z }) < recycle.radius + 2) {
       const held = getActiveItem(local, this.items);
       return held?.kind === 'garbage_bag'
-        ? `[E] Dump Garbage Bag (+$${((held.trashCount ?? 0) * 600).toLocaleString()} Clean Cash & -1 Heat)`
-        : '[E] Grab FREE Community Garbage Bag';
+        ? `[E] Turn In Litter Bag (+$${((held.trashCount ?? 0) * 600).toLocaleString()} Clean Cash & -1 Heat)`
+        : '[E] Take Community Service Bag (City Hall)';
     }
 
     if (!local.vehicleId) {

@@ -8,6 +8,7 @@ import type {
   UtilityToolId,
 } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
+import { formatGameClock } from '../modes/economy';
 import type { SimSnapshot } from '../sim/simulation';
 
 export interface HudCallbacks {
@@ -480,7 +481,6 @@ export class GameHUD {
       <div class="sr-action-row">
         <button class="sr-btn sr-btn-sm" id="sr-hq-job">Accept Freight / Taxi Job</button>
         <button class="sr-btn sr-btn-sm" id="sr-hq-fleet">Hire AI Fleet Van ($6,500C)</button>
-        <button class="sr-btn sr-btn-sm" id="sr-hq-smug">Smuggling: ${c.aiFleetSmuggling ? 'ON' : 'OFF'}</button>
         <button class="sr-btn sr-btn-sm" id="sr-hq-respray">Repair &amp; Respray ($800C)</button>
         <button class="sr-btn sr-btn-sm" id="sr-hq-bumper">Van Ram Bumper ($2,500C)</button>
         ${nextEstate ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-estate">Upgrade -> ${nextEstate.name} ($${nextEstate.costClean.toLocaleString()}C)</button>` : ''}
@@ -503,7 +503,6 @@ export class GameHUD {
     this.hideoutModal.querySelector('#sr-hq-launder')?.addEventListener('click', this.callbacks.onLaunderFront);
     this.hideoutModal.querySelector('#sr-hq-job')?.addEventListener('click', () => { this.callbacks.onAcceptFreight(); this.toggleHideout(false); });
     this.hideoutModal.querySelector('#sr-hq-fleet')?.addEventListener('click', this.callbacks.onHireAiFleet);
-    this.hideoutModal.querySelector('#sr-hq-smug')?.addEventListener('click', this.callbacks.onToggleSmuggling);
     this.hideoutModal.querySelector('#sr-hq-respray')?.addEventListener('click', this.callbacks.onRepairRespray);
     this.hideoutModal.querySelector('#sr-hq-bumper')?.addEventListener('click', this.callbacks.onEquipRamBumper);
     this.hideoutModal.querySelector('#sr-hq-estate')?.addEventListener('click', this.callbacks.onUpgradeEstate);
@@ -552,6 +551,7 @@ export class GameHUD {
 
     metaEl.innerHTML = `
       <span class="sr-pill">BAY ${snap.career.bayIndex} · ${snap.peerCount} LIVE${snap.isHost ? ' (HOST)' : ''}</span>
+      <span class="sr-clock" id="sr-clock">${formatGameClock(snap.career)}</span>
       <span class="sr-timer">${timerStr}</span>
     `;
 
@@ -644,6 +644,7 @@ export class GameHUD {
       * { box-sizing: border-box; }
       html, body, #app { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #14171c; font-family: 'Segoe UI', 'Inter', system-ui, monospace; }
       .sr-hud { position: fixed; inset: 0; pointer-events: none; color: #f3f4f6; z-index: 10; }
+      .sr-clock { font-family: 'Courier New', monospace; font-size: 22px; font-weight: 800; letter-spacing: 2px; color: #67e8f9; background: rgba(8,12,18,0.82); border: 1px solid rgba(103,232,249,0.45); border-radius: 6px; padding: 2px 10px; text-shadow: 0 0 8px rgba(103,232,249,0.6); }
       .sr-compass { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: rgba(14, 18, 24, 0.78); backdrop-filter: blur(6px); border: 1px solid rgba(230,180,60,0.35); border-radius: 99px; padding: 5px 14px; font-size: 11px; font-weight: 700; }
       .sr-cardinal { color: #fcd34d; font-family: monospace; }
       .sr-district { color: #f8fafc; letter-spacing: 0.05em; }

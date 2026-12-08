@@ -39,6 +39,13 @@ const scenarios: Scenario[] = [
       expect(o.wallet.dirty === 5000 && o.wallet.clean === 4500, `unexpected starting wallet ${JSON.stringify(o.wallet)}`);
       expect(o.player.hands[0].includes('Sidearm') && o.player.hands.slice(1).every((s) => s === 'empty'), `starter hands ${o.player.hands}`);
       expect(o.player.zone === 'outskirts' && o.heat === 0, 'should start safe in the Outskirts');
+      const owned = h.sim.vehicles.filter((v) => v.isPersonalOwned && v.archetype !== 'truck').map((v) => v.archetype);
+      expect(owned.length === 1 && owned[0] === 'sedan', `should start with only the sedan, got ${owned}`);
+      const id = h.cheatGiveVehicle('van');
+      expect(h.sim.vehicles.some((v) => v.id === id && v.archetype === 'van'), 'cheatGiveVehicle did not add a van');
+      h.sim.hideoutToggleSmuggling();
+      expect(!h.sim.career.aiFleetSmuggling, 'smuggling must stay disabled');
+      expect(/^\d\d:\d\d$/.test(h.observe().wallet.clock), 'observe should expose the in-game clock');
     },
   },
   {
@@ -96,14 +103,14 @@ const scenarios: Scenario[] = [
       arrived(h, 'chop_shop', { fast: true, timeoutSec: 200 });
       const before = h.sim.career.cleanCash;
       h.press('interact');
-      expect(h.sim.career.cleanCash === before + 2400, `chop payout ${h.sim.career.cleanCash - before}`);
+      expect(h.sim.career.cleanCash === before + 150, `chop payout ${h.sim.career.cleanCash - before}`);
       // Second delivery right away must be refused
       const burner = h.sim.vehicles.find((v) => v.id === 'spawn_burner_2')!;
       const chop = h.sim.city.freightNodes.find((n) => n.kind === 'chop_shop')!;
       burner.pos = { x: chop.x, y: 0, z: chop.z };
       h.press('enter_exit');
       h.press('interact');
-      expect(h.sim.career.cleanCash === before + 2400, 'chop cooldown did not block a repeat delivery');
+      expect(h.sim.career.cleanCash === before + 150, 'chop cooldown did not block a repeat delivery');
     },
   },
   {

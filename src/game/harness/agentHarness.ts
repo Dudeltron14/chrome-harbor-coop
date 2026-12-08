@@ -1,4 +1,5 @@
-import type { AgentState, ItemKind, PlayerInput, UtilityToolId, Vec3, VehicleState } from '../data/types';
+import { formatGameClock } from '../modes/economy';
+import type { AgentState, ItemKind, PlayerInput, UtilityToolId, Vec3, VehicleArchetypeId, VehicleState } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import { createEmptyPlayerInput } from '../sim/botAI';
 import { createItem, giveItemToAgent } from '../sim/itemSystem';
@@ -307,6 +308,7 @@ export class AgentHarness {
     laundromat: 'bldg_front_laundromat',
     chop_shop: 'chop_outskirts',
     recycling: 'recycle_outskirts',
+    city_hall: 'recycle_outskirts',
   };
 
   /**
@@ -575,6 +577,7 @@ export class AgentHarness {
         week: c.week,
         day: c.day,
         dayProgress: round1(c.dayTimeSec / c.dayLengthSec),
+        clock: formatGameClock(c),
       },
       heat: c.heat,
       blockedBridges: c.blockedBridgeIds,
@@ -638,6 +641,13 @@ export class AgentHarness {
     const it = createItem(kind, me.pos);
     this.sim.items.push(it);
     return giveItemToAgent(me, it) ? it.id : null;
+  }
+
+  /** Test setup: add a player-owned vehicle (new careers only start with the crew sedan). */
+  public cheatGiveVehicle(archetype: VehicleArchetypeId): string {
+    const me = this.sim.getLocalAgent();
+    const car = this.sim.spawnPlayerVehicle(archetype, { x: me.pos.x + 6, z: me.pos.z + 6 });
+    return car.id;
   }
 
   public cheatGiveTool(tool: UtilityToolId): void {

@@ -805,7 +805,7 @@ export const CITY_CONFIG: CityConfig = {
     { id: 'freight_east_depot', name: 'East Freight Loading Dock', district: 'Industrial & Lab Yard', kind: 'pickup', x: 144, baseY: 0, z: 12, radius: 6.5 },
     { id: 'freight_dock_bay', name: 'Waterfront Cargo Apron', district: 'Neon Pier Docks', kind: 'dropoff', x: -76, baseY: 0, z: 64, radius: 6.5 },
     { id: 'chop_outskirts', name: 'Rustvale Chop Shop Drop', district: 'Outskirts Settlement', kind: 'chop_shop', x: -136, baseY: 0, z: 144, radius: 6.5 },
-    { id: 'recycle_outskirts', name: 'Community Service Recycling', district: 'Outskirts Settlement', kind: 'recycling', x: -92, baseY: 0, z: 112, radius: 5.0 },
+    { id: 'recycle_outskirts', name: 'City Hall — Community Service', district: 'Outskirts Settlement', kind: 'recycling', x: -92, baseY: 0, z: 112, radius: 5.0 },
     { id: 'taxi_outskirts', name: 'Outskirts Cab Stand', district: 'Outskirts Settlement', kind: 'taxi_stand', x: 14, baseY: 0, z: 114, radius: 5.0 },
     { id: 'taxi_credit', name: 'Credit Plaza Curb', district: 'Harbor Credit Row', kind: 'taxi_stand', x: -14, baseY: 0, z: -76, radius: 5.5 },
     { id: 'taxi_docks', name: 'Harbor Ferry Terminal', district: 'Neon Pier Docks', kind: 'taxi_stand', x: 24, baseY: 0, z: 62, radius: 5.5 },
@@ -887,10 +887,6 @@ export const CITY_CONFIG: CityConfig = {
   spawns: [
     // Player starting Crew Sedan parked right outside Outskirts Hideout Bay 1 facing North toward Central Causeway!
     { id: 'spawn_player_sedan', kind: 'vehicle', archetype: 'sedan', x: -54, baseY: 0, z: 136, yaw: Math.PI, label: 'Crew Sedan' },
-    // Player starter Armored Cargo Van parked at Outskirts Bay 1 apron
-    { id: 'spawn_player_van', kind: 'street_car', archetype: 'van', x: -42, baseY: 0, z: 136, yaw: Math.PI, label: 'Bayline Armored Cargo Van' },
-    // Player Getaway Coupe parked at Outskirts Bay 2 apron (ready to test Canal Stunt Jump!)
-    { id: 'spawn_player_coupe', kind: 'street_car', archetype: 'coupe', x: -18, baseY: 0, z: 136, yaw: Math.PI, label: 'Crew Getaway Coupe' },
     // Motor Town Freight Box Truck at Outskirts Freight Yard
     { id: 'spawn_freight_truck', kind: 'street_car', archetype: 'truck', x: 136, baseY: 0, z: 136, yaw: Math.PI, label: 'Bayline Freight Box Truck' },
     // Rival Gang Drivers (placeholder gangs)

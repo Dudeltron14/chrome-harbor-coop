@@ -689,6 +689,22 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(fn.x, fn.baseY + 0.04, fn.z);
     root.add(ring);
+
+    if (fn.kind === 'recycling') {
+      // City Hall community-service signboard on two posts
+      const postMat = flatMat(0x3f4650);
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4.2, 0.3), postMat);
+        post.position.set(fn.x + side * 2.6, fn.baseY + 2.1, fn.z - 3.4);
+        post.castShadow = true;
+        root.add(post);
+      }
+      const tex = createSignTexture('CITY HALL', 'COMMUNITY SERVICE', '#14532d');
+      const signMat = tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, emissive: 0x14532d, emissiveIntensity: 0.35 }) : flatMat(0x14532d);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.5, 0.25), signMat);
+      board.position.set(fn.x, fn.baseY + 3.9, fn.z - 3.4);
+      root.add(board);
+    }
   }
 
   for (const fb of city.frontBusinesses) {

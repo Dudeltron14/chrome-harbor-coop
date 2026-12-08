@@ -374,3 +374,10 @@ export function payLoanSharkDebt(state: CareerEconomyState, amount?: number): { 
     msg: state.loanSharkDebt === 0 ? `Paid off Loan Shark Debt (-$${pay.toLocaleString()} Clean)!` : `Paid $${pay.toLocaleString()} toward Loan Shark Debt ($${state.loanSharkDebt.toLocaleString()} left).`,
   };
 }
+
+/** In-world 24h clock: a full city day (dayLengthSec) runs 06:00 to 06:00. */
+export function formatGameClock(state: Pick<CareerEconomyState, 'dayTimeSec' | 'dayLengthSec'>): string {
+  const frac = Math.min(0.9999, Math.max(0, state.dayTimeSec / state.dayLengthSec));
+  const mins = Math.floor((6 * 60 + frac * 24 * 60) % (24 * 60));
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+}
