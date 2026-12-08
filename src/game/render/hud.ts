@@ -535,7 +535,7 @@ export class GameHUD {
     const briefEl = this.topLeft.querySelector('#sr-brief') as HTMLDivElement;
     const fj = snap.career.activeFreightJob;
     briefEl.innerHTML = `
-      ${fj ? `<div class="sr-brief-desc" style="color:#67e8f9;margin-top:4px">FREIGHT: ${fj.title} (${fj.pickedUp ? 'DELIVERING' : 'GO TO PICKUP'})</div>` : `<div class="sr-brief-desc">PLAY YOUR WAY — Freight, E-Waste, Night-Cab, Hideout Benches, or Vault Heists.</div>`}
+      ${fj ? `<div class="sr-brief-desc" style="color:#67e8f9;margin-top:4px">FREIGHT: ${fj.title} (${fj.pickedUp ? 'DELIVERING' : 'GO TO PICKUP'})</div>` : `<div class="sr-brief-desc">No active job. Check your phone [P] for work.</div>`}
       ${snap.career.activeRaid ? `<div class="sr-brief-desc" style="color:#fca5a5;margin-top:4px">RAID ALERT: ${snap.career.activeRaid.frontName} (${Math.ceil(snap.career.activeRaid.timeRemainingSec)}s)</div>` : ''}
     `;
 

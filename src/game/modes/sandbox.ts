@@ -26,7 +26,6 @@ export class SandboxSession {
 
   public reset(): void {
     this.eventLog = [];
-    this.pushEvent(`CHROME HARBOR ONLINE: ${SANDBOX_INFO.title}`, 'gold');
   }
 
   public tick(dt: number): void {

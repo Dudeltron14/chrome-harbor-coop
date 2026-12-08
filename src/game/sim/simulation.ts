@@ -635,7 +635,7 @@ export class GameSimulation {
       this.items.push(createItem('cyber_stash', { x: mezzSecret.x, y: mezzSecret.baseY + 0.25, z: mezzSecret.z }));
     }
 
-    this.sandbox.pushEvent('CHROME HARBOR READY — Play Your Way! [P] Burner-Deck · [U] Hideout · [M] Map', 'gold');
+    this.sandbox.pushEvent('Welcome to Chrome Harbor. [P] Phone · [U] Hideout · [M] Map · [H] Controls', 'gold');
   }
 
   public step(input: PlayerInput, dt: number): void {
