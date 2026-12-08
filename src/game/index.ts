@@ -30,7 +30,7 @@ declare global {
       setVerificationView: (target: DebugTargetId | null, angle?: DebugAngleId) => void;
       /** Capture hook: free camera pose [x,y,z,lookX,lookY,lookZ] or null to release */
       setFreePose: (pose: number[] | null) => void;
-      /** Pin the lighting clock to an hour (0-24) or null to follow the game clock */
+      /** Set the in-game clock (and so the lighting) to an hour (0-24); null leaves the clock running as is */
       setHour: (hour: number | null) => void;
       setHudVisible: (visible: boolean) => void;
       resetWorld: () => void;
@@ -73,11 +73,17 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   const skyDome = createSkyDome();
   scene.add(skyDome);
   const lighting = createTimeOfDayLighting(scene, renderer, skyDome);
-  // ?hour=19.5 pins the lighting clock (captures/debug); otherwise it follows the in-game day clock
-  let hourOverride: number | null = params.get('hour') !== null ? Number(params.get('hour')) : null;
+  // Lighting always follows the in-game day clock, so the HUD clock and the sky never disagree.
+  // ?hour=19.5 (captures/debug) sets that clock to the hour instead of pinning the sky separately.
+  const setClockHour = (hour: number) => {
+    if (!Number.isFinite(hour)) return;
+    const frac = ((((hour - 6) % 24) + 24) % 24) / 24;
+    sim.career.dayTimeSec = frac * sim.career.dayLengthSec;
+  };
+  if (params.get('hour') !== null) setClockHour(Number(params.get('hour')));
   const updateLighting = () => {
     const focus = sim.getLocalAgent().pos;
-    lighting.update(hourOverride ?? gameHours(sim.career), new THREE.Vector3(focus.x, 0, focus.z));
+    lighting.update(gameHours(sim.career), new THREE.Vector3(focus.x, 0, focus.z));
   };
 
   // 3. Build Two-Zone Bay Map from declarative CityConfig
@@ -347,7 +353,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       renderOnce();
     },
     setHour: (hour) => {
-      hourOverride = hour;
+      if (hour !== null) setClockHour(hour);
       renderOnce();
     },
     setFreePose: (pose) => {

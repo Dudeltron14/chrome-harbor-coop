@@ -880,7 +880,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     plateTex.colorSpace = THREE.SRGBColorSpace;
     plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: plateTex, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false, transparent: true }));
     plate.center.set(0.5, 0);
-    plate.scale.set(0.34, 0.085, 1);
+    plate.scale.set(0.4, 0.1, 1);
     plate.position.y = 10.5;
     plate.renderOrder = 999;
     waypointBeacon.add(plate);

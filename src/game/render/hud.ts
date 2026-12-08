@@ -101,6 +101,25 @@ const cashLed = (amount: string, heightPx: number): string => sevenSeg(amount, h
 /** Compass shows the district's short name ("OUTSKIRTS SETTLEMENT & HIDEOUTS" -> "OUTSKIRTS SETTLEMENT") so it never clips. */
 const shortDistrict = (name: string): string => (name.length > 22 && name.includes(' & ') ? name.split(' & ')[0] : name);
 
+/** Utility-belt chips: a small procedural glyph + short name instead of a cryptic "✓ MASK · LOCKPICK" string. */
+const BELT_ICONS: Record<UtilityToolId, { name: string; path: string }> = {
+  mask: { name: 'MASK', path: 'M1 4 Q6 2 11 4 L10.4 7.6 Q8.5 9 6 7.2 Q3.5 9 1.6 7.6 Z M3 5.2 L5 5.6 L4.6 6.6 Z M9 5.2 L7 5.6 L7.4 6.6 Z' },
+  lockpick: { name: 'PICK', path: 'M1 9.5 L7.5 3 L8.5 4 L2 10.5 Z M7.5 3 L9.5 1 L11 2.5 L9 3.4 L8.5 4 Z' },
+  keycard: { name: 'CARD', path: 'M1 2.5 H11 V9.5 H1 Z M2 4 H10 V5 H2 Z M2 7 H5 V8.2 H2 Z' },
+  jammer: { name: 'JAM', path: 'M2 6 H10 V11 H2 Z M5.4 1 H6.6 V6 H5.4 Z M3.5 2.5 Q6 0.3 8.5 2.5 L8 3 Q6 1.4 4 3 Z' },
+  drill: { name: 'DRILL', path: 'M1 3 H7 V7 H1 Z M3 7 H5 L5.6 11 H2.4 Z M7 4.2 H9 V5.8 H7 Z M9 4.6 H11.5 V5.4 H9 Z' },
+};
+
+/** Feed copy for heat events: the compass meter already shows the level, so keep only the reason. */
+const feedText = (text: string): string | null => {
+  if (/^HEAT \d\/5$/.test(text) || /^Heat cooling in Outskirts/.test(text)) return null;
+  return text.replace(/^HEAT \d\/5\s+—\s+/, '');
+};
+
+/** Context prompt: "[E] Do thing · [U] Other" -> keycaps, matching the bottom hint strip. */
+const promptHtml = (text: string): string =>
+  esc(text).replace(/\[([A-Z0-9])\]\s*/g, '<kbd>$1</kbd>').replace(/\s+·\s+/g, '<span class="sr-prompt-sep"></span>');
+
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export class GameHUD {
@@ -135,6 +154,8 @@ export class GameHUD {
   private latestSnap: SimSnapshot | null = null;
   private lastModalSig = '';
   private objSig = '';
+  private lastHeat = -1;
+  private heatFlashUntil = 0;
 
   constructor(container: HTMLElement, city: CityConfig, callbacks: HudCallbacks, showDebugButtons = false) {
     this.city = city;
@@ -602,6 +623,12 @@ export class GameHUD {
     const cardinal = dirs[Math.round(deg / 45) % 8];
     const heat = snap.career.heat;
     const heatPips = HEAT_RAMP.map((c, i) => `<span class="sr-heat-pip ${i < heat ? 'sr-heat-on' : ''}" style="--pip:${c}"></span>`).join('');
+    // One heat readout (here). It blinks for a moment when the level changes; in the Safe Zone it reads COOLING.
+    const now = performance.now();
+    if (this.lastHeat >= 0 && heat !== this.lastHeat) this.heatFlashUntil = now + 1600;
+    this.lastHeat = heat;
+    const heatFlash = now < this.heatFlashUntil && Math.floor(now / 160) % 2 === 0;
+    const heatLabel = snap.inOutskirts && heat > 0 ? 'COOLING' : 'HEAT';
     const wp = snap.career.pinnedWaypoint;
     let relBearing: number | null = null;
     let distStr = '';
@@ -618,7 +645,7 @@ export class GameHUD {
       <div class="sr-cmp-row">
         <span class="sr-cardinal"><b>${cardinal}</b>${String(Math.round(deg) % 360).padStart(3, '0')}°</span>
         <span class="sr-district"><span class="sr-chrome" title="${esc(snap.currentDistrict)}">${esc(shortDistrict(snap.currentDistrict))}</span></span>
-        <span class="sr-heat-wrap ${heat >= 3 ? 'sr-heat-hot' : ''}"><span class="sr-heat-lbl">HEAT</span>${heatPips}</span>
+        <span class="sr-heat-wrap ${heat >= 3 ? 'sr-heat-hot' : ''} ${heatFlash ? 'sr-heat-flash' : ''}" title="Police heat ${heat}/5"><span class="sr-heat-lbl">${heatLabel}</span>${heatPips}</span>
         ${snap.inOutskirts ? '<span class="sr-zone sr-zone-safe">SAFE ZONE</span>' : '<span class="sr-zone sr-zone-city">CITY</span>'}
       </div>
       ${this.renderTape(deg, relBearing)}
@@ -690,9 +717,11 @@ export class GameHUD {
     const feed: { text: string; tone: string; age: number; count: number }[] = [];
     for (const e of snap.hud.eventLog) {
       if (e.age >= EVENT_SHOW_SEC || (fj && e.text.startsWith('ACCEPTED CONTRACT')) || e.text.startsWith('Welcome to') || isBannerEvent(e.text)) continue;
-      const same = feed.find((f) => f.text === e.text);
+      const text = feedText(e.text);
+      if (!text) continue;
+      const same = feed.find((f) => f.text === text);
       if (same) same.count++;
-      else feed.push({ text: e.text, tone: e.tone, age: e.age, count: 1 });
+      else feed.push({ text, tone: e.tone, age: e.age, count: 1 });
     }
     logEl.innerHTML = feed
       .slice(0, 3)
@@ -702,15 +731,14 @@ export class GameHUD {
       })
       .join('');
 
-    // Top-Right wallet: a small cash-register plate. Head = weekday + one-word clock state; LCD window = clock + cash.
+    // Top-Right wallet: small LED plate. Head = weekday; LCD = clock (same clock that drives the sky) + cash.
+    // The clock only stops in the Outskirts, and then says why in plain words.
     const metaEl = this.topRight.querySelector('#sr-top-meta') as HTMLDivElement;
     const paused = snap.career.clockPausedInOutskirts;
     const clock = formatGameClock(snap.career);
     const weekday = WEEKDAYS[(snap.career.day - 1) % WEEKDAYS.length] ?? `DAY ${snap.career.day}`;
     metaEl.innerHTML = `
-      <div class="sr-reg-head"><span class="sr-reg-day">${weekday} · WK ${snap.career.week}</span>${paused
-        ? '<span class="sr-clk-state sr-clk-paused" title="The work-day clock only runs in the City">PAUSED</span>'
-        : '<span class="sr-clk-state sr-clk-live" title="Work-day clock is running"><i></i>LIVE</span>'}</div>
+      <div class="sr-band"><span class="sr-band-title">${weekday}</span><span class="sr-stripes"></span><span class="sr-band-right">WEEK ${snap.career.week}</span></div>
     `;
 
     const fundsEl = this.topRight.querySelector('#sr-funds') as HTMLDivElement;
@@ -726,11 +754,13 @@ export class GameHUD {
         <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-clean">CLEAN</span><span class="sr-cash sr-cash-clean">${cashLed(clean, 13)}<span class="sr-vh">${clean}</span></span></div>
         <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-dirty">DIRTY</span><span class="sr-cash sr-cash-dirty">${cashLed(dirty, 13)}<span class="sr-vh">${dirty}</span></span></div>
       </div>
+      ${paused ? '<div class="sr-clk-stop" title="The work-day clock only runs in the City">CLOCK STOPPED · SAFE ZONE</div>' : ''}
       <div class="sr-fund-foot">${foot.join('')}</div>
     `;
 
     if (snap.contextPrompt) {
-      this.promptEl.textContent = snap.contextPrompt;
+      const html = promptHtml(snap.contextPrompt);
+      if (this.promptEl.innerHTML !== html) this.promptEl.innerHTML = html;
       this.promptEl.style.opacity = '1';
     } else {
       this.promptEl.style.opacity = '0';
@@ -752,12 +782,12 @@ export class GameHUD {
       .join('');
 
     const beltBadges = (Object.keys(snap.localAgent.utilityBelt) as UtilityToolId[])
-      .filter((k) => snap.localAgent.utilityBelt[k])
-      .map((k) => k.toUpperCase())
-      .join(' · ');
+      .filter((k) => snap.localAgent.utilityBelt[k] && BELT_ICONS[k])
+      .map((k) => `<span class="sr-belt-chip"><svg viewBox="0 0 12 12"><path d="${BELT_ICONS[k].path}" fill="currentColor" fill-rule="evenodd"/></svg>${BELT_ICONS[k].name}</span>`)
+      .join('');
 
     this.bottomLeft.innerHTML = `
-      <div class="sr-band"><span class="sr-band-title">HANDS</span><span class="sr-stripes"></span>${beltBadges ? `<span class="sr-belt" title="Gear on your belt">✓ ${beltBadges}</span>` : ''}</div>
+      <div class="sr-band"><span class="sr-band-title">HANDS</span>${beltBadges ? `<span class="sr-belt" title="Tools on your belt">${beltBadges}</span>` : '<span class="sr-stripes"></span>'}</div>
       <div class="sr-slots">${slotHtml}</div>
     `;
 
@@ -922,21 +952,23 @@ export class GameHUD {
       .sr-band-right { margin-left: auto; font: 700 11px/1 var(--hh-label); letter-spacing: 0.1em; }
       .sr-stripes { flex: 0 0 34px; height: 12px; transform: skewX(-28deg); background: linear-gradient(90deg, var(--hh-void) 0 2px, #ffd23f 2px 7px, var(--hh-void) 7px 9px, #ff8a3d 9px 14px, var(--hh-void) 14px 16px, #ff4f9a 16px 21px, var(--hh-void) 21px 23px, #b06bff 23px 28px, var(--hh-void) 28px 30px, #45d6ff 30px 34px); }
 
-      .sr-compass { top: 10px; left: 50%; transform: translateX(-50%); width: 520px; padding: 0; overflow: hidden; }
+      .sr-compass { top: 10px; left: 50%; transform: translateX(-50%); width: 560px; padding: 0; overflow: hidden; }
       .sr-cmp-row { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 8px 0 0; white-space: nowrap; }
       .sr-cardinal { flex: 0 0 66px; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 4px; background: var(--hh-gold); color: var(--hh-void); font: 700 12px/1 var(--hh-label); letter-spacing: 0.04em; }
       .sr-cardinal b { font-size: 14px; }
       .sr-district { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 2px 4px 2px 2px; }
-      .sr-district .sr-chrome { font-size: 14px; }
+      .sr-district .sr-chrome { font-size: 13.5px; }
       .sr-chrome { font-family: var(--hh-display); font-style: italic; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; color: #f4f7ff; background: linear-gradient(180deg, #ffffff 0%, #e6f4ff 36%, #8f7fb8 49%, #3a2560 52%, #ff9fd0 64%, #fff3fb 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(1px 1px 0 #5a1846) drop-shadow(0 0 1px rgba(0,0,0,0.6)); }
       .sr-heat-wrap { flex: 0 0 auto; display: flex; align-items: center; gap: 3px; }
-      .sr-heat-lbl { font: 700 11px/1 var(--hh-label); letter-spacing: 0.14em; color: var(--hh-dim); margin-right: 3px; }
+      .sr-heat-lbl { font: 700 11px/1 var(--hh-label); letter-spacing: 0.14em; color: #e2d6f0; margin-right: 3px; }
       .sr-heat-hot .sr-heat-lbl { color: #ff6b6b; }
       .sr-heat-pip { width: 9px; height: 12px; transform: skewX(-14deg); border: 1px solid var(--pip); opacity: 0.45; }
       .sr-heat-on { background: var(--pip); opacity: 1; box-shadow: 0 0 6px var(--pip); }
       .sr-zone { flex: 0 0 74px; text-align: center; font: 700 11px/1 var(--hh-label); letter-spacing: 0.12em; padding: 4px 0 3px; }
       .sr-zone-safe { background: var(--hh-mint); color: #062a1c; }
-      .sr-zone-city { border: 1px solid rgba(255,79,154,0.7); color: var(--hh-pink); padding: 3px 0 2px; }
+      .sr-zone-city { background: var(--hh-pink); color: var(--hh-void); }
+      .sr-heat-flash .sr-heat-lbl { background: #ff1f6b; color: #fff; }
+      .sr-heat-lbl { padding: 2px 3px 1px; }
       .sr-tape { position: relative; height: 18px; background: rgba(5,2,10,0.55); border-top: 1px solid rgba(255,255,255,0.08); overflow: hidden; }
       .sr-tape-tick { position: absolute; bottom: 0; width: 1px; height: 5px; background: rgba(253,243,231,0.4); }
       .sr-tape-lbl { position: absolute; top: 2px; transform: translateX(-50%); font: 700 10.5px/1 var(--hh-label); color: var(--hh-dim); letter-spacing: 0.05em; }
@@ -983,15 +1015,9 @@ export class GameHUD {
       .sr-tone-info { color: #e7dcf5; border-left: 4px solid #b06bff; }
 
       .sr-panel { pointer-events: auto; }
-      .sr-top-right { top: 14px; right: 14px; width: 164px; padding: 0 7px 6px 7px; background: linear-gradient(180deg, #efe4cf, #d7c8ae); border-color: #2a1c12; box-shadow: inset 1px 1px 0 #fff8ea, inset -1px -1px 0 #9c8a6c, 4px 4px 0 rgba(5,2,10,0.55); }
-      .sr-top-right::before { display: none; }
-      .sr-top-right::after { background: none; }
-      .sr-reg-head { display: flex; align-items: center; justify-content: space-between; height: 20px; color: #2a1c3a; font: 700 11.5px/1 var(--hh-label); letter-spacing: 0.14em; white-space: nowrap; }
-      .sr-clk-state { display: inline-flex; align-items: center; gap: 4px; font: 700 10.5px/1 var(--hh-label); letter-spacing: 0.14em; padding: 2px 5px; }
-      .sr-clk-live { color: #b0122f; }
-      .sr-clk-live i { width: 7px; height: 7px; border-radius: 50%; background: #ff2a4a; box-shadow: 0 0 4px #ff2a4a; animation: sr-blink 1.2s steps(2) infinite; }
-      .sr-clk-paused { background: #2a1c3a; color: var(--hh-gold); animation: sr-blink 1.4s steps(2) infinite; }
-      .sr-lcd { display: flex; flex-direction: column; gap: 3px; padding: 5px 6px; background: #0e0a10; border: 1px solid #2a1c12; box-shadow: inset 2px 2px 0 rgba(0,0,0,0.85), inset -1px -1px 0 rgba(255,255,255,0.08); }
+      .sr-top-right { top: 14px; right: 14px; width: 186px; --acc: var(--hh-gold); }
+      .sr-clk-stop { margin-top: 5px; padding: 3px 0 2px; text-align: center; background: var(--hh-mint); color: #062a1c; font: 700 10px/1.1 var(--hh-label); letter-spacing: 0.04em; white-space: nowrap; }
+      .sr-lcd { display: flex; flex-direction: column; gap: 3px; padding: 5px 6px; background: #0a060e; border: 1px solid #05020a; box-shadow: inset 2px 2px 0 rgba(0,0,0,0.85), inset -1px -1px 0 rgba(255,255,255,0.08); }
       .sr-lcd-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
       .sr-lcd-lbl { font: 700 10px/1 var(--hh-label); letter-spacing: 0.14em; color: #c9b9a2; }
       .sr-bottom-left { bottom: 14px; left: 14px; width: 330px; --acc: var(--hh-purple); }
@@ -1003,19 +1029,23 @@ export class GameHUD {
       .sr-lbl-clean { color: var(--hh-mint); } .sr-lbl-dirty { color: var(--hh-gold); }
       .sr-cash { display: inline-flex; }
       .sr-cash-clean { color: var(--hh-mint); } .sr-cash-dirty { color: var(--hh-gold); }
-      .sr-fund-foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; font: 700 11px/1 var(--hh-label); letter-spacing: 0.08em; color: #3a2a4a; white-space: nowrap; }
-      .sr-debt { color: #b0122f; }
+      .sr-fund-foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; font: 700 11px/1 var(--hh-label); letter-spacing: 0.08em; color: #e2d6f0; white-space: nowrap; }
+      .sr-debt { color: #ff6b8a; }
       .sr-mode-row, .sr-action-row { display: flex; gap: 5px; flex-wrap: wrap; }
       .sr-btn { background: #2d2246; color: #f3e8ff; border: 1px solid #05020a; border-radius: 0; padding: 5px 8px; font: 700 11.5px/1.1 var(--hh-label); letter-spacing: 0.05em; cursor: pointer; box-shadow: inset 1px 1px 0 rgba(255,255,255,0.18), inset -1px -1px 0 rgba(0,0,0,0.5); }
       .sr-btn:hover { background: #4a3672; }
       .sr-btn-active { background: #ffd23f; color: #1c1030; }
       .sr-btn-sm { padding: 4px 7px; font-size: 11px; }
       .sr-btn-gold { background: #ffd23f; color: #1c1030; }
-      .sr-keyhints { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; white-space: nowrap; font: 700 12px/1 var(--hh-label); letter-spacing: 0.08em; color: rgba(253,243,231,0.8); text-shadow: 0 1px 2px rgba(0,0,0,0.9); }
+      .sr-keyhints { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; white-space: nowrap; padding: 6px 14px 6px 12px; background: var(--hh-panel); border-left: 5px solid var(--hh-gold); box-shadow: inset 1px 1px 0 rgba(255,255,255,0.12), 4px 4px 0 rgba(5,2,10,0.55); font: 700 12.5px/1 var(--hh-label); letter-spacing: 0.1em; color: #fff; }
       .sr-keyhints .sr-btn { pointer-events: auto; }
       .sr-hint { display: inline-flex; align-items: center; gap: 3px; text-transform: uppercase; }
-      .sr-prompt { position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%); max-width: 560px; text-align: center; background: var(--hh-panel); border-left: 5px solid var(--hh-gold); color: #ffe9a8; padding: 7px 16px; font: 700 13.5px/1.25 var(--hh-label); letter-spacing: 0.03em; transition: opacity 0.15s; box-shadow: 4px 4px 0 rgba(5,2,10,0.55); }
-      .sr-belt { margin-left: auto; font: 700 10.5px/1 var(--hh-label); letter-spacing: 0.1em; color: var(--hh-void); opacity: 0.85; }
+      .sr-prompt { position: absolute; bottom: 64px; display: flex; align-items: center; gap: 2px; white-space: nowrap; left: 50%; transform: translateX(-50%); max-width: 560px; text-align: center; background: var(--hh-panel); border-left: 5px solid var(--hh-gold); color: #ffe9a8; padding: 7px 16px; font: 700 13.5px/1.25 var(--hh-label); letter-spacing: 0.03em; transition: opacity 0.15s; box-shadow: 4px 4px 0 rgba(5,2,10,0.55); }
+      .sr-prompt kbd { font-size: 13px; min-width: 20px; padding: 2px 5px 3px; margin: 0 7px 0 0; }
+      .sr-prompt-sep { display: inline-block; width: 1px; height: 14px; margin: 0 10px; background: rgba(255,233,168,0.4); }
+      .sr-belt { margin-left: auto; display: flex; gap: 3px; }
+      .sr-belt-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px 2px 3px; background: var(--hh-void); color: #f3e8ff; font: 700 10px/1 var(--hh-label); letter-spacing: 0.08em; }
+      .sr-belt-chip svg { width: 11px; height: 11px; color: var(--hh-gold); }
       .sr-slots { display: flex; gap: 5px; }
       .sr-slot { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 4px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); font-size: 12px; color: var(--hh-ink); }
       .sr-slot-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1430,7 +1430,7 @@ export class GameSimulation {
       const held = getActiveItem(local, this.items);
       return held?.kind === 'garbage_bag'
         ? `[E] Turn In Litter Bag (+$${((held.trashCount ?? 0) * 600).toLocaleString()} Clean Cash & -1 Heat)`
-        : '[E] Take Community Service Bag (City Hall)';
+        : '[E] Take Community Service Bag';
     }
 
     if (!local.vehicleId) {
