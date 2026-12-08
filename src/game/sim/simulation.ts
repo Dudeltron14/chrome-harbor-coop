@@ -1076,10 +1076,18 @@ export class GameSimulation {
     if (!local.vehicleId) {
       const trunkCar = findNearestVehicleRearTrunk(local, this.vehicles);
       if (trunkCar) {
-        // Turn to face the open bay: the player loads into the doors, not with their back to them.
+        // Step to the middle of the doors and turn to face the open bay: the player loads into the doorway,
+        // not with their back to it or the load pushed into a swung-open door.
         const back = VEHICLE_ARCHETYPES[trunkCar.archetype].length * 0.5;
         const doorX = trunkCar.pos.x - Math.sin(trunkCar.yaw) * back;
         const doorZ = trunkCar.pos.z - Math.cos(trunkCar.yaw) * back;
+        const lat = (local.pos.x - doorX) * Math.cos(trunkCar.yaw) - (local.pos.z - doorZ) * Math.sin(trunkCar.yaw);
+        const behind = -((local.pos.x - doorX) * Math.sin(trunkCar.yaw) + (local.pos.z - doorZ) * Math.cos(trunkCar.yaw));
+        if (behind > 0.2 && Math.abs(lat) < 1.6) {
+          const stand = Math.max(0.6, Math.min(1.1, behind));
+          local.pos.x = doorX - Math.sin(trunkCar.yaw) * stand;
+          local.pos.z = doorZ - Math.cos(trunkCar.yaw) * stand;
+        }
         if (Math.hypot(doorX - local.pos.x, doorZ - local.pos.z) > 0.3) local.yaw = Math.atan2(doorX - local.pos.x, doorZ - local.pos.z);
         const res = loadOrUnloadVehicleTrunk(local, trunkCar, this.items);
         this.sandbox.pushEvent(res.message, res.ok ? 'gold' : 'alert');
