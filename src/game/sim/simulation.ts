@@ -17,19 +17,11 @@ import type {
 } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import {
-  checkDealDepositsAndProximity,
-  handleBrokerPeacefulTrade,
-  startNextContract,
-  stepDealScamTimer,
-} from '../modes/dealMode';
-import {
-  adjustFactionTrust,
   advanceWorkDay,
   buyFrontBusiness,
   buyHideoutRack,
   buyUtilityTool,
   buyVehicleArchetype,
-  createInitialCareerState,
   hireAiFleetTruck,
   launderDirtyCash,
   loadCareerFromStorage,
@@ -40,11 +32,6 @@ import {
   updateBridgeRoadblocks,
   upgradeRealEstate,
 } from '../modes/economy';
-import {
-  applyEliminatorTakedown,
-  assignEliminatorRoles,
-  stepEliminatorMode,
-} from '../modes/eliminatorMode';
 import { recordStuntJump } from '../modes/freeRoamMode';
 import { ModeManager } from '../modes/modeManager';
 import { RoomSyncAdapter, type PeerStatePacket } from '../net/roomSync';
@@ -64,8 +51,6 @@ import {
   loadOrUnloadVehicleTrunk,
   spillOneItemOnImpact,
   stepWorldItems,
-  toggleBriefcaseInspect,
-  toggleBriefcasePack,
   tryPickupNearestItem,
 } from './itemSystem';
 import {
@@ -97,7 +82,6 @@ export interface SimSnapshot {
   currentDistrict: string;
   inOutskirts: boolean;
   contextPrompt: string | null;
-  inspectedBriefcaseSummary: string | null;
   roomId: string;
   peerCount: number;
   isHost: boolean;
@@ -122,28 +106,19 @@ export class GameSimulation {
   private heistCooldowns: Map<string, number> = new Map();
   private policeRespawnTimers: Map<string, number> = new Map();
   private raidHoldSec = 0;
-  private gpsPingTimer = 0;
-  private inspectedBriefcaseSummary: string | null = null;
-  private inspectedBriefcaseTimer = 0;
   private witnessDelayTimer = 0;
   private pendingWitnessHeat = 0;
   private freightJobIdx = 0;
 
-  constructor(roomId = 'goldmen-bay-01', wsUrl?: string) {
+  constructor(roomId = 'chrome-harbor-01', wsUrl?: string) {
     this.staticColliders = buildSolidColliders(this.city);
     this.spatialReport = validateCitySpatialInvariants(this.city);
 
     this.roomSync = new RoomSyncAdapter(
       roomId,
       {
-        onModeSwitch: (mode, fromPeer) => {
-          // Never wipe an active Solo Career save from another tab's session mode click
-          if (this.modes.currentMode === 'career') {
-            this.modes.pushEvent(`Peer ${fromPeer} switched to ${mode.toUpperCase()} (your Career save is safe).`, 'info');
-            return;
-          }
-          this.modes.pushEvent(`Peer ${fromPeer} switched mode -> ${mode.toUpperCase()}`, 'info');
-          this.setMode(mode, false);
+        onModeSwitch: (_mode, fromPeer) => {
+          this.modes.pushEvent(`Peer ${fromPeer} joined Chrome Harbor Sandbox.`, 'info');
         },
         onRemoteEvent: (text) => this.modes.pushEvent(text, 'info'),
         onHostWorldSync: (blockedBridgeIds) => {
@@ -154,7 +129,7 @@ export class GameSimulation {
     );
 
     this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
-    this.setMode('career', false);
+    this.setMode('sandbox', false);
   }
 
   public getLocalAgent(): AgentState {
@@ -167,23 +142,12 @@ export class GameSimulation {
     return this.vehicles.find((v) => v.id === local.vehicleId) ?? null;
   }
 
-  public setMode(mode: GameModeId, broadcast = true): void {
+  public setMode(mode: GameModeId = 'sandbox', _broadcast = false): void {
     this.modes.resetForMode(mode);
     this.triggeredSecrets.clear();
     this.activeHeist = null;
-    if (mode === 'career') {
-      this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
-    } else {
-      this.career = createInitialCareerState(this.roomSync.assignedBayIndex);
-      if (mode === 'freeroam') {
-        this.career.cleanCash = 40000;
-        this.career.dirtyCash = 30000;
-      }
-    }
-    this.spawnWorldEntities(mode);
-    if (broadcast && mode !== 'career') {
-      this.roomSync.broadcastModeSwitch(mode);
-    }
+    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
+    this.spawnWorldEntities();
   }
 
   public provokeBotChase(): void {
@@ -205,14 +169,7 @@ export class GameSimulation {
     }
   }
 
-  // === BRICK PHONE & HIDEOUT TERMINAL ACTIONS ===
-  public phoneNegotiateDeal(discountAttempt: boolean, spotId?: string): void {
-    const trust = this.career.factionTrust.syndicate;
-    const basePrice = 10000;
-    const price = discountAttempt ? Math.max(6500, basePrice - 2000 - Math.max(0, Math.floor(trust * 20))) : basePrice;
-    startNextContract(this.modes.dealCtx, this.city, this.agents, this.items, this.modes.pushEvent, price, spotId);
-  }
-
+  // === BURNER-DECK & HIDEOUT TERMINAL ACTIONS ===
   public phoneSyndicateWash(amount = 5000): void {
     const res = launderDirtyCash(this.career, this.city, amount, true);
     this.modes.pushEvent(res.msg, res.ok ? 'gold' : 'info');
@@ -271,23 +228,7 @@ export class GameSimulation {
     this.modes.pushEvent('Purchased 9mm Executive Pistol (12 rounds). Firing in public spikes Heat!', 'gold');
   }
 
-  public hideoutBuyFakeBriefcase(): void {
-    const local = this.getLocalAgent();
-    if (this.career.dirtyCash < 900) {
-      this.modes.pushEvent('Need $900 Dirty Cash for Fake Paper Decoy Briefcase.', 'info');
-      return;
-    }
-    this.career.dirtyCash -= 900;
-    const bc = createItem('briefcase', local.pos);
-    const fake = createItem('fake_cash', local.pos);
-    fake.insideBriefcaseId = bc.id;
-    bc.contents.push(fake.id);
-    this.items.push(bc, fake);
-    if (!giveItemToAgent(local, bc)) bc.pos = { x: local.pos.x + 1, y: local.pos.y + 0.4, z: local.pos.z };
-    this.modes.pushEvent('Packed Decoy Briefcase (Fake Paper Stack). Inspect with [I]!', 'gold');
-  }
-
-  public hideoutBuyRack(kind: 'money_printer' | 'disk_cloner' | 'power_cooler'): void {
+  public hideoutBuyRack(kind: 'money_printer' | 'cyber_bench' | 'power_cooler'): void {
     const res = buyHideoutRack(this.career, kind);
     this.modes.pushEvent(res.msg, res.ok ? 'success' : 'info');
   }
@@ -469,13 +410,12 @@ export class GameSimulation {
       alive: true,
       stunTimer: 0,
       shootCooldown: 0,
-      role: 'civilian',
       botState: 'freight_route',
       walkPhase: 0,
     });
   }
 
-  private spawnWorldEntities(mode: GameModeId): void {
+  private spawnWorldEntities(): void {
     this.vehicles = [];
     this.agents = [];
     this.items = [];
@@ -544,10 +484,10 @@ export class GameSimulation {
       });
     }
 
-    // Local executive spawned inside their sedan at assigned Outskirts Garage Bay
+    // Local player spawned inside their sedan at assigned Outskirts Garage Bay
     const playerCar = this.vehicles[0];
     const bay = this.city.garageBays[(this.career.bayIndex - 1) % this.city.garageBays.length];
-    if (bay && mode === 'career') {
+    if (bay) {
       playerCar.pos = { x: bay.x, y: 0, z: bay.z };
       playerCar.yaw = bay.yaw;
       playerCar.lastSafePos = { ...playerCar.pos };
@@ -555,7 +495,7 @@ export class GameSimulation {
 
     const localAgent: AgentState = {
       id: 'local_exec',
-      name: `Exec-01 (Bay ${this.career.bayIndex})`,
+      name: `Runner-01 (Bay ${this.career.bayIndex})`,
       isLocal: true,
       isBot: false,
       isPolice: false,
@@ -573,9 +513,9 @@ export class GameSimulation {
       utilityBelt: {
         mask: true,
         lockpick: true,
-        keycard: mode === 'freeroam',
-        jammer: mode === 'freeroam',
-        drill: mode === 'freeroam',
+        keycard: false,
+        jammer: false,
+        drill: false,
       },
       masked: false,
       insideBuildingId: null,
@@ -583,19 +523,18 @@ export class GameSimulation {
       alive: true,
       stunTimer: 0,
       shootCooldown: 0,
-      role: 'civilian',
       walkPhase: 0,
     };
     playerCar.driverId = localAgent.id;
     this.agents.push(localAgent);
 
-    // Spawn Corporate/Broker Bots & Police Officers
+    // Spawn Cyber-Precinct Police & Street Crew Traffic Bots
     const botDefs: { spawnId: string; id: string; name: string; corp: CorpId; police?: boolean }[] = [
-      { spawnId: 'spawn_bot_monsota', id: 'bot_monsota', name: 'Monsota Enforcer', corp: 'monsota' },
-      { spawnId: 'spawn_bot_oxs', id: 'bot_oxs', name: 'OXS Courier', corp: 'oxs' },
-      { spawnId: 'spawn_bot_broker', id: 'bot_broker', name: 'Syndicate Broker', corp: 'syndicate' },
-      { spawnId: 'spawn_police_1', id: 'bot_police_1', name: 'Metro Police Unit 01', corp: 'syndicate', police: true },
-      { spawnId: 'spawn_police_2', id: 'bot_police_2', name: 'Metro Police Unit 02', corp: 'syndicate', police: true },
+      { spawnId: 'spawn_bot_monsota', id: 'bot_neon_runner', name: 'Neon Runner Driver', corp: 'monsota' },
+      { spawnId: 'spawn_bot_oxs', id: 'bot_chrome_courier', name: 'Chrome Tech Courier', corp: 'oxs' },
+      { spawnId: 'spawn_bot_broker', id: 'bot_street_fixer', name: 'Harbor Street Fixer', corp: 'syndicate' },
+      { spawnId: 'spawn_police_1', id: 'bot_police_1', name: 'Cyber-Precinct Unit 01', corp: 'syndicate', police: true },
+      { spawnId: 'spawn_police_2', id: 'bot_police_2', name: 'Cyber-Precinct Unit 02', corp: 'syndicate', police: true },
     ];
 
     for (const bd of botDefs) {
@@ -626,10 +565,8 @@ export class GameSimulation {
         alive: true,
         stunTimer: 0,
         shootCooldown: 0,
-        role: 'civilian',
         botState: 'patrol',
         botHostileToLocal: false,
-        botTradeProgress: 0,
         walkPhase: 0,
       };
       car.driverId = bot.id;
@@ -642,19 +579,14 @@ export class GameSimulation {
       this.spawnAiFleetVan();
     }
 
-    // Starter Physical Items: Loaded Corp Briefcase ($10k dirty) + 9mm Pistol
-    const starterCase = createItem('briefcase', localAgent.pos);
+    // Starter Physical Items: 9mm Street Sidearm + $5k Dirty Cash Stack
     const cash1 = createItem('cash_dirty', localAgent.pos);
-    const cash2 = createItem('cash_dirty', localAgent.pos);
-    cash1.insideBriefcaseId = starterCase.id;
-    cash2.insideBriefcaseId = starterCase.id;
-    starterCase.contents.push(cash1.id, cash2.id);
     const pistol = createItem('sidearm', localAgent.pos);
-    this.items.push(starterCase, cash1, cash2, pistol);
-    giveItemToAgent(localAgent, starterCase);
+    this.items.push(cash1, pistol);
+    giveItemToAgent(localAgent, cash1);
     giveItemToAgent(localAgent, pistol);
 
-    // World Community Service Litter Bags around City & Outskirts
+    // World E-Waste Scrap Bags around City & Outskirts
     const litterCoords = [
       { x: -16, z: 42 },
       { x: -42, z: 18 },
@@ -671,22 +603,14 @@ export class GameSimulation {
     // Rooftop & Mezzanine Secret Stash Items
     const rooftopSecret = this.city.secretTriggers.find((s) => s.id === 'secret_rooftop_stash');
     if (rooftopSecret) {
-      this.items.push(createItem('disk_gold', { x: rooftopSecret.x, y: rooftopSecret.baseY + 0.25, z: rooftopSecret.z }));
-      this.items.push(createItem('briefcase', { x: rooftopSecret.x + 1.2, y: rooftopSecret.baseY + 0.25, z: rooftopSecret.z }));
+      this.items.push(createItem('cyber_stash', { x: rooftopSecret.x, y: rooftopSecret.baseY + 0.25, z: rooftopSecret.z }));
     }
     const mezzSecret = this.city.secretTriggers.find((s) => s.id === 'secret_mezzanine_stash');
     if (mezzSecret) {
-      this.items.push(createItem('disk_emerald', { x: mezzSecret.x, y: mezzSecret.baseY + 0.25, z: mezzSecret.z }));
+      this.items.push(createItem('cyber_stash', { x: mezzSecret.x, y: mezzSecret.baseY + 0.25, z: mezzSecret.z }));
     }
 
-    if (mode === 'deal' || mode === 'career') {
-      startNextContract(this.modes.dealCtx, this.city, this.agents, this.items, this.modes.pushEvent);
-    } else if (mode === 'eliminator') {
-      assignEliminatorRoles(this.agents.filter((a) => !a.isPolice && !a.isFleetDriver));
-      this.modes.pushEvent(`ROLE ASSIGNED: YOU ARE THE ${localAgent.role.toUpperCase()}!`, 'alert');
-    } else {
-      this.modes.pushEvent('Explore Outskirts, 3 Exit Bridges, Canal Stunt Crossing, Garage Skybridge & 5 Hero Interiors!', 'gold');
-    }
+    this.modes.pushEvent('CHROME HARBOR READY — Play Your Way! [P] Burner-Deck · [U] Hideout · [M] Map', 'gold');
   }
 
   public step(input: PlayerInput, dt: number): void {
@@ -733,26 +657,6 @@ export class GameSimulation {
         v.ownerId = local.id;
         this.modes.pushEvent(`${v.label} ${v.locked ? 'LOCKED' : 'UNLOCKED'}`, 'info');
       }
-    }
-
-    if (input.packBriefcase) {
-      const res = toggleBriefcasePack(local, this.items);
-      this.modes.pushEvent(res.message, res.ok ? 'gold' : 'info');
-    }
-
-    if (input.inspectBriefcase) {
-      const res = toggleBriefcaseInspect(local, this.items);
-      this.modes.pushEvent(res.summary, res.ok ? 'gold' : 'info');
-      if (res.ok && res.briefcase?.isOpen) {
-        this.inspectedBriefcaseSummary = res.summary;
-        this.inspectedBriefcaseTimer = 6.0;
-      } else {
-        this.inspectedBriefcaseSummary = null;
-      }
-    }
-    if (this.inspectedBriefcaseTimer > 0) {
-      this.inspectedBriefcaseTimer -= dt;
-      if (this.inspectedBriefcaseTimer <= 0) this.inspectedBriefcaseSummary = null;
     }
 
     if (input.drop) {
@@ -806,15 +710,11 @@ export class GameSimulation {
             bot,
             v,
             local,
-            this.agents,
             this.city,
-            this.modes.currentMode,
-            this.modes.dealCtx.activeContract,
             this.career.heat,
             this.career.blockedBridgeIds,
             this.elapsedSec,
-            this.career.activeRaid,
-            this.career.factionTrust
+            this.career.activeRaid
           );
           stepVehiclePhysics(v, cmd, this.city, activeColliders, dt, false);
         }
@@ -852,24 +752,14 @@ export class GameSimulation {
       if (attacker && victim && hit.impactSpeed > 7.5) {
         if (attacker.isLocal && victim.isBot) {
           if (victim.isPolice) {
-            this.addHeat(1, 'Rammed Metro Police Cruiser!');
+            this.addHeat(1, 'Rammed Cyber-Precinct Police Cruiser!');
           } else if (!victim.isFleetDriver) {
             victim.botHostileToLocal = true;
-            const contract = this.modes.dealCtx.activeContract;
-            if (contract && victim.id === contract.brokerBotId && !contract.ambushed) {
-              contract.ambushed = true;
-              if (!local.masked) adjustFactionTrust(this.career, 'syndicate', -20);
-              this.modes.pushEvent('DEAL AMBUSHED! Broker hostile—snatch the disk and flee!', 'alert');
-            }
           }
         }
         if (hit.impactSpeed > 10.0) {
           const spilled = spillOneItemOnImpact(victim, this.items);
           if (spilled) this.modes.pushEvent(`RAM IMPACT! ${victim.name} dropped ${spilled.label}!`, 'gold');
-        }
-        if (this.modes.currentMode === 'eliminator') {
-          const elimDmg = Math.min(55, (hit.impactSpeed - 6.0) * 4.5);
-          applyEliminatorTakedown(this.modes.eliminatorCtx, attacker, victim, elimDmg, this.modes.pushEvent);
         }
       }
     }
@@ -938,26 +828,7 @@ export class GameSimulation {
     // 8. Check Police Criminal Mask spotting & Busted box-in stakes inside City Limits
     this.stepPoliceDetectionAndBust(local, inOutskirts, dt);
 
-    // 8b. GPS-Tracked Cash ping while carried inside City Limits (raises Heat every 18s until extracted to Outskirts or dumped!)
-    const carryingGps = this.items.some(
-      (it) =>
-        it.kind === 'gps_cash' &&
-        !it.securedByCorp &&
-        (it.holderId === local.id ||
-          (it.insideBriefcaseId && local.slots.includes(it.insideBriefcaseId)) ||
-          (this.getLocalVehicle() && it.inVehicleTrunkId === this.getLocalVehicle()!.id))
-    );
-    if (carryingGps && !inOutskirts) {
-      this.gpsPingTimer += dt;
-      if (this.gpsPingTimer >= 18) {
-        this.gpsPingTimer = 0;
-        this.addHeat(1, 'GPS-Tracked Cash beacon pinged Metro Police!');
-      }
-    } else {
-      this.gpsPingTimer = 0;
-    }
-
-    // 8c. Respawn Community Service city litter bags when fewer than 3 remain
+    // 8b. Respawn E-Waste Scrap Bags when fewer than 3 remain
     const activeLitter = this.items.filter(
       (it) => it.kind === 'garbage_bag' && !it.holderId && !it.securedByCorp && (it.trashCount ?? 0) > 0
     ).length;
@@ -974,35 +845,12 @@ export class GameSimulation {
       bag.trashCount = 1;
       this.items.push(bag);
     }
-    if (this.modes.currentMode === 'career') {
-      tickCareerEconomy(this.career, this.city, inOutskirts, dt, this.modes.pushEvent);
-    }
 
-    // 10. Safe Zones, Secrets, Freight/Taxi Drops, Deal Scam Timer
+    // 9. Tick Sandbox Economy (Day Clock, Hideout Benches, AI Fleet, Raids, Heat Cooling)
+    tickCareerEconomy(this.career, this.city, inOutskirts, dt, this.modes.pushEvent);
+
+    // 10. Safe Zones, Secrets, Freight/Taxi Drops
     this.checkZonesAndDeliveries(local);
-    if (this.modes.currentMode === 'deal' || this.modes.currentMode === 'career') {
-      stepDealScamTimer(this.modes.dealCtx, this.agents, this.career, dt, this.modes.pushEvent);
-      checkDealDepositsAndProximity(
-        this.modes.dealCtx,
-        this.city,
-        local,
-        this.agents,
-        this.items,
-        this.modes.corpFunds,
-        this.career,
-        [],
-        local.corp,
-        this.modes.pushEvent
-      );
-    } else if (this.modes.currentMode === 'eliminator') {
-      // Exclude Police & AI Fleet Drivers so they are never Eliminator Civilian targets
-      stepEliminatorMode(
-        this.modes.eliminatorCtx,
-        this.agents.filter((a) => !a.isPolice && !a.isFleetDriver),
-        dt,
-        this.modes.pushEvent
-      );
-    }
 
     // 11. Broadcast state via Host-Authority RoomSync
     const activeItem = getActiveItem(local, this.items);
@@ -1131,11 +979,11 @@ export class GameSimulation {
         if (r.outputReady <= 0) continue;
         if (r.kind === 'money_printer') {
           collectedCash += r.outputReady * RACK_CATALOG.money_printer.yieldDirty;
-        } else if (r.kind === 'disk_cloner') {
+        } else if (r.kind === 'cyber_bench') {
           for (let i = 0; i < r.outputReady; i++) {
-            const decoy = createItem('decoy_disk', local.pos);
-            this.items.push(decoy);
-            if (!giveItemToAgent(local, decoy)) decoy.pos = { x: local.pos.x + 1, y: 0.3, z: local.pos.z };
+            const crate = createItem('cyber_stash', local.pos);
+            this.items.push(crate);
+            if (!giveItemToAgent(local, crate)) crate.pos = { x: local.pos.x + 1, y: 0.3, z: local.pos.z };
             collectedDisks++;
           }
         }
@@ -1145,7 +993,7 @@ export class GameSimulation {
         this.career.dirtyCash += collectedCash;
         saveCareerToStorage(this.career);
         this.modes.pushEvent(
-          `HIDEOUT RACKS COLLECTED: +$${collectedCash.toLocaleString()} Dirty Cash${collectedDisks > 0 ? ` & ${collectedDisks} Cloned Decoy Disk(s)` : ''}!`,
+          `HIDEOUT BENCHES COLLECTED: +$${collectedCash.toLocaleString()} Dirty Cash${collectedDisks > 0 ? ` & ${collectedDisks} Cyber-Tech Stash Crate(s)` : ''}!`,
           'gold'
         );
         return;
@@ -1247,30 +1095,17 @@ export class GameSimulation {
       }
     }
 
-    // 6. Bank Carried Assets at Own Corp Vault
+    // 6. Bank Carried Assets at Harbor Safe Drop
     const mySafe = this.city.safeZones.find((z) => z.corp === local.corp);
     if (mySafe && distXZ(local.pos, { x: mySafe.x, y: mySafe.baseY, z: mySafe.z }) < mySafe.radius + 1.5) {
       const res = depositCarriedItemsToSafe(local, local.corp, this.items);
       if (res.deposited.length > 0) {
         this.career.cleanCash += res.totalClean;
         this.career.dirtyCash += res.totalDirty;
-        this.modes.corpFunds[local.corp] += res.totalClean + res.totalDirty;
         saveCareerToStorage(this.career);
         this.modes.pushEvent(
-          `VAULT SECURED: +$${res.totalClean.toLocaleString()} Clean / +$${res.totalDirty.toLocaleString()} Dirty`,
+          `STASH BANKED: +$${res.totalClean.toLocaleString()} Clean / +$${res.totalDirty.toLocaleString()} Dirty`,
           'success'
-        );
-        checkDealDepositsAndProximity(
-          this.modes.dealCtx,
-          this.city,
-          local,
-          this.agents,
-          this.items,
-          this.modes.corpFunds,
-          this.career,
-          res.deposited,
-          local.corp,
-          this.modes.pushEvent
         );
         return;
       }
@@ -1304,29 +1139,24 @@ export class GameSimulation {
       this.items.push(duffel);
       if (!giveItemToAgent(local, duffel)) duffel.pos = { x: local.pos.x, y: 0.4, z: local.pos.z };
       this.modes.pushEvent('BANK VAULT CRACKED! Grabbed HEAVY BULK Gold Duffel—load into a Cargo Van trunk!', 'success');
-    } else if (node.rewardKind === 'disk') {
-      const disk = createItem('disk_emerald', { x: node.x, y: node.baseY + 0.5, z: node.z });
-      this.items.push(disk);
-      giveItemToAgent(local, disk);
-      this.modes.pushEvent('LAB VAULT BREACHED! Acquired Emerald Intel Disk!', 'success');
+    } else if (node.rewardKind === 'cyber_stash') {
+      const crate = createItem('cyber_stash', { x: node.x, y: node.baseY + 0.5, z: node.z });
+      crate.value = node.rewardValue;
+      this.items.push(crate);
+      if (!giveItemToAgent(local, crate)) crate.pos = { x: local.pos.x, y: 0.4, z: local.pos.z };
+      this.modes.pushEvent('LAB VAULT BREACHED! Acquired high-value Cyber-Tech Stash Crate!', 'success');
     } else {
       this.career.dirtyCash += node.rewardValue;
       this.modes.pushEvent(`${node.name.toUpperCase()} COMPLETE! +$${node.rewardValue.toLocaleString()} Dirty Cash!`, 'success');
     }
 
-    // License-Plate Tracking check (Conflict 5 rule!):
-    // Masked heists with your personal owned car parked within 28m still flag plateHot & leak partial Trust/Heat!
+    // License-Plate Tracking check: personal car parked within 28m gets flagged hot
     const nearbyOwnedCar = this.vehicles.find(
       (v) => v.isPersonalOwned && distXZ(v.pos, { x: node.x, y: node.baseY, z: node.z }) < 28
     );
     if (nearbyOwnedCar) {
       nearbyOwnedCar.plateHot = true;
-      if (local.masked) {
-        this.modes.pushEvent(`PLATE TRACKED! Witnesses logged your ${nearbyOwnedCar.label}—respray it or use a burner next time!`, 'alert');
-        adjustFactionTrust(this.career, 'goldmen', -5);
-      }
-    } else if (!local.masked) {
-      adjustFactionTrust(this.career, 'goldmen', -10);
+      this.modes.pushEvent(`PLATE TRACKED! Witnesses logged your ${nearbyOwnedCar.label}—respray it or use a burner next time!`, 'alert');
     }
 
     const heatAdd = this.activeHeist.jammed ? Math.max(1, node.heatGain - 1) : node.heatGain;
@@ -1431,51 +1261,12 @@ export class GameSimulation {
     }
 
     if (!nearest) {
-      this.modes.pushEvent('Move closer to a Broker/agent to hand off or trade.', 'info');
+      this.modes.pushEvent('Move closer to an agent to hand off an item.', 'info');
       return;
-    }
-
-    const held = getActiveItem(local, this.items);
-    if (this.modes.currentMode === 'eliminator' && !held) {
-      applyEliminatorTakedown(this.modes.eliminatorCtx, local, nearest, 45, this.modes.pushEvent);
-      return;
-    }
-
-    // Check On-Foot requirement for scheduled Broker Deals (preserves Sub Rosa meetup tension!)
-    const activeContract = this.modes.dealCtx.activeContract;
-    if (
-      (this.modes.currentMode === 'deal' || this.modes.currentMode === 'career') &&
-      activeContract &&
-      !activeContract.completed &&
-      !activeContract.ambushed &&
-      nearest.id === activeContract.brokerBotId
-    ) {
-      if (local.vehicleId) {
-        this.modes.pushEvent('Step out of your vehicle [F] to conduct a physical Broker deal!', 'info');
-        return;
-      }
-      if (local.masked) {
-        activeContract.ambushed = true;
-        nearest.botHostileToLocal = true;
-        this.modes.pushEvent('BROKER ABORTED! "Take off the ski mask before a scheduled deal!" (You kept your item.)', 'alert');
-        return;
-      }
     }
 
     const res = handOffActiveItem(local, nearest, this.items);
     if (res.ok && res.item) {
-      if (this.modes.currentMode === 'deal' || this.modes.currentMode === 'career') {
-        const traded = handleBrokerPeacefulTrade(
-          this.modes.dealCtx,
-          local,
-          nearest,
-          res.item,
-          this.items,
-          this.career,
-          this.modes.pushEvent
-        );
-        if (traded) return;
-      }
       this.modes.pushEvent(`Handed ${res.item.label} to ${nearest.name}`, 'gold');
     } else if (res.reason) {
       this.modes.pushEvent(res.reason, 'info');
@@ -1637,9 +1428,9 @@ export class GameSimulation {
         }
       }
       for (const it of this.items) {
-        if (it.holderId || it.insideBriefcaseId || it.inVehicleTrunkId || it.securedByCorp) continue;
+        if (it.holderId || it.inVehicleTrunkId || it.securedByCorp) continue;
         if (distXZ(local.pos, it.pos) < 3.6 && Math.abs(local.pos.y - it.pos.y) < 2.2) {
-          return `[E] Pick up ${it.label}${it.kind === 'briefcase' ? ' · [I] Inspect' : ''}`;
+          return `[E] Pick up ${it.label}`;
         }
       }
       for (const v of this.vehicles) {
@@ -1667,13 +1458,12 @@ export class GameSimulation {
       peers: Array.from(this.roomSync.peers.values()),
       localAgent: local,
       localVehicle: this.getLocalVehicle(),
-      hud: this.modes.buildHUDState(local.role),
+      hud: this.modes.buildHUDState(),
       career: this.career,
       activeHeist: this.activeHeist,
       currentDistrict: getDistrictAt(this.city, local.pos.x, local.pos.z),
       inOutskirts: isInOutskirts(this.city, local.pos.z),
       contextPrompt: this.computeContextPrompt(local),
-      inspectedBriefcaseSummary: this.inspectedBriefcaseSummary,
       roomId: this.roomSync.roomId,
       peerCount: this.roomSync.peers.size + 1,
       isHost: this.roomSync.isHost,

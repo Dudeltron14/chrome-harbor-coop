@@ -3,13 +3,12 @@ import { FREIGHT_JOBS, REAL_ESTATE_TIERS, WORK_WEEK_RENT } from '../data/modeCon
 import type {
   CareerEconomyState,
   CityConfig,
-  CorpId,
   UtilityToolId,
   VehicleArchetypeId,
 } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 
-const STORAGE_KEY = 'goldmen_metro_career_v1';
+const STORAGE_KEY = 'chrome_harbor_sandbox_v1';
 
 export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
   return {
@@ -32,7 +31,6 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     brownoutTimer: 0,
     aiFleetCount: 0,
     aiFleetSmuggling: false,
-    factionTrust: { goldmen: 25, monsota: 0, oxs: 0, syndicate: 10 },
     heat: 0,
     heatClearTimer: 0,
     bustedTimer: 0,
@@ -118,7 +116,7 @@ export function tickCareerEconomy(
   if (!overloaded && state.brownoutTimer <= 0) {
     for (const rack of state.racks) {
       if (rack.kind === 'power_cooler') continue;
-      const cycle = rack.kind === 'money_printer' ? RACK_CATALOG.money_printer.cycleSec : RACK_CATALOG.disk_cloner.cycleSec;
+      const cycle = rack.kind === 'money_printer' ? RACK_CATALOG.money_printer.cycleSec : RACK_CATALOG.cyber_bench.cycleSec;
       rack.progress += dt / cycle;
       if (rack.progress >= 1) {
         rack.progress -= 1;
@@ -203,11 +201,10 @@ export function advanceWorkDay(
     pushEvent(`FRONT BUSINESS REVENUE: +$${frontIncome.toLocaleString()} Clean Cash`, 'success');
   }
 
-  // Unpaid Syndicate Debt compounds +15% and erodes Syndicate Trust by -10 each day!
+  // Unpaid Harbor Debt compounds +15% each day
   if (state.syndicateDebt > 0) {
     state.syndicateDebt = Math.round(state.syndicateDebt * 1.15);
-    adjustFactionTrust(state, 'syndicate', -10);
-    pushEvent(`UNPAID SYNDICATE DEBT COMPOUNDED: $${state.syndicateDebt.toLocaleString()} (-10 Syndicate Trust)`, 'alert');
+    pushEvent(`UNPAID HARBOR DEBT COMPOUNDED: $${state.syndicateDebt.toLocaleString()}`, 'alert');
   }
 
   // Collect Daily Rent in Clean Cash (or add Syndicate Debt—never hard-locks save!)
@@ -265,7 +262,7 @@ export function buyUtilityTool(
 
 export function buyHideoutRack(
   state: CareerEconomyState,
-  kind: 'money_printer' | 'disk_cloner' | 'power_cooler'
+  kind: 'money_printer' | 'cyber_bench' | 'power_cooler'
 ): { ok: boolean; msg: string } {
   const tier = REAL_ESTATE_TIERS[state.realEstateTier];
   const productionRacks = state.racks.filter((r) => r.kind !== 'power_cooler').length;
@@ -286,7 +283,7 @@ export function buyHideoutRack(
   if (productionRacks >= tier.maxRacks) {
     return { ok: false, msg: `Production rack slots full (${tier.maxRacks}). Upgrade Real Estate tier!` };
   }
-  const spec = kind === 'money_printer' ? RACK_CATALOG.money_printer : RACK_CATALOG.disk_cloner;
+  const spec = kind === 'money_printer' ? RACK_CATALOG.money_printer : RACK_CATALOG.cyber_bench;
   if (state.dirtyCash < spec.costDirty) return { ok: false, msg: `Need $${spec.costDirty.toLocaleString()} Dirty Cash.` };
   state.dirtyCash -= spec.costDirty;
   state.powerUsed += spec.powerDraw;
@@ -369,21 +366,16 @@ export function startNextFreightJob(state: CareerEconomyState, index: number): {
   return { ok: true, msg: `ACCEPTED CONTRACT: ${tpl.title} (+$${tpl.payoutClean.toLocaleString()} Clean)` };
 }
 
-export function adjustFactionTrust(state: CareerEconomyState, corp: CorpId, delta: number): void {
-  state.factionTrust[corp] = Math.max(-100, Math.min(100, (state.factionTrust[corp] ?? 0) + delta));
-}
-
 export function paySyndicateDebt(state: CareerEconomyState, amount?: number): { ok: boolean; msg: string } {
-  if (state.syndicateDebt <= 0) return { ok: false, msg: 'No Syndicate Debt owed.' };
+  if (state.syndicateDebt <= 0) return { ok: false, msg: 'No Harbor Debt owed.' };
   const pay = Math.min(amount ?? state.syndicateDebt, state.syndicateDebt, state.cleanCash);
-  if (pay <= 0) return { ok: false, msg: 'Need Clean Cash to pay Syndicate Debt.' };
+  if (pay <= 0) return { ok: false, msg: 'Need Clean Cash to pay Harbor Debt.' };
   state.cleanCash -= pay;
   state.syndicateDebt -= pay;
-  adjustFactionTrust(state, 'syndicate', +5);
   saveCareerToStorage(state);
   return {
     ok: true,
-    msg: state.syndicateDebt === 0 ? `Paid off Syndicate Debt (-$${pay.toLocaleString()} Clean)!` : `Paid $${pay.toLocaleString()} toward Syndicate Debt ($${state.syndicateDebt.toLocaleString()} left).`,
+    msg: state.syndicateDebt === 0 ? `Paid off Harbor Debt (-$${pay.toLocaleString()} Clean)!` : `Paid $${pay.toLocaleString()} toward Harbor Debt ($${state.syndicateDebt.toLocaleString()} left).`,
   };
 }
 

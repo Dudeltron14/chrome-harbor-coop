@@ -6,9 +6,7 @@ export interface Vec3 {
 
 export type CorpId = 'goldmen' | 'monsota' | 'oxs' | 'syndicate';
 
-export type GameModeId = 'career' | 'deal' | 'eliminator' | 'freeroam';
-
-export type EliminatorRole = 'eliminator' | 'protector' | 'civilian';
+export type GameModeId = 'sandbox';
 
 export type VehicleArchetypeId = 'van' | 'sedan' | 'coupe' | 'truck' | 'police';
 
@@ -17,19 +15,13 @@ export type ItemCategory = 'compact' | 'bulk';
 export type ItemKind =
   | 'cash_dirty'
   | 'cash_clean'
-  | 'gps_cash'
-  | 'briefcase'
-  | 'disk'
-  | 'decoy_disk'
-  | 'fake_cash'
+  | 'cyber_stash'
   | 'vault_duffel'
   | 'freight_pallet'
   | 'garbage_bag'
   | 'sidearm';
 
 export type UtilityToolId = 'mask' | 'lockpick' | 'keycard' | 'jammer' | 'drill';
-
-export type DiskColor = 'red' | 'blue' | 'gold' | 'emerald';
 
 export type DoorSide = 'north' | 'south' | 'east' | 'west';
 
@@ -216,7 +208,7 @@ export interface HeistNodeDef {
   requiredTool: UtilityToolId | null;
   jammerSupported: boolean;
   durationSec: number;
-  rewardKind: 'dirty_cash' | 'vault_duffel' | 'disk';
+  rewardKind: 'dirty_cash' | 'vault_duffel' | 'cyber_stash';
   rewardValue: number;
   heatGain: number;
 }
@@ -254,7 +246,6 @@ export interface SecretTriggerDef {
   z: number;
   radius: number;
   rewardCash: number;
-  rewardDiskColor: DiskColor;
 }
 
 export interface RoadDef {
@@ -356,12 +347,6 @@ export interface ItemEntity {
   category: ItemCategory;
   label: string;
   value: number;
-  diskColor?: DiskColor;
-  /** Briefcase nested item IDs (compact items only, max 3) */
-  contents: string[];
-  /** Whether briefcase lid is physically open for inspection */
-  isOpen: boolean;
-  insideBriefcaseId: string | null;
   /** If stowed in a vehicle trunk */
   inVehicleTrunkId: string | null;
   holderId: string | null;
@@ -446,21 +431,19 @@ export interface AgentState {
   alive: boolean;
   stunTimer: number;
   shootCooldown: number;
-  role: EliminatorRole;
-  botState?: 'patrol' | 'meet_deal' | 'chase' | 'flee' | 'return_safe' | 'hunt' | 'police_pursuit' | 'freight_route' | 'raid';
+  botState?: 'patrol' | 'chase' | 'flee' | 'return_safe' | 'police_pursuit' | 'freight_route' | 'raid';
   botPath?: string[];
   botHostileToLocal?: boolean;
-  botTradeProgress?: number;
   walkPhase: number;
 }
 
 export interface HideoutRackState {
   id: string;
-  kind: 'money_printer' | 'disk_cloner' | 'power_cooler';
+  kind: 'money_printer' | 'cyber_bench' | 'power_cooler';
   slotIndex: number;
   powerDraw: number;
   progress: number; // 0..1
-  outputReady: number; // number of stacks or cloned disks ready to collect
+  outputReady: number; // number of cash stacks or cyber stash crates ready to collect
 }
 
 export interface ActiveHeistProgress {
@@ -478,23 +461,6 @@ export interface ActiveRaidState {
   z: number;
   timeRemainingSec: number;
   active: boolean;
-}
-
-export interface DealContract {
-  id: string;
-  title: string;
-  description: string;
-  buyerCorp: CorpId;
-  desiredDiskColor: DiskColor;
-  rewardBonus: number;
-  dealSpotId: string;
-  brokerBotId: string;
-  brokerPriceCash: number;
-  completed: boolean;
-  ambushed: boolean;
-  /** If player passed a cloned decoy disk, countdown before buyer scanner catches it */
-  scamDetectTimer: number | null;
-  scamTargetCorp: CorpId | null;
 }
 
 export interface FreightJobState {
@@ -528,7 +494,6 @@ export interface CareerEconomyState {
   brownoutTimer: number;
   aiFleetCount: number;
   aiFleetSmuggling: boolean;
-  factionTrust: Record<CorpId, number>; // -100..100
   heat: number; // 0..5
   heatClearTimer: number;
   bustedTimer: number;
@@ -543,24 +508,11 @@ export interface ModeHUDState {
   mode: GameModeId;
   modeTitle: string;
   subtitle: string;
-  timerSeconds: number | null;
-  corpFunds: Record<CorpId, number>;
-  activeContract: DealContract | null;
-  localRole: EliminatorRole | null;
-  eliminatorStatusText: string;
-  radarPing: {
-    active: boolean;
-    bearingDeg: number;
-    distance: number;
-    label: string;
-    age: number;
-  } | null;
   stuntStats: {
     bestJumpMeters: number;
     lastJumpMeters: number;
     secretDiscovered: boolean;
   };
-  roundWinner: string | null;
   eventLog: { id: number; text: string; tone: 'info' | 'gold' | 'alert' | 'success'; age: number }[];
 }
 
@@ -579,8 +531,6 @@ export interface PlayerInput {
   interact: boolean;
   drop: boolean;
   trade: boolean;
-  packBriefcase: boolean;
-  inspectBriefcase: boolean;
   toggleMask: boolean;
   fireSidearm: boolean;
   recover: boolean;

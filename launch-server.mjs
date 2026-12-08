@@ -50,7 +50,7 @@ function listenWithFallback(port) {
   server.listen(port, '127.0.0.1', () => {
     const url = `http://127.0.0.1:${port}/`;
     console.log('======================================================');
-    console.log('  GOLDMEN METRO BAY — Production Build Server');
+    console.log('  CHROME HARBOR CO-OP — Production Build Server');
     console.log(`  Playing at: ${url}`);
     console.log('  Open a 2nd tab to the same URL for local room sync.');
     console.log('  Close this window or press Ctrl+C to stop.');

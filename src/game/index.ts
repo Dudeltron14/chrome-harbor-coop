@@ -89,19 +89,16 @@ export function mountCorporateGame(container: HTMLElement): () => void {
     container,
     sim.city,
     {
-      onSelectMode: (mode) => sim.setMode(mode, true),
       onToggleCamera: () => {
         const m = cameraRig.togglePlayMode();
         sim.modes.pushEvent(`Camera: ${m.toUpperCase()} VIEW`, 'info');
       },
       onProvokeChase: () => sim.provokeBotChase(),
       onSetDebugCamera: (target, angle) => cameraRig.setVerificationView(target, angle),
-      onPhoneNegotiate: (haggle, spotId) => sim.phoneNegotiateDeal(haggle, spotId),
       onPhoneWash: () => sim.phoneSyndicateWash(5000),
       onAcceptFreight: () => sim.hideoutAcceptFreightJob(),
       onBuyTool: (tool) => sim.hideoutBuyTool(tool),
       onBuySidearm: () => sim.hideoutBuySidearm(),
-      onBuyDecoyCase: () => sim.hideoutBuyFakeBriefcase(),
       onBuyRack: (kind) => sim.hideoutBuyRack(kind),
       onBuyFront: (frontId) => sim.hideoutBuyFront(frontId),
       onLaunderFront: () => sim.hideoutLaunderViaFront(5000),
@@ -215,8 +212,6 @@ export function mountCorporateGame(container: HTMLElement): () => void {
       inp.interact = edgePress.has('KeyE');
       inp.drop = edgePress.has('KeyG');
       inp.trade = edgePress.has('KeyT');
-      inp.packBriefcase = edgePress.has('KeyB');
-      inp.inspectBriefcase = edgePress.has('KeyI');
       inp.toggleMask = edgePress.has('KeyX');
       inp.fireSidearm = fireRequested || (!sim.getLocalVehicle() && edgePress.has('Space'));
       inp.recover = edgePress.has('KeyR');
@@ -330,16 +325,7 @@ export function mountCorporateGame(container: HTMLElement): () => void {
     for (const r of cityScene.safeZoneRings) r.rotation.z = sim.elapsedSec * 0.7;
     for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
 
-    const contract = snap.hud.activeContract;
-    if (contract && !contract.completed) {
-      const spot = sim.city.dealSpots.find((s) => s.id === contract.dealSpotId);
-      if (spot) {
-        cityScene.contractBeacon.visible = true;
-        cityScene.contractBeacon.position.set(spot.x, spot.baseY, spot.z);
-      }
-    } else {
-      cityScene.contractBeacon.visible = false;
-    }
+    cityScene.contractBeacon.visible = false;
 
     if (snap.career.pinnedWaypoint) {
       cityScene.waypointBeacon.visible = true;

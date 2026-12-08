@@ -825,7 +825,7 @@ export const CITY_CONFIG: CityConfig = {
       requiredTool: 'keycard',
       jammerSupported: true,
       durationSec: 7.0,
-      rewardKind: 'disk',
+      rewardKind: 'cyber_stash',
       rewardValue: 16000,
       heatGain: 2,
     },
@@ -902,8 +902,8 @@ export const CITY_CONFIG: CityConfig = {
   ],
 
   secretTriggers: [
-    { id: 'secret_rooftop_stash', name: 'Monsota Rooftop Black-Market Stash', x: 63, baseY: 8.0, z: -92, radius: 4.2, rewardCash: 15000, rewardDiskColor: 'gold' },
-    { id: 'secret_mezzanine_stash', name: 'Goldmen Mezzanine Dead-Drop', x: -32, baseY: 4.2, z: -66, radius: 4.0, rewardCash: 10000, rewardDiskColor: 'emerald' },
+    { id: 'secret_rooftop_stash', name: 'Rooftop Black-Market Stash', x: 63, baseY: 8.0, z: -92, radius: 4.2, rewardCash: 15000 },
+    { id: 'secret_mezzanine_stash', name: 'Mezzanine Dead-Drop', x: -32, baseY: 4.2, z: -66, radius: 4.0, rewardCash: 10000 },
   ],
 
   props: [

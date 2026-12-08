@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CORP_COLORS, DISK_COLOR_HEX } from '../data/itemConfig';
+import { CORP_COLORS } from '../data/itemConfig';
 import type { AgentState, ItemEntity, VehicleState } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import type { PeerStatePacket } from '../net/roomSync';
@@ -335,39 +335,22 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
 export function createItemRig(item: ItemEntity): ItemRig {
   const root = new THREE.Group();
 
-  if (item.kind === 'briefcase') {
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.38), flatMat(0x2c221b, 0.65, 0.15));
-    base.castShadow = true;
-    const lidPivot = new THREE.Group();
-    lidPivot.position.set(0, 0.07, -0.19);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.38), flatMat(0x3a2d24, 0.65, 0.15));
-    lid.position.set(0, 0.04, 0.19);
-    const claspL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.06), flatMat(0xe6b43c, 0.3, 0.8));
-    claspL.position.set(-0.16, 0.02, 0.38);
-    const claspR = claspL.clone();
-    claspR.position.x = 0.16;
-    lidPivot.add(lid, claspL, claspR);
-
-    const innerContentsGroup = new THREE.Group();
-    innerContentsGroup.position.set(0, 0.09, 0);
-    root.add(base, lidPivot, innerContentsGroup);
-    return { root, lidPivot, innerContentsGroup };
-  }
-
-  if (item.kind === 'cash_dirty' || item.kind === 'cash_clean' || item.kind === 'fake_cash') {
-    const col = item.kind === 'fake_cash' ? 0x9ca3af : item.kind === 'cash_clean' ? 0x10b981 : 0x2f855a;
+  if (item.kind === 'cash_dirty' || item.kind === 'cash_clean') {
+    const col = item.kind === 'cash_clean' ? 0x10b981 : 0x2f855a;
     const stack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.18), flatMat(col, 0.85, 0.02));
     const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.13, 0.19), flatMat(0xfef08a, 0.6));
     root.add(stack, band);
-  } else if (item.kind === 'disk' || item.kind === 'decoy_disk') {
-    const hex = item.diskColor ? DISK_COLOR_HEX[item.diskColor] : 0xf5b700;
-    const disk = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.06, 0.32),
-      new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: item.kind === 'decoy_disk' ? 0.15 : 0.5, flatShading: true })
+  } else if (item.kind === 'cyber_stash') {
+    const crate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.24, 0.32),
+      flatMat(0x1e293b, 0.55, 0.35)
     );
-    const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.12), flatMat(item.kind === 'decoy_disk' ? 0xef4444 : 0xd1d5db, 0.3, 0.7));
-    shutter.position.set(0, 0, -0.09);
-    root.add(disk, shutter);
+    const neonTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.44, 0.05, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x06b6d4, emissiveIntensity: 0.75, flatShading: true })
+    );
+    neonTrim.position.y = 0.08;
+    root.add(crate, neonTrim);
   } else if (item.kind === 'vault_duffel') {
     const bag = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.38, 0.42), flatMat(0x1f2937, 0.85));
     const goldTop = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.28), flatMat(0xf5b700, 0.35, 0.7));
@@ -390,42 +373,13 @@ export function createItemRig(item: ItemEntity): ItemRig {
   return { root };
 }
 
-export function syncItemRig(rig: ItemRig, item: ItemEntity, allItems: ItemEntity[]): void {
-  const hidden = item.securedByCorp !== null || item.insideBriefcaseId !== null || item.inVehicleTrunkId !== null;
+export function syncItemRig(rig: ItemRig, item: ItemEntity, _allItems?: ItemEntity[]): void {
+  const hidden = item.securedByCorp !== null || item.inVehicleTrunkId !== null;
   rig.root.visible = !hidden;
   if (hidden) return;
 
   rig.root.position.set(item.pos.x, item.pos.y, item.pos.z);
   rig.root.rotation.y = item.yaw;
-
-  if (rig.lidPivot && rig.innerContentsGroup) {
-    const targetRot = item.isOpen ? -1.45 : 0;
-    rig.lidPivot.rotation.x += (targetRot - rig.lidPivot.rotation.x) * 0.25;
-    rig.innerContentsGroup.visible = item.isOpen;
-
-    const sig = item.contents.join(',');
-    if (sig !== rig.lastContentsSig) {
-      rig.lastContentsSig = sig;
-      while (rig.innerContentsGroup.children.length > 0) {
-        rig.innerContentsGroup.remove(rig.innerContentsGroup.children[0]);
-      }
-      item.contents.forEach((cid, idx) => {
-        const child = allItems.find((i) => i.id === cid);
-        if (!child) return;
-        const col =
-          child.kind === 'fake_cash'
-            ? 0x9ca3af
-            : child.kind === 'decoy_disk'
-              ? 0xf43f5e
-              : child.kind === 'disk' && child.diskColor
-                ? DISK_COLOR_HEX[child.diskColor]
-                : 0x22c55e;
-        const mini = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.22), flatMat(col, 0.5));
-        mini.position.set(-0.16 + idx * 0.16, 0, 0);
-        rig.innerContentsGroup!.add(mini);
-      });
-    }
-  }
 }
 
 export function createRemotePeerRig(peer: PeerStatePacket): THREE.Group {

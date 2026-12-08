@@ -2,9 +2,6 @@ import type {
   ActiveRaidState,
   AgentState,
   CityConfig,
-  CorpId,
-  DealContract,
-  GameModeId,
   PlayerInput,
   VehicleState,
   Vec3,
@@ -68,32 +65,27 @@ function followRoadGraphToward(
     return steerToward(vehicle, goalPos, desiredSpeed, aggressive);
   }
   const path = findRoadPath(city, vehicle.pos, goalPos, avoidBridgeIds);
-  // Pick first node that is > 12m ahead so we don't circle the current intersection
   const nextNode = path.find((n) => Math.hypot(n.x - vehicle.pos.x, n.z - vehicle.pos.z) > 14) ?? path[path.length - 1];
   return steerToward(vehicle, { x: nextNode.x, y: 0, z: nextNode.z }, desiredSpeed, aggressive);
 }
 
 /**
- * Street-following A* AI for Police Cruisers, Autonomous Motor Town Freight Vans,
- * Syndicate Brokers, and Rival Corporate Drivers.
+ * Street-following A* AI for Cyber-Precinct Police Cruisers, Autonomous Freight Vans,
+ * and Hostile Street Crew Patrols.
  */
 export function computeBotVehicleInput(
   bot: AgentState,
   vehicle: VehicleState,
   localAgent: AgentState,
-  allAgents: AgentState[],
   city: CityConfig,
-  mode: GameModeId,
-  contract: DealContract | null,
   heat: number,
   blockedBridgeIds: string[],
   elapsedSec: number,
-  activeRaid?: ActiveRaidState | null,
-  factionTrust?: Record<CorpId, number>
+  activeRaid?: ActiveRaidState | null
 ): BotDriveCommand {
   if (!bot.alive || vehicle.disabled) return IDLE_CMD;
 
-  // 1. Autonomous Motor Town Company Freight Driver: visibly shuttles Outskirts Freight Yard <-> East Freight / Docks across open bridges!
+  // 1. Autonomous Motor Town Freight Driver: shuttles Outskirts Freight Yard <-> East Freight / Docks across open bridges
   if (bot.isFleetDriver) {
     bot.botState = 'freight_route';
     const goingNorth = Math.floor(elapsedSec / 28) % 2 === 0;
@@ -101,7 +93,7 @@ export function computeBotVehicleInput(
     return followRoadGraphToward(city, vehicle, goal, 16.5, false, blockedBridgeIds);
   }
 
-  // 2. Metro Police Cruiser: converge on active City Front Raid OR pursue suspects at Heat >= 1!
+  // 2. Cyber-Precinct Police Cruiser: converge on active Front Business Raid OR pursue suspects at Heat >= 1
   if (bot.isPolice) {
     if (activeRaid && activeRaid.active) {
       bot.botState = 'raid';
@@ -123,65 +115,13 @@ export function computeBotVehicleInput(
     return followRoadGraphToward(city, vehicle, { x: wp.x, y: 0, z: wp.z }, 15, false, []);
   }
 
-  // 3. Syndicate Broker waiting at Deal Spot
-  if ((mode === 'deal' || mode === 'career') && contract && bot.id === contract.brokerBotId && !contract.completed) {
-    const spot = city.dealSpots.find((s) => s.id === contract.dealSpotId);
-    if (contract.ambushed) {
-      bot.botState = 'chase';
-      return followRoadGraphToward(city, vehicle, localAgent.pos, 25, true, blockedBridgeIds);
-    }
-    if (spot) {
-      const d = distXZ(vehicle.pos, { x: spot.x, y: spot.baseY, z: spot.z });
-      if (d > 7.5) {
-        bot.botState = 'meet_deal';
-        return followRoadGraphToward(city, vehicle, { x: spot.x, y: spot.baseY, z: spot.z }, 16, false, blockedBridgeIds);
-      }
-      bot.botState = 'meet_deal';
-      return IDLE_CMD;
-    }
-  }
-
-  // 3b. Rival Corp 3-Way Deal Ambush: Monsota/OXS bots crash active player deals when Faction Trust <= -10!
-  if (
-    (mode === 'deal' || mode === 'career') &&
-    contract &&
-    !contract.completed &&
-    (bot.corp === 'monsota' || bot.corp === 'oxs') &&
-    factionTrust &&
-    (factionTrust[bot.corp] ?? 0) <= -10
-  ) {
-    const spot = city.dealSpots.find((s) => s.id === contract.dealSpotId);
-    if (spot) {
-      bot.botState = 'chase';
-      return followRoadGraphToward(city, vehicle, { x: spot.x, y: spot.baseY, z: spot.z }, 23, true, blockedBridgeIds);
-    }
-  }
-
-  // 4. Eliminator Mode
-  if (mode === 'eliminator') {
-    if (bot.role === 'eliminator') {
-      const targets = allAgents.filter((a) => a.alive && !a.isPolice && !a.isFleetDriver && a.id !== bot.id);
-      if (targets.length > 0) {
-        targets.sort((a, b) => distXZ(vehicle.pos, a.pos) - distXZ(vehicle.pos, b.pos));
-        bot.botState = 'hunt';
-        return followRoadGraphToward(city, vehicle, targets[0].pos, 25, true, []);
-      }
-    } else if (bot.role === 'protector') {
-      const elim = allAgents.find((a) => a.alive && a.role === 'eliminator');
-      if (elim) {
-        bot.botState = 'chase';
-        return followRoadGraphToward(city, vehicle, elim.pos, 24, true, []);
-      }
-    }
-  }
-
-  // 5. Hostile rival corp pursuit / 3-way deal crashers
+  // 3. Hostile rival street crew pursuit
   if (bot.botHostileToLocal) {
     bot.botState = 'chase';
     return followRoadGraphToward(city, vehicle, localAgent.pos, 24, true, blockedBridgeIds);
   }
 
-  // 6. Default road-graph city patrol
+  // 4. Default road-graph city traffic patrol
   bot.botState = 'patrol';
   const cityNodes = city.roadGraph.filter((n) => n.zone === 'city');
   const idx = (Math.floor(elapsedSec / 12) + bot.id.charCodeAt(bot.id.length - 1)) % cityNodes.length;
@@ -205,8 +145,6 @@ export function createEmptyPlayerInput(): PlayerInput {
     interact: false,
     drop: false,
     trade: false,
-    packBriefcase: false,
-    inspectBriefcase: false,
     toggleMask: false,
     fireSidearm: false,
     recover: false,

@@ -779,7 +779,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
       const row = Math.floor(r.slotIndex / 3);
       const rx = -60 + col * 6.0;
       const rz = 156 - row * 4.5;
-      const color = r.kind === 'money_printer' ? 0x16a34a : r.kind === 'disk_cloner' ? 0x0ea5e9 : 0xf59e0b;
+      const color = r.kind === 'money_printer' ? 0x16a34a : r.kind === 'cyber_bench' ? 0x0ea5e9 : 0xf59e0b;
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.0, 1.1), flatMat(0x272b33, 0.6, 0.4));
       frame.position.set(rx, 1.0, rz);
       const led = new THREE.Mesh(
