@@ -1,0 +1,107 @@
+# Architecture & Design Decisions (`chrome-harbor-coop`)
+
+This document records every locked design decision made for **Chrome Harbor Co-op** so human collaborators and AI coding agents never contradict the game's core vision or waste effort on cut features.
+
+---
+
+## ADR-001: Small-Community Scope (<8 Friends) & Full Cut of Sub Rosa / MMO Bloat
+- **Status:** Locked
+- **Decision:** Remove **all** Sub Rosa corporate espionage lore/modes and **all** Rob Run MMO mechanics. Unify the game into **one open Sandbox mode** tailored for a tight-knit community of **under 8 people total**, with **2–3 players online at the same time**.
+- **Rationale:** Corporate 3-way deal rounds, MMO faction grind, and separate lobby modes feel empty and awkward with 2–3 friends. A persistent, cozy-yet-gritty town sandbox with rich individual side hustles + spontaneous co-op heists and smuggling runs shines at 2–3 concurrent players.
+
+---
+
+## ADR-002: Internal Development Motto — *"Play Your Way"*
+- **Status:** Locked
+- **Decision:** Every side hustle, logistics job, and criminal loop must be **self-contained, deeply immersive, and financially viable on its own**.
+- **Design Rule:** Never lock a player's progression in Hustle A behind grinding Hustle B. Optional cross-hustle synergy or player-to-player trading (e.g., buying high-purity water from a friend, or paying a friend to fly your crates past a lockdown) is encouraged as a social bonus, never a hard blocker.
+
+---
+
+## ADR-003: Setting & Theme — Low-Poly Cyberpunk Port Town (*Chrome Harbor*)
+- **Status:** Locked
+- **Decision:** Re-theme the existing Two-Zone Bay Map from corporate office towers into a gritty, low-poly **Cyberpunk Port Town**:
+  - **South (Outskirts Settlement):** Up to **8 personal Garage/Hideout Bays**, Chop Shop, E-Waste/Scrap Recycling Yard, Neon Freight Depot, and **Harbor Smuggler Airstrip/Pier**.
+  - **Center (Harbor Canal & Crossings):** 3 City Exit Bridges with skyline Green/Red Lockdown Gantries + 1 Secret Canal Stunt Crossing.
+  - **North (City Core):** **Neon Pier**, **Chrome Alley / Laundromat Row**, **Harbor Credit Bank**, **Scrapyard & Auto District**, and the **Multi-Level Parking Garage → Yellow Scaffolding Bridge → Rooftop Sky-Ramp**.
+  - **Offshore (Added in Milestone 1):** 2–3 offshore smuggler islands/barges and rooftop drop zones reachable by smuggler aircraft.
+
+---
+
+## ADR-004: Separate Rival/Allied Crews (Up to 8 Personal Hideouts)
+- **Status:** Locked
+- **Decision:** Each friend in the <8-person community owns their own **personal Garage Bay/Hideout, Clean & Dirty Cash wallet, vehicle/aircraft fleet, and Front Businesses** in the same shared town.
+- **Co-op Dynamics:** Whoever is online (2–3 friends) can freely ally for bank heists, multi-crew flights, or freight convoys, trade specialty goods, or playfully compete for town customers and storefront traffic.
+
+---
+
+## ADR-005: Sightline-First Navigation & Automated Spatial Validation
+- **Status:** Locked
+- **Decision:** **NO permanent corner GPS minimap.** Players read the 3D world directly using named districts, bold neon signage, skyline Bridge Status Gantries, a subtle Top Compass Bar, and the diegetic folded-paper `[M]` Scouting Map (hold-to-glance while driving/flying).
+- **Engineering Gate:** Every map/ramp/bridge/airstrip change must pass `npm run verify:spatial` with **0 errors**. Secret vertical routes follow `start -> connector -> payoff`, and stunt ramps remain parameterized (`launchImpulse`, `landingZone`, `recoveryDrop`).
+
+---
+
+## ADR-006: Full Action Heist Combat & Police Escapes
+- **Status:** Locked
+- **Decision:** Retain full action heist combat — armed shootouts with Cyber-Precinct Police & rival street crews alongside high-speed vehicle escapes, bridge lockdowns, canal stunt jumps, and hideout raids.
+
+---
+
+## ADR-007: *Schedule I* Mechanics Integration
+- **Status:** Locked (Target: Milestone 1)
+- **Features Adopted:**
+  1. **Burner-Deck `[P]` Orders & Alley Dead-Drops:** Local NPC customers text custom orders to your phone; leave cash/supplies at alley dead-drops and run hand-to-hand deliveries.
+  2. **Hands-On Safehouse Crafting & Packaging:** Upgrade benches inside your hideout to process & pack physical loadable crates/bags (replacing pure passive timer racks).
+  3. **Nighttime Curfew & Patrol Bonus:** Late-night deliveries pay a high **Curfew Bonus** while police patrols sweep streets & checkpoints and chase you toward the bridges.
+  4. **Front Business Laundering:** Buy local shops (Neon Laundromat, Noodle Diner, Ripper/Auto Shop) and physically drop off Dirty Cash daily to convert into bankable Clean Cash.
+  5. **Hireable Local NPCs:** Hire **Bench Techs** (auto-pack at hideout) and **Street Runners** (run local drops restocked via dead-drops) for late-game scaling.
+
+---
+
+## ADR-008: *Cartel Pilots Wanted* Mechanics Integration
+- **Status:** Locked (Target: Milestones 1 & 3)
+- **Features Adopted:**
+  1. **Arcade Smuggler Aircraft & Offshore Drop Zones (M1):** Flyable low-poly smuggler bush plane / cyber-hopper launching from the Harbor Airstrip/Pier to offshore islands/barges & rooftop drop zones (letting crews fly contraband over bridge lockdowns).
+  2. **Physical Cargo Weight & Handling Physics (M1):** Loading crates into vans, box trucks, or aircraft affects acceleration, braking, turn radius, and plane takeoff/balance.
+  3. **Multi-Crew Co-op Roles (M3):** Pilot/driver + passenger roles (mid-flight cargo dropper, patrol spotter, bay-door gunner).
+  4. **Aircraft Upgrades & Hangar Fleet (M3):** Upgrade engine thrust, cargo racks, armor, and radar stealth.
+
+---
+
+## ADR-009: *Probably Stolen: Cyberpunk Shopkeeper Sim* & "Play Your Way" Side Hustles
+- **Status:** Locked (Target: Milestones 2 & 3)
+- **Features Adopted:**
+  1. **Playable Shady Storefront & Appraisal/Fencing (M2):** Live shop counter where NPCs bring in "probably stolen" cyber-tech & scavenged gear — appraise true value, haggle, and flip (or fence heist loot) while dodging surprise police inspections.
+  2. **Player Hustle Specialties (M2):** Starting career perks/flavors (Fence, Cyber-Chemist, Hydro/Aqua Grower, Gunsmith, Smuggler Pilot, Freight Hauler) that give each friend a unique identity without locking anyone out.
+  3. **Chemistry Lab & Purifying (M2):** Cook and purify cyber-stims/compounds for higher purity tiers and max profit.
+  4. **Indoor Hydroponic Farms & Plant Genetics (M2):** Grow indoor strains and splice/select plant genetics.
+  5. **Water Purity / Hydro-Farming (M2):** Purify water to high-grade purity for premium sale or farm quality.
+  6. **Aquaculture / Fish Farming (M2):** Raise multiple exotic fish species in hideout tanks for lucrative harbor/diner markets.
+  7. **Keycard Cloning (M3):** Copy stolen/found security keycards for vault access, locked crate cracking, or black-market fencing.
+  8. **CSGO-Style Locked Crates (M3):** Crack smuggled locked crates with an animated roll/reveal for rare cyber-loot, parts, or scrap.
+  9. **Shady Trading Card Shop (M3):** Buy/sell cyberpunk collectible card packs & booster boxes, including **counterfeit / re-sealed / weighted boxes**. Players get tactile inspection tools (precision weight scale, UV/seal check) to spot fakes — and can choose to run an honest shop or **bluff/lie to customers** when flipping counterfeit/weighted packs (risking reputation/heat!).
+
+---
+
+## ADR-010: File-by-File Legacy Cut List & Migration Guide (For Agents)
+
+> **CRITICAL FOR AGENTS:** Do NOT add new features to files marked `REMOVE`.
+
+| File | Status | Action Required in Milestone 1 |
+|---|---|---|
+| `src/game/modes/dealMode.ts` | **REMOVE** | Delete Sub Rosa 3-way corporate Deal Match mode. |
+| `src/game/modes/eliminatorMode.ts` | **REMOVE** | Delete Sub Rosa Eliminator mode. |
+| `src/game/data/modeConfig.ts` | **SIMPLIFY** | Collapse to single unified `sandbox` mode config. |
+| `src/game/modes/modeManager.ts` | **SIMPLIFY** | Remove Deal/Eliminator dispatch; drive unified Sandbox. |
+| `src/game/data/cityConfig.ts` | **RETHEME & EXPAND** | Rename Goldmen/Monsota/OXS districts to Chrome Harbor districts; expand Outskirts to 8 Garage Bays; add Harbor Airstrip + 2–3 offshore islands/barges. |
+| `src/game/data/itemConfig.ts` | **RETHEME & EXPAND** | Remove `disk_*`, `decoy_disk`, `gps_cash`, corporate briefcases; add cyberpunk black-market crates, dead-drop cash bags, and hustle goods. |
+| `src/game/data/vehicleConfig.ts` | **KEEP & EXPAND** | Keep Coupe, Sedan, Van, Box Truck, Police; add `cargoWeightKg` stats and Smuggler Bush Plane / Cyber-Hopper archetype. |
+| `src/game/sim/vehiclePhysics.ts` | **KEEP & EXPAND** | Add cargo weight/handling modifiers + arcade flight physics for smuggler aircraft. |
+| `src/game/sim/botAI.ts` | **CLEAN & EXPAND** | Remove rival-corp 3-way deal ambushes; keep police patrols, roadblocks, raids, and add nighttime curfew sweep behavior + street runners. |
+| `src/game/sim/simulation.ts` | **CLEAN & EXPAND** | Remove corporate faction trust, briefcase inspection, GPS corp cash; wire Burner-Deck orders, dead-drops, curfew bonus, laundering, and flight. |
+| `src/game/modes/economy.ts` | **KEEP & EXPAND** | Keep Clean/Dirty cash, bills, fronts, `localStorage`; add per-player bay ownership (1–8), daily physical laundering drops, NPC runner/tech payroll. |
+| `src/game/render/sceneBuilder.ts` | **RETHEME & EXPAND** | Apply cyberpunk neon-grit palette, harbor airstrip, offshore islands, alley dead-drop props. |
+| `src/game/render/hud.ts` | **CLEAN & EXPAND** | Remove Deal/Eliminator switcher & corp faction UI; add Curfew indicator, Burner-Deck text order inbox, and flight telemetry (airspeed/altitude/load). |
+| `src/game/net/roomSync.ts` | **KEEP & EXPAND** | Support up to 8 personal bay assignments & multi-crew vehicle/aircraft seat sync. |
+| `src/game/sim/spatialValidator.ts` | **KEEP & EXPAND** | Add airstrip runway clearance & offshore landing pad checks. |

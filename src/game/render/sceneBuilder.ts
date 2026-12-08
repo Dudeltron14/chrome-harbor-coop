@@ -1,0 +1,814 @@
+import * as THREE from 'three';
+import type { BridgeDef, BuildingDef, CityConfig, HideoutRackState, RampDef, StreetGantryDef } from '../data/types';
+
+export interface BridgeVisualHandle {
+  statusBarMat: THREE.MeshStandardMaterial;
+  barricadeGroup: THREE.Group;
+}
+
+export interface BuiltCityScene {
+  root: THREE.Group;
+  safeZoneRings: THREE.Mesh[];
+  secretBeacons: THREE.Mesh[];
+  contractBeacon: THREE.Group;
+  waypointBeacon: THREE.Group;
+  bridgeHandles: Map<string, BridgeVisualHandle>;
+  rackGroup: THREE.Group;
+  updateRacks: (racks: HideoutRackState[]) => void;
+}
+
+function flatMat(color: number, roughness = 0.82, metalness = 0.08): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness,
+    metalness,
+    flatShading: true,
+  });
+}
+
+function createSignTexture(title: string, subtitle?: string, bgHex = '#1e3a5f'): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#e5e7eb';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(6, 6, 500, 116);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 32px monospace';
+  ctx.fillText(title, 256, subtitle ? 58 : 76);
+
+  if (subtitle) {
+    ctx.fillStyle = '#fcd34d';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText(subtitle, 256, 96);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createSolidRampMesh(ramp: RampDef): THREE.Group {
+  const group = new THREE.Group();
+  const h = ramp.topY - ramp.baseY;
+  const hw = ramp.width * 0.5;
+  const hl = ramp.length * 0.5;
+
+  const L0 = [-hw, 0, -hl];
+  const R0 = [hw, 0, -hl];
+  const L1b = [-hw, 0, hl];
+  const R1b = [hw, 0, hl];
+  const L1t = [-hw, h, hl];
+  const R1t = [hw, h, hl];
+
+  const positions: number[] = [];
+  const pushTri = (a: number[], b: number[], c: number[]) => positions.push(...a, ...b, ...c);
+  pushTri(L0, L1t, R1t);
+  pushTri(L0, R1t, R0);
+  pushTri(L1b, R1b, R1t);
+  pushTri(L1b, R1t, L1t);
+  pushTri(L0, L1b, L1t);
+  pushTri(R0, R1t, R1b);
+  pushTri(L0, R0, R1b);
+  pushTri(L0, R1b, L1b);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+
+  const wedge = new THREE.Mesh(geo, flatMat(ramp.color, 0.85, 0.1));
+  wedge.castShadow = true;
+  wedge.receiveShadow = true;
+  group.add(wedge);
+
+  const slopeLen = Math.hypot(ramp.length, h);
+  const slopeAngle = Math.atan2(h, ramp.length);
+  const stripeGroup = new THREE.Group();
+  stripeGroup.position.set(0, h * 0.5 + 0.02, 0);
+  stripeGroup.rotation.x = -slopeAngle;
+
+  const curbGeo = new THREE.BoxGeometry(0.28, 0.08, slopeLen);
+  const curbMat = flatMat(ramp.stripeColor, 0.55, 0.15);
+  const leftCurb = new THREE.Mesh(curbGeo, curbMat);
+  leftCurb.position.set(-hw + 0.16, 0.03, 0);
+  const rightCurb = new THREE.Mesh(curbGeo, curbMat);
+  rightCurb.position.set(hw - 0.16, 0.03, 0);
+  stripeGroup.add(leftCurb, rightCurb);
+
+  const barCount = ramp.category === 'stunt' || ramp.category === 'canal_stunt' ? 4 : 3;
+  for (let i = 0; i < barCount; i++) {
+    const frac = -0.32 + (i / Math.max(1, barCount - 1)) * 0.72;
+    const barW = ramp.category === 'garage' || ramp.category === 'return' ? ramp.width * 0.38 : ramp.width * 0.62;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(barW, 0.025, 0.55), curbMat);
+    bar.position.set(0, 0.015, frac * slopeLen);
+    stripeGroup.add(bar);
+  }
+  group.add(stripeGroup);
+
+  group.position.set(ramp.x, ramp.baseY, ramp.z);
+  group.rotation.y = Math.atan2(ramp.dirX, ramp.dirZ);
+  return group;
+}
+
+/**
+ * Renders a hollow walkable Hero Interior building with open doorway, lintel, interior floor & landmark furniture.
+ */
+function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(b.x, b.baseY, b.z);
+  const intr = b.interior!;
+  const t = intr.wallThickness;
+  const hw = b.width * 0.5;
+  const hd = b.depth * 0.5;
+  const h = b.height;
+  const wallMat = flatMat(b.color, 0.84, 0.06);
+  const accentMat = flatMat(b.accentColor ?? 0xe6b43c, 0.45, 0.2);
+
+  // Interior floor slab flush at y = 0.03
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(b.width - t, 0.06, b.depth - t), flatMat(intr.floorColor, 0.9, 0.05));
+  floor.position.y = 0.03;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  // Roof slab
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(b.width, 0.55, b.depth), wallMat);
+  roof.position.y = h - 0.275;
+  roof.castShadow = true;
+  roof.receiveShadow = true;
+  group.add(roof);
+
+  // Corporate accent band along roofline
+  const band = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.2, 0.7, b.depth + 0.2), accentMat);
+  band.position.y = h - 0.4;
+  group.add(band);
+
+  const addWall = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), wallMat);
+    m.position.set(cx, cy, cz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    group.add(m);
+  };
+
+  const addDoorWallNS = (zPos: number) => {
+    const sideW = (b.width - intr.doorWidth) * 0.5;
+    addWall(-hw + sideW * 0.5, h * 0.5, zPos, sideW, h, t);
+    addWall(hw - sideW * 0.5, h * 0.5, zPos, sideW, h, t);
+    const lintelH = h - intr.doorHeight;
+    if (lintelH > 0.1) addWall(0, intr.doorHeight + lintelH * 0.5, zPos, intr.doorWidth, lintelH, t);
+    // Glowing doorway header strip
+    const glow = new THREE.Mesh(
+      new THREE.BoxGeometry(intr.doorWidth + 0.4, 0.26, t + 0.15),
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 0.65, flatShading: true })
+    );
+    glow.position.set(0, intr.doorHeight + 0.16, zPos);
+    group.add(glow);
+  };
+
+  const addDoorWallEW = (xPos: number) => {
+    const sideD = (b.depth - intr.doorWidth) * 0.5;
+    addWall(xPos, h * 0.5, -hd + sideD * 0.5, t, h, sideD);
+    addWall(xPos, h * 0.5, hd - sideD * 0.5, t, h, sideD);
+    const lintelH = h - intr.doorHeight;
+    if (lintelH > 0.1) addWall(xPos, intr.doorHeight + lintelH * 0.5, 0, t, lintelH, intr.doorWidth);
+    const glow = new THREE.Mesh(
+      new THREE.BoxGeometry(t + 0.15, 0.26, intr.doorWidth + 0.4),
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 0.65, flatShading: true })
+    );
+    glow.position.set(xPos, intr.doorHeight + 0.16, 0);
+    group.add(glow);
+  };
+
+  if (intr.doorSide === 'north') addDoorWallNS(-hd + t * 0.5);
+  else addWall(0, h * 0.5, -hd + t * 0.5, b.width, h, t);
+
+  if (intr.doorSide === 'south') addDoorWallNS(hd - t * 0.5);
+  else addWall(0, h * 0.5, hd - t * 0.5, b.width, h, t);
+
+  if (intr.doorSide === 'west') addDoorWallEW(-hw + t * 0.5);
+  else addWall(-hw + t * 0.5, h * 0.5, 0, t, h, b.depth);
+
+  if (intr.doorSide === 'east') addDoorWallEW(hw - t * 0.5);
+  else addWall(hw - t * 0.5, h * 0.5, 0, t, h, b.depth);
+
+  // Role-specific interior landmarks
+  if (intr.role === 'bank_vault') {
+    const vaultDoor = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 0.6), flatMat(0x475569, 0.35, 0.75));
+    vaultDoor.position.set(0, 1.7, -hd + 2.2);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.1, 8, 12), flatMat(0xf5b700, 0.3, 0.8));
+    wheel.position.set(0, 1.7, -hd + 2.6);
+    group.add(vaultDoor, wheel);
+  } else if (intr.role === 'lab') {
+    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(4.5, 2.2, 1.4), flatMat(0x1e293b, 0.4, 0.5));
+    consoleBox.position.set(hw - 3.2, 1.1, 0);
+    const screen = new THREE.Mesh(
+      new THREE.BoxGeometry(3.6, 0.8, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0x14b8a6, emissive: 0x14b8a6, emissiveIntensity: 0.7 })
+    );
+    screen.position.set(hw - 3.2, 1.6, 0.72);
+    group.add(consoleBox, screen);
+  } else if (intr.role === 'front_shop') {
+    for (let i = -2; i <= 2; i++) {
+      const washer = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 1.2), flatMat(0xe2e8f0, 0.4, 0.3));
+      washer.position.set(-hw + 2.2, 0.6, i * 2.0);
+      group.add(washer);
+    }
+  } else if (intr.role === 'hideout') {
+    // Stash Vault & Terminal inside Hideout Garage Bay 1
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.1, 1.4), flatMat(0x334155, 0.6, 0.3));
+    desk.position.set(0, 0.55, hd - 2.6);
+    const monitor = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.75, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.75 })
+    );
+    monitor.position.set(0, 1.45, hd - 2.6);
+    group.add(desk, monitor);
+  }
+
+  return group;
+}
+
+function createBuildingMesh(b: BuildingDef): THREE.Group {
+  if (b.interior) return createHollowInteriorBuilding(b);
+
+  const group = new THREE.Group();
+  group.position.set(b.x, b.baseY, b.z);
+
+  const bodyGeo = new THREE.BoxGeometry(b.width, b.height, b.depth);
+  const bodyMat = flatMat(b.color, 0.84, 0.06);
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.position.y = b.height * 0.5;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+
+  const lobbyH = Math.min(3.2, b.height * 0.45);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.14, lobbyH, b.depth + 0.14), flatMat(0x3a3e45, 0.88, 0.1));
+  plinth.position.y = lobbyH * 0.5;
+  plinth.receiveShadow = true;
+  group.add(plinth);
+
+  if (b.height >= 10) {
+    const winMat = flatMat(0x283542, 0.35, 0.35);
+    for (let y = 5.2; y < b.height - 2.2; y += 4.2) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.12, 1.55, b.depth + 0.12), winMat);
+      band.position.y = y;
+      group.add(band);
+    }
+  }
+
+  if (b.accentColor) {
+    const bandH = b.roofDriveable ? 0.55 : 1.1;
+    const accent = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.22, bandH, b.depth + 0.22), flatMat(b.accentColor, 0.45, 0.2));
+    accent.position.y = b.height - bandH * 0.5 - 0.15;
+    group.add(accent);
+  }
+
+  if (b.crownHeight && b.crownInset && !b.roofDriveable) {
+    const cw = Math.max(4, b.width - b.crownInset * 2);
+    const cd = Math.max(4, b.depth - b.crownInset * 2);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(cw, b.crownHeight, cd), bodyMat);
+    crown.position.y = b.height + b.crownHeight * 0.5;
+    crown.castShadow = true;
+    crown.receiveShadow = true;
+    group.add(crown);
+
+    if (b.hasHelipad) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(Math.min(cw, cd) * 0.28, Math.min(cw, cd) * 0.34, 24),
+        flatMat(b.accentColor ?? 0xe6b43c, 0.6)
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = b.height + b.crownHeight + 0.03;
+      group.add(ring);
+    }
+  }
+
+  if (b.roofDriveable) {
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(b.width - 0.8, 0.04, b.depth - 0.8), flatMat(0x52575e, 0.9, 0.05));
+    pad.position.y = b.height + 0.02;
+    pad.receiveShadow = true;
+    group.add(pad);
+  } else if (b.hasRoofDetails && !b.crownHeight) {
+    const hvacMat = flatMat(0x6e747c, 0.75, 0.2);
+    const box1 = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.6, 2.8), hvacMat);
+    box1.position.set(-b.width * 0.22, b.height + 0.8, -b.depth * 0.15);
+    const box2 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 2.2), hvacMat);
+    box2.position.set(b.width * 0.2, b.height + 0.6, b.depth * 0.18);
+    group.add(box1, box2);
+  }
+
+  return group;
+}
+
+function createStreetGantryMesh(g: StreetGantryDef): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(g.x, g.baseY, g.z);
+  group.rotation.y = g.yaw;
+
+  const steelMat = flatMat(0x475569, 0.55, 0.5);
+  const hw = g.spanWidth * 0.5;
+  for (const sx of [-hw, hw]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.55, g.height, 0.55), steelMat);
+    leg.position.set(sx, g.height * 0.5, 0);
+    leg.castShadow = true;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.35, 1.1), flatMat(0x6b7280, 0.88));
+    foot.position.set(sx, 0.175, 0);
+    group.add(leg, foot);
+  }
+
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(g.spanWidth + 0.6, 0.45, 0.45), steelMat);
+  beam.position.set(0, g.height, 0);
+  group.add(beam);
+
+  const hexStr = `#${g.color.toString(16).padStart(6, '0')}`;
+  const tex = createSignTexture(g.label, g.sublabel, hexStr);
+  const boardMat = tex
+    ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.1 })
+    : flatMat(g.color, 0.5, 0.15);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(Math.min(14, g.spanWidth - 2.5), 2.3, 0.28), boardMat);
+  board.position.set(0, g.height - 0.1, 0);
+  board.castShadow = true;
+  group.add(board);
+
+  return group;
+}
+
+function createScaffoldingBridgeMesh(br: BridgeDef): THREE.Group {
+  const group = new THREE.Group();
+  const undersideY = br.topY - br.thickness;
+  const steelMat = flatMat(0x4b5563, 0.6, 0.45);
+  const deckMat = flatMat(br.color, 0.8, 0.25);
+  const railMat = flatMat(br.railColor, 0.45, 0.2);
+  const plankMat = flatMat(0x8c7355, 0.88, 0.05);
+
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX, br.thickness, br.widthZ), deckMat);
+  deck.position.set(br.x, undersideY + br.thickness * 0.5, br.z);
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  group.add(deck);
+
+  for (let i = 0; i < 9; i++) {
+    const px = br.x - br.lengthX * 0.44 + (i / 8) * br.lengthX * 0.88;
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.03, br.widthZ - 0.7), i % 2 === 0 ? plankMat : flatMat(0x7c6549, 0.88, 0.05));
+    plank.position.set(px, br.topY + 0.015, br.z);
+    group.add(plank);
+  }
+
+  const railH = 0.95;
+  for (const side of [-1, 1]) {
+    const rz = br.z + side * (br.widthZ * 0.5 - 0.14);
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX, 0.12, 0.12), railMat);
+    topBar.position.set(br.x, br.topY + railH, rz);
+    const midBar = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX, 0.09, 0.09), railMat);
+    midBar.position.set(br.x, br.topY + railH * 0.52, rz);
+    const kickPlate = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX, 0.18, 0.14), railMat);
+    kickPlate.position.set(br.x, br.topY + 0.09, rz);
+    group.add(topBar, midBar, kickPlate);
+
+    for (let i = 0; i < 6; i++) {
+      const px = br.x - br.lengthX * 0.46 + (i / 5) * br.lengthX * 0.92;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, railH, 0.12), steelMat);
+      post.position.set(px, br.topY + railH * 0.5, rz);
+      group.add(post);
+    }
+  }
+
+  for (const endSide of [-1, 1]) {
+    const gx = br.x + endSide * (br.lengthX * 0.44);
+    const archH = 3.4;
+    for (const side of [-1, 1]) {
+      const gz = br.z + side * (br.widthZ * 0.5 - 0.14);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, archH, 0.18), railMat);
+      leg.position.set(gx, br.topY + archH * 0.5, gz);
+      group.add(leg);
+    }
+    const header = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, br.widthZ), railMat);
+    header.position.set(gx, br.topY + archH, br.z);
+    group.add(header);
+  }
+
+  const towerH = undersideY - br.groundY;
+  for (const sx of br.stanchionXs) {
+    const zNorth = br.z - br.widthZ * 0.5 + 0.18;
+    const zSouth = br.z + br.widthZ * 0.5 - 0.18;
+    for (const sz of [zNorth, zSouth]) {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.28, 0.75), flatMat(0x7c7d7f, 0.9));
+      foot.position.set(sx, br.groundY + 0.14, sz);
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, towerH, 0.32), steelMat);
+      col.position.set(sx, br.groundY + towerH * 0.5, sz);
+      col.castShadow = true;
+      group.add(foot, col);
+    }
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, br.widthZ), steelMat);
+    tie.position.set(sx, undersideY - 0.17, br.z);
+    group.add(tie);
+    const braceLen = Math.hypot(br.widthZ - 0.4, towerH * 0.45);
+    const braceAngle = Math.atan2(towerH * 0.45, br.widthZ - 0.4);
+    for (const dir of [-1, 1]) {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, braceLen), railMat);
+      brace.position.set(sx, br.groundY + towerH * 0.68, br.z);
+      brace.rotation.x = dir * braceAngle;
+      group.add(brace);
+    }
+  }
+
+  return group;
+}
+
+/**
+ * Renders a City Exit Bridge spanning the Harbor Canal with towering Green/Red Status Light Gantry
+ * and deployable Police Roadblock Barricades!
+ */
+function createCityExitBridgeMesh(br: BridgeDef): { group: THREE.Group; handle: BridgeVisualHandle } {
+  const group = new THREE.Group();
+  const deckMat = flatMat(br.color, 0.9, 0.05);
+  const concreteMat = flatMat(0x8a8f98, 0.88, 0.08);
+  const steelMat = flatMat(0x374151, 0.55, 0.5);
+
+  // Flush bridge road deck (top strictly at y = 0.015 matching roads!)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX, br.thickness, br.widthZ), deckMat);
+  deck.position.set(br.x, -br.thickness * 0.5 + 0.015, br.z);
+  deck.receiveShadow = true;
+  group.add(deck);
+
+  // Center yellow dashed markings across bridge
+  const lineMat = flatMat(0xd9be6c, 0.7);
+  for (let dz = -12; dz <= 12; dz += 8) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.014, 4.2), lineMat);
+    dash.position.set(br.x, 0.032, br.z + dz);
+    group.add(dash);
+  }
+
+  // Concrete side jersey barriers
+  for (const side of [-1, 1]) {
+    const bx = br.x + side * (br.lengthX * 0.5 - 0.32);
+    const barrier = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.05, br.widthZ), concreteMat);
+    barrier.position.set(bx, 0.525, br.z);
+    barrier.castShadow = true;
+    group.add(barrier);
+  }
+
+  // Underwater concrete bridge piers grounded into harbor bed
+  for (const pz of [br.z - 9, br.z + 9]) {
+    for (const side of [-1, 1]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.6, 3.2, 2.0), concreteMat);
+      pier.position.set(br.x + side * (br.lengthX * 0.38), -2.4, pz);
+      group.add(pier);
+    }
+  }
+
+  // TOWERING 14m-TALL SKYLINE STATUS LIGHT GANTRY (visible from 250m+ away!)
+  const gz = br.gantryZ ?? br.z;
+  const gantryH = 14.0;
+  const hw = br.lengthX * 0.5 + 0.3;
+  for (const side of [-1, 1]) {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(0.9, gantryH, 0.9), steelMat);
+    tower.position.set(br.x + side * hw, gantryH * 0.5, gz);
+    tower.castShadow = true;
+    group.add(tower);
+  }
+  const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX + 1.8, 0.9, 0.9), steelMat);
+  crossBeam.position.set(br.x, gantryH, gz);
+  group.add(crossBeam);
+
+  // Bridge Name Signboard
+  const tex = createSignTexture(br.name, 'CITY EXIT -> OUTSKIRTS', '#0f2942');
+  const signMat = tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 }) : flatMat(0x0f2942);
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX - 1.5, 2.4, 0.35), signMat);
+  signBoard.position.set(br.x, gantryH - 2.0, gz);
+  group.add(signBoard);
+
+  // Bright Glowing Status Light Bar (Green = Open, Flashing Red = Blocked!)
+  const statusBarMat = new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x22c55e,
+    emissiveIntensity: 1.15,
+    flatShading: true,
+  });
+  const statusBar = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX + 0.4, 1.1, 1.1), statusBarMat);
+  statusBar.position.set(br.x, gantryH + 1.1, gz);
+  group.add(statusBar);
+
+  // Deployable Police Roadblock Barricade (toggled visible when blocked!)
+  const barricadeGroup = new THREE.Group();
+  barricadeGroup.position.set(br.x, 0, gz);
+  const blockCount = 4;
+  for (let i = 0; i < blockCount; i++) {
+    const bx = -br.lengthX * 0.36 + (i / (blockCount - 1)) * br.lengthX * 0.72;
+    const jersey = new THREE.Mesh(
+      new THREE.BoxGeometry(3.1, 1.15, 0.9),
+      flatMat(i % 2 === 0 ? 0xdc2626 : 0xf8fafc, 0.55)
+    );
+    jersey.position.set(bx, 0.575, 0);
+    jersey.castShadow = true;
+    barricadeGroup.add(jersey);
+  }
+  barricadeGroup.visible = false;
+  group.add(barricadeGroup);
+
+  return { group, handle: { statusBarMat, barricadeGroup } };
+}
+
+export function buildCityScene(city: CityConfig): BuiltCityScene {
+  const root = new THREE.Group();
+  const safeZoneRings: THREE.Mesh[] = [];
+  const secretBeacons: THREE.Mesh[] = [];
+  const bridgeHandles = new Map<string, BridgeVisualHandle>();
+
+  const fullW = city.worldHalfX * 2 + 40;
+
+  // 1. TWO-ZONE GROUND SLABS separated cleanly by the Harbor Canal (z in [canalMinZ, canalMaxZ])
+  const cityDepth = city.canalMinZ - (-city.worldHalfZ - 20);
+  const cityGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, cityDepth), flatMat(0x9a9992, 0.94, 0.02));
+  cityGround.position.set(0, -1.2, -city.worldHalfZ - 20 + cityDepth * 0.5);
+  cityGround.receiveShadow = true;
+  root.add(cityGround);
+
+  const outskirtsDepth = city.worldHalfZ + 20 - city.canalMaxZ;
+  const outskirtsGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, outskirtsDepth), flatMat(0xb2a996, 0.95, 0.02));
+  outskirtsGround.position.set(0, -1.2, city.canalMaxZ + outskirtsDepth * 0.5);
+  outskirtsGround.receiveShadow = true;
+  root.add(outskirtsGround);
+
+  // Harbor Canal Blue Water Plane (strictly tucked inside perimeter seawalls)
+  const canalWater = new THREE.Mesh(
+    new THREE.BoxGeometry(city.worldHalfX * 2, 0.6, city.canalMaxZ - city.canalMinZ + 4),
+    flatMat(0x285e82, 0.25, 0.25)
+  );
+  canalWater.position.set(0, city.waterY - 0.3, (city.canalMinZ + city.canalMaxZ) * 0.5);
+  root.add(canalWater);
+
+  // Canal Landing Apron stripe on South Outskirts Shore opposite Secret Canal Stunt Crossing (x=62, z=104..116)
+  const landingPad = new THREE.Mesh(new THREE.BoxGeometry(14, 0.04, 12), flatMat(0x22c55e, 0.7));
+  landingPad.position.set(62, 0.02, 110);
+  landingPad.receiveShadow = true;
+  root.add(landingPad);
+
+  // Perimeter boundary curb
+  const wallMat = flatMat(0x6d7075, 0.88, 0.06);
+  const bx = city.worldHalfX;
+  const bz = city.worldHalfZ;
+  for (const pw of [
+    { x: 0, z: -bz, w: bx * 2, d: 2.0 },
+    { x: 0, z: bz, w: bx * 2, d: 2.0 },
+    { x: -bx, z: 0, w: 2.0, d: bz * 2 },
+    { x: bx, z: 0, w: 2.0, d: bz * 2 },
+  ]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(pw.w, 1.6, pw.d), wallMat);
+    m.position.set(pw.x, 0.8, pw.z);
+    root.add(m);
+  }
+
+  // 2. Asphalt road network + center dashed markings
+  const roadMat = flatMat(0x363a42, 0.92, 0.04);
+  const lineMat = flatMat(0xd9be6c, 0.7, 0.05);
+  for (const road of city.roads) {
+    const rMesh = new THREE.Mesh(new THREE.BoxGeometry(road.width, 0.025, road.depth), roadMat);
+    rMesh.position.set(road.x, 0.0125, road.z);
+    rMesh.receiveShadow = true;
+    root.add(rMesh);
+
+    if (road.orientation === 'ns') {
+      for (let z = road.z - road.depth * 0.47; z < road.z + road.depth * 0.47; z += 11) {
+        if (Math.abs(z + 132) < 10 || Math.abs(z + 44) < 11 || Math.abs(z - 48) < 10 || Math.abs(z - 124) < 10) continue;
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.012, 4.4), lineMat);
+        dash.position.set(road.x, 0.032, z);
+        root.add(dash);
+      }
+    } else {
+      for (let x = road.x - road.width * 0.48; x < road.x + road.width * 0.48; x += 11) {
+        if (Math.abs(x) < 11 || Math.abs(Math.abs(x) - 120) < 10) continue;
+        const dash = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.012, 0.26), lineMat);
+        dash.position.set(x, 0.032, road.z);
+        root.add(dash);
+      }
+    }
+  }
+
+  // Parking Garage Concrete Pad + Single-Polygon Yellow Guidance Arrows + Entrance Header
+  const garageFloor = new THREE.Mesh(new THREE.BoxGeometry(24, 0.03, 40), flatMat(0x7c7b76, 0.92, 0.04));
+  garageFloor.position.set(34, 0.015, -82);
+  garageFloor.receiveShadow = true;
+  root.add(garageFloor);
+
+  const arrowMat = flatMat(0xf5b700, 0.55, 0.1);
+  const arrowShape = new THREE.Shape();
+  arrowShape.moveTo(-0.32, 1.2);
+  arrowShape.lineTo(0.32, 1.2);
+  arrowShape.lineTo(0.32, -0.35);
+  arrowShape.lineTo(0.85, -0.35);
+  arrowShape.lineTo(0, -1.45);
+  arrowShape.lineTo(-0.85, -0.35);
+  arrowShape.lineTo(-0.32, -0.35);
+  arrowShape.closePath();
+  const arrowGeo = new THREE.ShapeGeometry(arrowShape);
+  arrowGeo.rotateX(-Math.PI / 2);
+
+  const paintArrow = (x: number, y: number, z: number, yaw: number) => {
+    const mesh = new THREE.Mesh(arrowGeo, arrowMat);
+    mesh.position.set(x, y + 0.025, z);
+    mesh.rotation.y = yaw;
+    root.add(mesh);
+  };
+  paintArrow(26, 0.02, -66, Math.PI);
+  paintArrow(34, 4.0, -96, Math.PI / 2);
+  paintArrow(42, 4.0, -93, 0);
+  paintArrow(34, 8.0, -68, -Math.PI / 2);
+  paintArrow(30, 8.0, -86, Math.PI);
+  paintArrow(40, 8.0, -95, Math.PI / 2);
+
+  const signBack = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.9, 0.22), flatMat(0x1d4ed8, 0.45, 0.15));
+  signBack.position.set(26.0, 7.2, -62.02);
+  const signStripe = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.18, 0.25), flatMat(0xf5b700, 0.4, 0.15));
+  signStripe.position.set(26.0, 6.9, -62.02);
+  root.add(signBack, signStripe);
+
+  // 3. Street Gantries
+  for (const g of city.gantries) {
+    root.add(createStreetGantryMesh(g));
+  }
+
+  // 4. Buildings (solid towers + 5 hollow walkable Hero Interiors)
+  for (const b of city.buildings) {
+    root.add(createBuildingMesh(b));
+  }
+
+  // 5. Garage Decks, Pillars, Parapets
+  for (const d of city.decks) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(d.width, d.thickness, d.depth), flatMat(d.color, 0.88, 0.05));
+    slab.position.set(d.x, d.topY - d.thickness * 0.5, d.z);
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    root.add(slab);
+  }
+  for (const p of city.pillars) {
+    const h = p.topY - p.baseY;
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(p.width, h, p.depth), flatMat(p.color, 0.85, 0.08));
+    pil.position.set(p.x, p.baseY + h * 0.5, p.z);
+    pil.castShadow = true;
+    pil.receiveShadow = true;
+    root.add(pil);
+  }
+  for (const para of city.parapets) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(para.width, para.height, para.depth), flatMat(para.color, 0.86, 0.06));
+    wall.position.set(para.x, para.baseY + para.height * 0.5, para.z);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    root.add(wall);
+  }
+
+  // 6. Ramps
+  for (const r of city.ramps) {
+    root.add(createSolidRampMesh(r));
+  }
+
+  // 7. Bridges (Service Bridge + 3 City Exit Bridges)
+  for (const br of city.bridges) {
+    if (br.kind === 'service') {
+      root.add(createScaffoldingBridgeMesh(br));
+    } else {
+      const built = createCityExitBridgeMesh(br);
+      root.add(built.group);
+      bridgeHandles.set(br.id, built.handle);
+    }
+  }
+
+  // 8. Corporate Safe Zones
+  for (const sz of city.safeZones) {
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(sz.radius, sz.radius + 0.3, 0.12, 24), flatMat(0x2a2f38, 0.7, 0.25));
+    pad.position.set(sz.x, sz.baseY + 0.06, sz.z);
+    root.add(pad);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(sz.radius - 0.2, 0.14, 8, 28),
+      new THREE.MeshStandardMaterial({ color: sz.color, emissive: sz.color, emissiveIntensity: 0.55, flatShading: true })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(sz.x, sz.baseY + 0.18, sz.z);
+    root.add(ring);
+    safeZoneRings.push(ring);
+  }
+
+  // 9. Freight / Chop Shop / Recycling / Front Business Ground Pads
+  for (const fn of city.freightNodes) {
+    const col = fn.kind === 'chop_shop' ? 0xf97316 : fn.kind === 'recycling' ? 0x22c55e : fn.kind === 'taxi_stand' ? 0xfacc15 : 0x38bdf8;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(fn.radius * 0.72, fn.radius * 0.9, 24),
+      new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(fn.x, fn.baseY + 0.04, fn.z);
+    root.add(ring);
+  }
+
+  for (const fb of city.frontBusinesses) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(2.2, 2.8, 20),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(fb.x, fb.baseY + 0.04, fb.z);
+    root.add(ring);
+  }
+
+  // 10. Secret Rooftop Stash Beacons
+  for (const st of city.secretTriggers) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.7, 0.1, 8, 20),
+      new THREE.MeshStandardMaterial({ color: 0xf5b700, emissive: 0xf5b700, emissiveIntensity: 0.7, flatShading: true })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(st.x, st.baseY + 0.14, st.z);
+    root.add(ring);
+    secretBeacons.push(ring);
+  }
+
+  // 11. Props
+  for (const prop of city.props) {
+    if (prop.kind === 'lamp') {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, prop.height, 6), flatMat(prop.color, 0.7, 0.4));
+      pole.position.set(prop.x, prop.baseY + prop.height * 0.5, prop.z);
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.22, 0.45),
+        new THREE.MeshStandardMaterial({ color: 0xffe4a0, emissive: 0xffc864, emissiveIntensity: 0.65, flatShading: true })
+      );
+      head.position.set(prop.x, prop.baseY + prop.height, prop.z);
+      root.add(pole, head);
+    } else if (prop.kind === 'table') {
+      const top = new THREE.Mesh(new THREE.BoxGeometry(prop.width, 0.12, prop.depth), flatMat(prop.color, 0.85));
+      top.position.set(prop.x, prop.baseY + prop.height - 0.06, prop.z);
+      root.add(top);
+      const legH = prop.height - 0.12;
+      for (const lx of [-1, 1]) {
+        for (const lz of [-1, 1]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, legH, 0.1), flatMat(0x2f343a, 0.7, 0.3));
+          leg.position.set(prop.x + lx * (prop.width * 0.44), prop.baseY + legH * 0.5, prop.z + lz * (prop.depth * 0.4));
+          root.add(leg);
+        }
+      }
+    } else {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(prop.width, prop.height, prop.depth), flatMat(prop.color, 0.82, 0.12));
+      mesh.position.set(prop.x, prop.baseY + prop.height * 0.5, prop.z);
+      mesh.rotation.y = prop.yaw;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      root.add(mesh);
+    }
+  }
+
+  // 12. Dynamic 3D Modular Racks inside Hideout Bay 1 (x=-54, z=152)
+  const rackGroup = new THREE.Group();
+  root.add(rackGroup);
+  let lastRackSig = '';
+  const updateRacks = (racks: HideoutRackState[]) => {
+    const sig = racks.map((r) => `${r.id}:${r.outputReady}`).join('|');
+    if (sig === lastRackSig) return;
+    lastRackSig = sig;
+    while (rackGroup.children.length > 0) rackGroup.remove(rackGroup.children[0]);
+
+    for (const r of racks) {
+      const col = r.slotIndex % 3;
+      const row = Math.floor(r.slotIndex / 3);
+      const rx = -60 + col * 6.0;
+      const rz = 156 - row * 4.5;
+      const color = r.kind === 'money_printer' ? 0x16a34a : r.kind === 'disk_cloner' ? 0x0ea5e9 : 0xf59e0b;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.0, 1.1), flatMat(0x272b33, 0.6, 0.4));
+      frame.position.set(rx, 1.0, rz);
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 0.24, 1.15),
+        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: r.outputReady > 0 ? 1.2 : 0.45 })
+      );
+      led.position.set(rx, 1.65, rz);
+      rackGroup.add(frame, led);
+    }
+  };
+
+  // 13. Dynamic Contract & Waypoint Beacons
+  const makeBeacon = (color: number) => {
+    const g = new THREE.Group();
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.9, 22, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+    );
+    beam.position.y = 11;
+    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.12, 8, 24), new THREE.MeshBasicMaterial({ color }));
+    baseRing.rotation.x = Math.PI / 2;
+    baseRing.position.y = 0.15;
+    g.add(beam, baseRing);
+    g.visible = false;
+    return g;
+  };
+  const contractBeacon = makeBeacon(0xe6b43c);
+  const waypointBeacon = makeBeacon(0x38bdf8);
+  root.add(contractBeacon, waypointBeacon);
+
+  return { root, safeZoneRings, secretBeacons, contractBeacon, waypointBeacon, bridgeHandles, rackGroup, updateRacks };
+}

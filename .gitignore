@@ -1,0 +1,26 @@
+# Dependencies & build output
+node_modules/
+dist/
+.vite/
+.vite-temp/
+
+# Unrelated local workspace projects (NEVER commit)
+guild-and-ledger/
+
+# Local caches & logs
+src/game/graphify-out/
+graphify-out/cache/
+graphify-out/.graphify_*
+*.log
+npm-debug.log*
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

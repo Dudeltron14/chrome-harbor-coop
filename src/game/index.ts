@@ -1,0 +1,448 @@
+import * as THREE from 'three';
+import type { DebugAngleId, DebugTargetId, GameModeId, PlayerInput } from './data/types';
+import { CameraRig } from './render/cameraRig';
+import {
+  createAgentRig,
+  createItemRig,
+  createRemotePeerRig,
+  createVehicleRig,
+  syncAgentRig,
+  syncItemRig,
+  syncVehicleRig,
+  type AgentRig,
+  type ItemRig,
+  type VehicleRig,
+} from './render/entityMeshes';
+import { GameHUD } from './render/hud';
+import { buildCityScene } from './render/sceneBuilder';
+import { createEmptyPlayerInput } from './sim/botAI';
+import { GameSimulation } from './sim/simulation';
+
+declare global {
+  interface Window {
+    __SUBROSA_DEBUG__?: {
+      setVerificationView: (target: DebugTargetId | null, angle?: DebugAngleId) => void;
+      setHudVisible: (visible: boolean) => void;
+      setMode: (mode: GameModeId) => void;
+      setHeat: (heat: number) => void;
+      toggleMap: (open: boolean) => void;
+      teleportLocalCar: (x: number, y: number, z: number, yaw?: number) => void;
+      getSpatialReport: () => unknown;
+      getStateSummary: () => unknown;
+      renderNow: () => void;
+    };
+  }
+}
+
+export function mountCorporateGame(container: HTMLElement): () => void {
+  const params = new URLSearchParams(window.location.search);
+  const roomId = params.get('room') || 'goldmen-bay-01';
+  const wsUrl = params.get('ws') || undefined;
+  const showDebug = params.get('debug') === '1';
+
+  // 1. Initialize Simulation
+  const sim = new GameSimulation(roomId, wsUrl);
+
+  // 2. Three.js WebGL Renderer with warm golden-hour corporate atmosphere
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xc9d6df);
+  scene.fog = new THREE.FogExp2(0xc9d6df, 0.0018);
+
+  const hemi = new THREE.HemisphereLight(0xe6f0fa, 0x918a7e, 1.08);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight(0xfff3db, 1.75);
+  sun.position.set(-95, 145, 115);
+  sun.castShadow = true;
+  sun.shadow.mapSize.width = 2048;
+  sun.shadow.mapSize.height = 2048;
+  sun.shadow.camera.near = 10;
+  sun.shadow.camera.far = 480;
+  const d = 230;
+  sun.shadow.camera.left = -d;
+  sun.shadow.camera.right = d;
+  sun.shadow.camera.top = d;
+  sun.shadow.camera.bottom = -d;
+  sun.shadow.bias = -0.0004;
+  scene.add(sun);
+
+  const fillLight = new THREE.DirectionalLight(0xa5d2ff, 0.6);
+  fillLight.position.set(110, 65, -90);
+  scene.add(fillLight);
+
+  // 3. Build Two-Zone Bay Map from declarative CityConfig
+  const cityScene = buildCityScene(sim.city);
+  scene.add(cityScene.root);
+
+  // 4. Camera Rig & Diegetic HUD
+  const cameraRig = new CameraRig((container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight));
+  const hud = new GameHUD(
+    container,
+    sim.city,
+    {
+      onSelectMode: (mode) => sim.setMode(mode, true),
+      onToggleCamera: () => {
+        const m = cameraRig.togglePlayMode();
+        sim.modes.pushEvent(`Camera: ${m.toUpperCase()} VIEW`, 'info');
+      },
+      onProvokeChase: () => sim.provokeBotChase(),
+      onSetDebugCamera: (target, angle) => cameraRig.setVerificationView(target, angle),
+      onPhoneNegotiate: (haggle, spotId) => sim.phoneNegotiateDeal(haggle, spotId),
+      onPhoneWash: () => sim.phoneSyndicateWash(5000),
+      onAcceptFreight: () => sim.hideoutAcceptFreightJob(),
+      onBuyTool: (tool) => sim.hideoutBuyTool(tool),
+      onBuySidearm: () => sim.hideoutBuySidearm(),
+      onBuyDecoyCase: () => sim.hideoutBuyFakeBriefcase(),
+      onBuyRack: (kind) => sim.hideoutBuyRack(kind),
+      onBuyFront: (frontId) => sim.hideoutBuyFront(frontId),
+      onLaunderFront: () => sim.hideoutLaunderViaFront(5000),
+      onUpgradeEstate: () => sim.hideoutUpgradeRealEstate(),
+      onHireAiFleet: () => sim.hideoutHireAiFleet(),
+      onToggleSmuggling: () => sim.hideoutToggleSmuggling(),
+      onRepairRespray: () => sim.hideoutRepairAndRespray(),
+      onEquipRamBumper: () => sim.hideoutEquipRamBumper(),
+      onPayDebt: () => sim.payDebt(),
+      onEndDay: () => sim.hideoutEndDayAndPayRent(),
+      onPinWaypoint: (wp) => sim.setPinnedWaypoint(wp),
+    },
+    showDebug
+  );
+
+  const vehicleRigs = new Map<string, VehicleRig>();
+  const agentRigs = new Map<string, AgentRig>();
+  const itemRigs = new Map<string, ItemRig>();
+  const peerMeshes = new Map<string, THREE.Group>();
+
+  // 5. Keyboard + Mouse-Look Input Tracking
+  const keys = new Set<string>();
+  const edgePress = new Set<string>();
+  let mouseLookX = 0;
+  let mouseLookY = 0;
+  let fireRequested = false;
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const code = e.code;
+    if (!keys.has(code)) {
+      edgePress.add(code);
+      if (code === 'KeyC') cameraRig.togglePlayMode();
+      if (code === 'KeyH') hud.toggleHelp();
+      if (code === 'KeyV') hud.toggleDebugBar();
+      if (code === 'KeyP') hud.togglePhone();
+      if (code === 'KeyU') hud.toggleHideout();
+      if (code === 'KeyM') {
+        // Hold-M glance while driving doesn't steal steering; tap-M toggles full interactive map!
+        if (sim.getLocalVehicle() && Math.abs(sim.getLocalVehicle()!.speed) > 4) {
+          hud.toggleMap(true, true);
+        } else {
+          hud.toggleMap();
+        }
+      }
+      if (code === 'Escape') {
+        hud.toggleMap(false);
+        hud.togglePhone(false);
+        hud.toggleHideout(false);
+      }
+    }
+    keys.add(code);
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.code === 'KeyM' && hud.mapGlance) hud.toggleMap(false);
+    keys.delete(e.code);
+  };
+  const onMouseMove = (e: MouseEvent) => {
+    if (document.pointerLockElement === renderer.domElement || (e.buttons & 2) !== 0) {
+      mouseLookX += e.movementX;
+      mouseLookY += e.movementY;
+    }
+  };
+  const onMouseDown = (e: MouseEvent) => {
+    if (e.target !== renderer.domElement || hud.isAnyModalBlockingPointer()) return;
+    if (e.button === 0) {
+      if (!sim.getLocalVehicle()) {
+        if (document.pointerLockElement !== renderer.domElement) {
+          renderer.domElement.requestPointerLock?.();
+        } else {
+          fireRequested = true;
+        }
+      }
+    }
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('mousemove', onMouseMove);
+  renderer.domElement.addEventListener('mousedown', onMouseDown);
+
+  const onResize = () => {
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    renderer.setSize(w, h);
+    cameraRig.setAspect(w / h);
+  };
+  window.addEventListener('resize', onResize);
+
+  const readInput = (): PlayerInput => {
+    const inp = createEmptyPlayerInput();
+    const modalBlocks = hud.phoneOpen || hud.hideoutOpen;
+    if (!modalBlocks) {
+      if (keys.has('KeyW') || keys.has('ArrowUp')) inp.throttle += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) inp.throttle -= 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) {
+        inp.steer -= 1;
+        inp.strafe -= 1;
+      }
+      if (keys.has('KeyD') || keys.has('ArrowRight')) {
+        inp.steer += 1;
+        inp.strafe += 1;
+      }
+      inp.lookDeltaX = mouseLookX;
+      inp.lookDeltaY = mouseLookY;
+      inp.handbrake = keys.has('Space');
+      inp.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
+      inp.sprint = inp.boost;
+      inp.shiftUp = edgePress.has('KeyQ');
+      inp.shiftDown = edgePress.has('KeyZ');
+      inp.enterExitVehicle = edgePress.has('KeyF');
+      inp.interact = edgePress.has('KeyE');
+      inp.drop = edgePress.has('KeyG');
+      inp.trade = edgePress.has('KeyT');
+      inp.packBriefcase = edgePress.has('KeyB');
+      inp.inspectBriefcase = edgePress.has('KeyI');
+      inp.toggleMask = edgePress.has('KeyX');
+      inp.fireSidearm = fireRequested || (!sim.getLocalVehicle() && edgePress.has('Space'));
+      inp.recover = edgePress.has('KeyR');
+      inp.lockCar = edgePress.has('KeyK');
+      if (edgePress.has('Digit1')) inp.selectSlot = 0;
+      if (edgePress.has('Digit2')) inp.selectSlot = 1;
+      if (edgePress.has('Digit3')) inp.selectSlot = 2;
+    }
+    mouseLookX = 0;
+    mouseLookY = 0;
+    fireRequested = false;
+    edgePress.clear();
+    return inp;
+  };
+
+  const syncSceneMeshes = () => {
+    const snap = sim.getSnapshot();
+
+    // Sync vehicles
+    const activeVehIds = new Set(snap.vehicles.map((v) => v.id));
+    for (const [id, rig] of vehicleRigs) {
+      if (!activeVehIds.has(id)) {
+        scene.remove(rig.root);
+        vehicleRigs.delete(id);
+      }
+    }
+    for (const v of snap.vehicles) {
+      let rig = vehicleRigs.get(v.id);
+      if (!rig) {
+        rig = createVehicleRig(v);
+        scene.add(rig.root);
+        vehicleRigs.set(v.id, rig);
+      }
+      syncVehicleRig(rig, v, sim.elapsedSec);
+    }
+
+    // Sync agents
+    const activeAgentIds = new Set(snap.agents.map((a) => a.id));
+    for (const [id, rig] of agentRigs) {
+      if (!activeAgentIds.has(id)) {
+        scene.remove(rig.root);
+        agentRigs.delete(id);
+      }
+    }
+    for (const a of snap.agents) {
+      let rig = agentRigs.get(a.id);
+      if (!rig) {
+        rig = createAgentRig(a.suitColor, a.tieColor);
+        scene.add(rig.root);
+        agentRigs.set(a.id, rig);
+      }
+      syncAgentRig(rig, a, cameraRig.isFirstPersonInterior);
+    }
+
+    // Sync physical items (including openable briefcases!)
+    const activeItemIds = new Set(snap.items.map((i) => i.id));
+    for (const [id, rig] of itemRigs) {
+      if (!activeItemIds.has(id)) {
+        scene.remove(rig.root);
+        itemRigs.delete(id);
+      }
+    }
+    for (const item of snap.items) {
+      let rig = itemRigs.get(item.id);
+      if (!rig) {
+        rig = createItemRig(item);
+        scene.add(rig.root);
+        itemRigs.set(item.id, rig);
+      }
+      syncItemRig(rig, item, snap.items);
+    }
+
+    // Sync remote multiplayer peers
+    const activePeerIds = new Set(snap.peers.map((p) => p.peerId));
+    for (const [id, mesh] of peerMeshes) {
+      if (!activePeerIds.has(id)) {
+        scene.remove(mesh);
+        peerMeshes.delete(id);
+      }
+    }
+    for (const peer of snap.peers) {
+      let mesh = peerMeshes.get(peer.peerId);
+      if (!mesh) {
+        mesh = createRemotePeerRig(peer);
+        scene.add(mesh);
+        peerMeshes.set(peer.peerId, mesh);
+      }
+      mesh.position.set(peer.pos.x, peer.pos.y, peer.pos.z);
+      mesh.rotation.y = peer.yaw;
+    }
+
+    // Sync City Exit Bridge Status Light Gantries (Green = Open, Flashing Red = Blocked!)
+    for (const [bridgeId, handle] of cityScene.bridgeHandles) {
+      const blocked = snap.career.blockedBridgeIds.includes(bridgeId);
+      handle.barricadeGroup.visible = blocked;
+      if (blocked) {
+        const pulse = Math.sin(sim.elapsedSec * 9) > 0 ? 1.6 : 0.45;
+        handle.statusBarMat.color.setHex(0xef4444);
+        handle.statusBarMat.emissive.setHex(0xef4444);
+        handle.statusBarMat.emissiveIntensity = pulse;
+      } else {
+        handle.statusBarMat.color.setHex(0x22c55e);
+        handle.statusBarMat.emissive.setHex(0x22c55e);
+        handle.statusBarMat.emissiveIntensity = 1.05;
+      }
+    }
+
+    // Sync 3D Modular Hideout Racks inside Bay 1
+    cityScene.updateRacks(snap.career.racks);
+
+    for (const r of cityScene.safeZoneRings) r.rotation.z = sim.elapsedSec * 0.7;
+    for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
+
+    const contract = snap.hud.activeContract;
+    if (contract && !contract.completed) {
+      const spot = sim.city.dealSpots.find((s) => s.id === contract.dealSpotId);
+      if (spot) {
+        cityScene.contractBeacon.visible = true;
+        cityScene.contractBeacon.position.set(spot.x, spot.baseY, spot.z);
+      }
+    } else {
+      cityScene.contractBeacon.visible = false;
+    }
+
+    if (snap.career.pinnedWaypoint) {
+      cityScene.waypointBeacon.visible = true;
+      cityScene.waypointBeacon.position.set(snap.career.pinnedWaypoint.x, 0, snap.career.pinnedWaypoint.z);
+    } else {
+      cityScene.waypointBeacon.visible = false;
+    }
+
+    hud.update(snap);
+  };
+
+  const renderOnce = () => {
+    syncSceneMeshes();
+    cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], 1 / 60);
+    renderer.render(scene, cameraRig.camera);
+  };
+
+  window.__SUBROSA_DEBUG__ = {
+    setVerificationView: (target, angle = 'approach') => {
+      cameraRig.setVerificationView(target, angle);
+      renderOnce();
+    },
+    setHudVisible: (visible) => {
+      hud.setVisible(visible);
+      renderOnce();
+    },
+    setMode: (mode) => {
+      sim.setMode(mode, false);
+      renderOnce();
+    },
+    setHeat: (heat) => {
+      sim.career.heat = 0;
+      sim.addHeat(heat, 'Debug heat test');
+      renderOnce();
+    },
+    toggleMap: (open) => {
+      hud.toggleMap(open);
+      renderOnce();
+    },
+    teleportLocalCar: (x, y, z, yaw = Math.PI) => {
+      const v = sim.getLocalVehicle() ?? sim.vehicles[0];
+      if (v) {
+        v.pos = { x, y, z };
+        v.vel = { x: 0, y: 0, z: 0 };
+        v.yaw = yaw;
+        v.pitch = 0;
+        v.roll = 0;
+        renderOnce();
+      }
+    },
+    getSpatialReport: () => sim.spatialReport,
+    getStateSummary: () => {
+      const s = sim.getSnapshot();
+      return {
+        mode: s.hud.mode,
+        spatialPassed: sim.spatialReport.passed,
+        vehicles: s.vehicles.length,
+        agents: s.agents.length,
+        items: s.items.length,
+        district: s.currentDistrict,
+        heat: s.career.heat,
+        blockedBridges: s.career.blockedBridgeIds,
+      };
+    },
+    renderNow: renderOnce,
+  };
+
+  const urlTarget = params.get('verifyTarget') as DebugTargetId | null;
+  const urlAngle = (params.get('verifyAngle') as DebugAngleId | null) || 'approach';
+  if (params.get('hideHud') === '1') hud.setVisible(false);
+  if (urlTarget) cameraRig.setVerificationView(urlTarget, urlAngle);
+
+  let rafId = 0;
+  let lastTime = performance.now();
+  let accumulator = 0;
+  const FIXED_DT = 1 / 60;
+
+  const frame = (now: number) => {
+    rafId = requestAnimationFrame(frame);
+    const frameDt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    accumulator += frameDt;
+    while (accumulator >= FIXED_DT) {
+      sim.step(readInput(), FIXED_DT);
+      accumulator -= FIXED_DT;
+    }
+    syncSceneMeshes();
+    cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], frameDt);
+    renderer.render(scene, cameraRig.camera);
+  };
+
+  renderOnce();
+  rafId = requestAnimationFrame(frame);
+
+  return () => {
+    cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('mousemove', onMouseMove);
+    renderer.domElement.removeEventListener('mousedown', onMouseDown);
+    window.removeEventListener('resize', onResize);
+    sim.dispose();
+    renderer.dispose();
+    container.innerHTML = '';
+  };
+}
