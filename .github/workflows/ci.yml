@@ -28,5 +28,8 @@ jobs:
       - name: Spatial & geometry validation
         run: npm run verify:spatial
 
+      - name: Agent playtest scenarios
+        run: npm run test:scenarios
+
       - name: Production build
         run: npm run build

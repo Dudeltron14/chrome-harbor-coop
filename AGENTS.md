@@ -33,6 +33,7 @@
    - `npm run typecheck` — must pass with 0 TypeScript errors.
    - `npm run verify:spatial` — must pass with **0 spatial errors** (building overlaps, ramp crests, bridge clearances, spawns).
    - `npm run build` — must produce a clean Vite production bundle.
+   - `npm run test:scenarios` — headless gameplay scenarios must all pass.
 4. **No Direct Pushes to `main`:**
    - `main` is branch-protected. Always work on a feature branch (e.g., `feat/m1-cyberpunk-retheme`, `fix/plane-cargo-balance`) and open a Pull Request.
 5. **No Secrets or Local Machine Paths:**
@@ -63,6 +64,14 @@ src/
       spatialValidator.ts     # Automated geometry/clearance/ramp invariant checker
       runSpatialCheck.ts      # CLI runner for `npm run verify:spatial`
       math.ts                 # Vector/angle helpers
+    harness/
+      agentHarness.ts         # Headless AgentHarness: observe / press / hold / goto autopilot / cheats
+      commands.ts             # JSON command protocol + CLI parser
+      server.ts, client.ts    # `npm run agent:serve` persistent session + `npm run agent -- <cmd>` CLI
+      scenarios.ts            # `npm run test:scenarios` playable regression tests
+      look/                   # `npm run look` Look & Listen: model contact sheets, UI/scene screenshots, sound spectrograms (Playwright)
+    audio/
+      sfxBank.ts              # Procedural Web Audio SFX registry (plays live + renders offline for analysis)
     modes/
       economy.ts              # Clean/Dirty cash, bills, Loan Shark Debt, fronts, hideout upgrades, localStorage save
       sandbox.ts              # Unified Sandbox session: HUD event log + stunt-jump records (only mode)
@@ -82,6 +91,8 @@ src/
 - **`docs/DESIGN_DECISIONS.md`** — Full Architecture Decision Records (ADR-001 through ADR-011) capturing every decision from the pivot interview, including the file-by-file Legacy Cut List.
 - **`docs/ROADMAP.md`** — The 3 Playable Milestones with checklists and acceptance criteria.
 - **`CONTRIBUTING.md`** — Branching, Pull Request rules, and CI workflow.
+- **`docs/AGENT_SKILLS.md`** — Project skills in `.claude/skills/` (grill-me, grill-with-docs, gauntlet-loop, earshot, real-sound, …) and how to use each.
+- **`docs/AGENT_PLAYTEST.md`** — Headless agent harness: play the game from the CLI (`npm run agent:serve` + `npm run agent -- <cmd>`) and run playable scenario tests (`npm run test:scenarios`). `npm run look` lets agents see models/UI/scenes and analyse sounds. Project skill: `.claude/skills/playtest-chrome-harbor/`.
 
 ---
 

@@ -241,6 +241,14 @@ export class GameHUD {
     this.root.style.display = visible ? 'block' : 'none';
   }
 
+  public isHelpOpen(): boolean {
+    return this.helpVisible;
+  }
+
+  public isDebugBarOpen(): boolean {
+    return this.debugVisible;
+  }
+
   public toggleHelp(): void {
     this.helpVisible = !this.helpVisible;
     this.helpModal.style.display = this.helpVisible ? 'block' : 'none';
