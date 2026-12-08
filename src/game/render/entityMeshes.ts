@@ -464,6 +464,50 @@ export function createAgentRig(suitColor: number, tieColor: number): AgentRig {
   return { root, leftLeg, rightLeg, leftArm, rightArm, body, maskMesh };
 }
 
+/**
+ * See-through silhouette for the local player: wherever a car, wall or prop stands between the lens and the
+ * body, the hidden part of the character is drawn as a dithered warm-yellow cut-out instead of vanishing
+ * (the occluder itself stays solid, no whole-vehicle fade). Each silhouette fragment is nudged 1.8 m toward
+ * the lens along its own view ray (same screen position), so the character's own limbs and whatever it carries
+ * never trigger it and only real occluders in front do.
+ */
+const OCCLUDED_SILHOUETTE_MAT = new THREE.ShaderMaterial({
+  uniforms: { color: { value: new THREE.Color(0xffd23f) } },
+  vertexShader: `
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      mv.xyz += normalize(-mv.xyz) * 1.8;
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    uniform vec3 color;
+    void main() {
+      vec2 cell = floor(gl_FragCoord.xy * 0.5);
+      if (mod(cell.x + cell.y, 2.0) > 0.5) discard;
+      gl_FragColor = vec4(color, 1.0);
+    }`,
+  depthFunc: THREE.GreaterDepth,
+  depthWrite: false,
+  fog: false,
+});
+
+export function addOccludedSilhouette(rig: AgentRig): void {
+  if (rig.root.userData.hasSilhouette) return;
+  rig.root.userData.hasSilhouette = true;
+  const meshes: THREE.Mesh[] = [];
+  rig.root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  for (const m of meshes) {
+    const sil = new THREE.Mesh(m.geometry, OCCLUDED_SILHOUETTE_MAT);
+    sil.castShadow = false;
+    sil.receiveShadow = false;
+    sil.renderOrder = 50; // after every opaque occluder has written depth
+    sil.raycast = () => {};
+    m.add(sil);
+  }
+}
+
 export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = false): void {
   rig.root.visible = a.alive && a.vehicleId === null && !(a.isLocal && hideLocalInFPS);
   if (!rig.root.visible) return;

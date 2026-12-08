@@ -938,7 +938,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     marker.rotation.y = t * 1.4;
     const dist = Math.hypot(wp.x - from.x, wp.z - from.z);
     // Standing on the pad: thin the neon column and fence right down so the cargo and dock read through them.
-    const near = Math.min(1, Math.max(0.1, (dist - 2.5) / 10));
+    const near = Math.min(1, Math.max(0.1, (dist - 3) / 20));
     (beamOuter.material as THREE.MeshBasicMaterial).opacity = 0.3 * near;
     (beamCore.material as THREE.MeshBasicMaterial).opacity = 0.75 * near;
     (padFence.material as THREE.MeshBasicMaterial).opacity = 0.42 * Math.max(0.25, near);

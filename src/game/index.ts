@@ -3,6 +3,7 @@ import type { DebugAngleId, DebugTargetId, PlayerInput } from './data/types';
 import { CameraRig } from './render/cameraRig';
 import { easeObjectFade, OCCLUDER_ALPHA } from './render/occlusionFade';
 import {
+  addOccludedSilhouette,
   createAgentRig,
   createItemRig,
   createRemotePeerRig,
@@ -287,6 +288,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       let rig = agentRigs.get(a.id);
       if (!rig) {
         rig = createAgentRig(a.suitColor, a.tieColor);
+        if (a.isLocal) addOccludedSilhouette(rig);
         scene.add(rig.root);
         agentRigs.set(a.id, rig);
       }

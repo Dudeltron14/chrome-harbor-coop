@@ -116,7 +116,8 @@ async function freight(d: Driver): Promise<string[]> {
   await d.wait(0.8);
 
   await d.caption('Back in the van: deliver to the docks');
-  must(await d.goto(vanId, { radius: 2.5 }), 'walk back to van');
+  // Agents are pushed out of car bodies, so a van's centre is ~3 m from where you can stand at its side.
+  must(await d.goto(vanId, { radius: 3.6 }), 'walk back to van');
   await press('enter_exit');
   await d.wait(0.5);
   const before = (await obs()).wallet.clean;
