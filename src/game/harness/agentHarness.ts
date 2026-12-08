@@ -102,6 +102,8 @@ export interface HarnessOptions {
   /** Seed Math.random for reproducible runs (raids, item spills, peer ids) */
   seed?: number;
   roomId?: string;
+  /** Attach to an existing (e.g. live in-browser) simulation instead of creating one */
+  sim?: GameSimulation;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -143,23 +145,30 @@ export class AgentHarness {
   public sim: GameSimulation;
   private seenEventIds = new Set<number>();
   private readonly roomId: string;
+  private readonly attached: boolean;
 
   constructor(opts: HarnessOptions = {}) {
     if (opts.seed !== undefined) Math.random = seededRandom(opts.seed);
     this.roomId = opts.roomId ?? `agent-harness-${Date.now()}`;
-    this.sim = new GameSimulation(this.roomId);
+    this.attached = Boolean(opts.sim);
+    this.sim = opts.sim ?? new GameSimulation(this.roomId);
   }
 
   /** Start a fresh session (new career, world respawned) */
   public reset(seed?: number): void {
     if (seed !== undefined) Math.random = seededRandom(seed);
-    this.sim.dispose();
-    this.sim = new GameSimulation(this.roomId);
+    if (this.attached) {
+      // The renderer holds this sim instance — respawn the world in place instead of replacing it
+      this.sim.resetWorld();
+    } else {
+      this.sim.dispose();
+      this.sim = new GameSimulation(this.roomId);
+    }
     this.seenEventIds.clear();
   }
 
   public dispose(): void {
-    this.sim.dispose();
+    if (!this.attached) this.sim.dispose();
   }
 
   // ---------------------------------------------------------------------------

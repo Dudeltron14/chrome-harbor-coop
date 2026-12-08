@@ -17,6 +17,10 @@ import { GameHUD } from './render/hud';
 import { buildCityScene } from './render/sceneBuilder';
 import { createEmptyPlayerInput } from './sim/botAI';
 import { GameSimulation } from './sim/simulation';
+import { AgentHarness } from './harness/agentHarness';
+import { runCommand, type CommandResponse, type HarnessCommand } from './harness/commands';
+
+export type HudPanelId = 'phone' | 'hideout' | 'map' | 'help' | 'debug';
 
 declare global {
   interface Window {
@@ -30,6 +34,12 @@ declare global {
       getSpatialReport: () => unknown;
       getStateSummary: () => unknown;
       renderNow: () => void;
+      /** Freeze real-time sim stepping (rendering continues) — for deterministic captures */
+      setPaused: (paused: boolean) => void;
+      /** Run an agent-harness command (see src/game/harness/commands.ts) against the live sim */
+      runCommand: (cmd: HarnessCommand) => CommandResponse;
+      /** Open exactly one HUD panel (or close all with null) */
+      openPanel: (panel: HudPanelId | null) => void;
     };
   }
 }
@@ -388,6 +398,24 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
       };
     },
     renderNow: renderOnce,
+    setPaused: (p) => {
+      paused = p;
+      renderOnce();
+    },
+    runCommand: (cmd) => {
+      agentHarness ??= new AgentHarness({ sim });
+      const res = runCommand(agentHarness, cmd);
+      renderOnce();
+      return res;
+    },
+    openPanel: (panel) => {
+      hud.togglePhone(panel === 'phone');
+      hud.toggleHideout(panel === 'hideout');
+      hud.toggleMap(panel === 'map');
+      if (hud.isHelpOpen() !== (panel === 'help')) hud.toggleHelp();
+      if (hud.isDebugBarOpen() !== (panel === 'debug')) hud.toggleDebugBar();
+      renderOnce();
+    },
   };
 
   const urlTarget = params.get('verifyTarget') as DebugTargetId | null;
@@ -396,6 +424,8 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
   if (urlTarget) cameraRig.setVerificationView(urlTarget, urlAngle);
 
   let rafId = 0;
+  let paused = params.get('paused') === '1';
+  let agentHarness: AgentHarness | null = null;
   let lastTime = performance.now();
   let accumulator = 0;
   const FIXED_DT = 1 / 60;
@@ -405,6 +435,7 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
     const frameDt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     accumulator += frameDt;
+    if (paused) accumulator = 0;
     while (accumulator >= FIXED_DT) {
       sim.step(readInput(), FIXED_DT);
       accumulator -= FIXED_DT;
