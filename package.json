@@ -8,7 +8,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "verify:spatial": "tsx src/game/sim/runSpatialCheck.ts"
+    "verify:spatial": "tsx src/game/sim/runSpatialCheck.ts",
+    "agent:serve": "tsx src/game/harness/server.ts",
+    "agent": "tsx src/game/harness/client.ts",
+    "test:scenarios": "tsx src/game/harness/scenarios.ts"
   },
   "dependencies": {
     "three": "^0.174.0"
