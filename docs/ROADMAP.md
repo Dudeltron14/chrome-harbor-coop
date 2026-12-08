@@ -1,4 +1,4 @@
-# Development Roadmap (`chrome-harbor-coop`)
+# Development Roadmap (`harbor-heat-86`)
 
 > **Guiding Principle:** *"Play Your Way"* — every milestone must compile cleanly, pass `npm run verify:spatial` (0 errors), and be immediately playable with 1–3 friends.
 

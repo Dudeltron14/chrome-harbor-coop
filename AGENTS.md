@@ -1,4 +1,4 @@
-# AGENTS.md — AI Agent & Co-Developer Handbook (`chrome-harbor-coop`)
+# AGENTS.md — AI Agent & Co-Developer Handbook (`harbor-heat-86`)
 
 > **Read this file first before modifying any code.**
 > This repository is co-developed by a small group of friends (<8 players) and their AI coding agents. All architectural rules, locked design decisions, and milestone boundaries are documented here so every agent stays aligned.
