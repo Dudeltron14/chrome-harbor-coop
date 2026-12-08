@@ -40,10 +40,37 @@ npm run build           # Production Vite bundle
 
 ## Project Status
 
-We are in **Milestone 1** of our 3-Milestone Roadmap. The legacy Sub Rosa / MMO code is gone; the game is one unified **Harbor Heat Sandbox**.
+We are in **Milestone 1** of the 3-milestone roadmap. The legacy Sub Rosa / MMO code is gone, and the game is one unified Harbor Heat sandbox. Right now we are **fixing and polishing what is already in the game** before adding new features.
 
-- **Playable now:** Two-Zone Bay Map (Outskirts Garage Bays, Harbor Canal, 3 Exit Bridges w/ Green/Red Status Gantries, Secret Canal Stunt Crossing, Multi-Level Parking Garage → Scaffolding Bridge → Rooftop Sky-Ramp), 5 vehicle classes, walkable interiors, `[M]` Scouting Map + Top Compass Bar, Burner Phone (`[P]`), Hideout Terminal (`[U]`), freight/recycling/night-cab jobs, chop shop, 4 tiered heists, hideout racks, Clean/Dirty cash with rent & Loan Shark Debt, the Chrome Alley **Fence** (sell stash crates) and hideout cash drop, police heat & bridge roadblocks, rival street gangs, and local room sync. District, gang, and debt names are placeholders.
-- **Next up (Milestone 1):** Corner GPS minimap (ADR-011), expand to **8 personal Garage Bays**, add **Schedule I** loops (Burner-Deck orders, alley dead-drops, nighttime curfew bonus, front business laundering, NPC runners/techs), and add **Cartel Pilots Wanted** arcade smuggler aircraft + cargo weight physics.
+### Playable now
+Two-zone bay map (Outskirts garage bays, harbor canal, 3 exit bridges with green/red gantries, canal stunt crossing, parking garage to rooftop sky-ramp), walkable interiors, a 1980s day/night cycle, Burner Phone `[P]`, Hideout Terminal `[U]`, `[M]` Scouting Map + compass bar, and these jobs: freight (van + trunk loading), City Hall community-service litter pickup, night-cab, chop shop, 4 tiered heists, the Fence, police heat and bridge roadblocks, rival gangs, Clean/Dirty cash with rent and Loan Shark Debt, and local room sync. You start with a sedan. Smuggling is disabled for now. District, gang and debt names are placeholders.
+
+### In progress — pick one up!
+Look for the **`help wanted`** label. Comment on an issue before you start so two people don't build the same thing.
+
+| Area | Issue |
+|---|---|
+| Visual pass: context-driven 1980s HUD | [#29](https://github.com/Dudeltron14/harbor-heat-86/issues/29) |
+| Visual pass: camera framing & occlusion | [#30](https://github.com/Dudeltron14/harbor-heat-86/issues/30) |
+| Visual pass: speed feel, cargo & payout feedback | [#31](https://github.com/Dudeltron14/harbor-heat-86/issues/31) |
+| Visual pass: distinct 1980s vehicle models | [#32](https://github.com/Dudeltron14/harbor-heat-86/issues/32) |
+| Visual pass: street set dressing & pedestrians | [#33](https://github.com/Dudeltron14/harbor-heat-86/issues/33) |
+| Freight balance, tuning & job variety | [#27](https://github.com/Dudeltron14/harbor-heat-86/issues/27) |
+| Heist system | [#20](https://github.com/Dudeltron14/harbor-heat-86/issues/20) |
+| Money washing & fronts (replaces burner-phone wash) | [#21](https://github.com/Dudeltron14/harbor-heat-86/issues/21) |
+| AI fleet (and smuggling later) | [#22](https://github.com/Dudeltron14/harbor-heat-86/issues/22) |
+| Rooftop & mezzanine stashes | [#23](https://github.com/Dudeltron14/harbor-heat-86/issues/23) |
+| Hideout cyber bench | [#24](https://github.com/Dudeltron14/harbor-heat-86/issues/24) |
+| Multiplayer (2–3 friends online) | [#25](https://github.com/Dudeltron14/harbor-heat-86/issues/25) |
+| Taxi mode: medallion, AI travelers, GPS fares | [#26](https://github.com/Dudeltron14/harbor-heat-86/issues/26) |
+
+Also open: the corner GPS minimap (ADR-011, its own PR) and locking ADR-012 (1980s style + name). Later-milestone ideas live in [`docs/ROADMAP.md`](docs/ROADMAP.md) and wait until the list above is done.
+
+### How to help
+1. Read [`AGENTS.md`](AGENTS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+2. Branch off `main` (`feat/<short-name>`); never push straight to `main`.
+3. Before opening a PR, run `npm run typecheck`, `npm run verify:spatial` (0 errors), `npm run build` and `npm run test:scenarios`.
+4. Use `npm run look` / `npm run record -- freight` to capture screenshots or video for your PR.
 
 ---
 
