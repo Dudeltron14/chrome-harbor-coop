@@ -108,6 +108,9 @@ export class CameraRig {
   private fovTarget = BASE_FOV;
   /** Smoothed 0..1 speed factor driving the chase boom stretch, look-ahead and FOV. */
   private chaseSpeedK = 0;
+  /** Speed / impact camera shake: running phase and the current amplitude (metres), applied after the pose. */
+  private shakeTime = 0;
+  private shakeAmp = 0;
   /** Vehicle framed by the trunk-loading shot and which rear corner the lens sits at (+1 right, -1 left). */
   private trunkShotId: string | null = null;
   private trunkSide = 1;
@@ -790,7 +793,12 @@ export class CameraRig {
         const ahead = 12 + vehL * 0.6 + sk * 14;
         targetPos.set(localVehicle.pos.x - vFwdX * dist, localVehicle.pos.y + height, localVehicle.pos.z - vFwdZ * dist);
         targetLook.set(localVehicle.pos.x + vFwdX * ahead, localVehicle.pos.y - 0.5 + sk * 0.4, localVehicle.pos.z + vFwdZ * ahead);
-        this.fovTarget = BASE_FOV + sk * 5;
+        // Speed feel: the lens opens up with speed (and a little more on boost) and a faint road shake creeps
+        // in near top speed; a hard hit kicks the shake briefly.
+        this.fovTarget = BASE_FOV + sk * 10 + (localVehicle.boosting ? 4 : 0);
+        const shakeTarget = 0.035 * sk * sk * (localVehicle.grounded ? 1 : 0.3) + 0.16 * Math.min(1, localVehicle.impactFlash) + (localVehicle.boosting ? 0.02 : 0);
+        this.shakeAmp += (shakeTarget - this.shakeAmp) * (1 - Math.exp(-(shakeTarget > this.shakeAmp ? 14 : 4) * dt));
+        this.shakeTime += dt;
         // Teleports, respawns and resets snap instead of sweeping the lens across town.
         const smooth = prevFrame !== 'chase' || this.currentPos.distanceToSquared(targetPos) > SNAP_DIST_SQ ? 1 : 1 - Math.exp(-7.5 * dt);
         this.currentPos.lerp(targetPos, smooth);
@@ -826,6 +834,14 @@ export class CameraRig {
       this.scratch.copy(this.currentLook);
       this.scratch.y += (1 - this.boomFrac) * 2.2;
       this.applyPose(this.resolvedPos, this.scratch, this.pivot, dt, prevFrame !== 'chase');
+      if (this.shakeAmp > 0.002) {
+        // Layered sines (not random) so the shake is smooth and identical between live play and captures
+        const t = this.shakeTime;
+        const a = this.shakeAmp;
+        // offset in the lens's own right/up axes so the horizon jitters, not the world
+        this.camera.translateX((Math.sin(t * 23.1) * 0.6 + Math.sin(t * 37.7 + 1.3) * 0.4) * a);
+        this.camera.translateY((Math.sin(t * 29.3 + 0.7) * 0.6 + Math.sin(t * 47.9 + 2.1) * 0.4) * a);
+      }
       return;
     }
     // Driver and first-person views cut (the lens is inside the cab or the head).

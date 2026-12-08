@@ -18,6 +18,15 @@ export interface VehicleRig {
   sirenBarL?: THREE.MeshStandardMaterial;
   sirenBarR?: THREE.MeshStandardMaterial;
   chassisMat: THREE.MeshStandardMaterial;
+  /**
+   * Rear-bottom-centre of the cargo space (child of bodyGroup, +Z = forward into the hold). Trunk cargo is
+   * drawn from here: in a van/truck doorway behind the barn doors, or just under a car's trunk lid.
+   */
+  cargoAnchor: THREE.Group;
+  cargoStyle: 'doors' | 'lid';
+  /** Tailpipe tip and rear tyre contact points in vehicle-local space (for exhaust / dust particles). */
+  exhaustLocal: THREE.Vector3;
+  rearWheelLocal: THREE.Vector3[];
 }
 
 export interface AgentRig {
@@ -33,6 +42,8 @@ export interface AgentRig {
 
 export interface ItemRig {
   root: THREE.Group;
+  /** Local-space bounds of the model at rest (for seating it in a trunk or on a floor). */
+  bounds: THREE.Box3;
   lidPivot?: THREE.Group;
   innerContentsGroup?: THREE.Group;
   lastContentsSig?: string;
@@ -264,6 +275,24 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     if (wp.front) frontWheelPivots.push(pivot);
   }
 
+  // Cargo anchor: barn-door vehicles show their load in the doorway, lid cars just under the trunk deck.
+  const cargoAnchor = new THREE.Group();
+  const cargoStyle: 'doors' | 'lid' = v.archetype === 'van' || v.archetype === 'truck' ? 'doors' : 'lid';
+  // (doorway cargo sits just proud of the dark hold panel (0.022 m behind the body), resting on the sill)
+  if (v.archetype === 'van') cargoAnchor.position.set(0, wheelR + 0.06, -l * 0.5 - 0.085);
+  else if (v.archetype === 'truck') cargoAnchor.position.set(0, lowerY + lowerH * 0.5 + 0.02, -0.82 - (l - 1.9) * 0.5 - 0.085);
+  else cargoAnchor.position.set(0, lowerY + lowerH * 0.5, -l * 0.5 + 0.22);
+  bodyGroup.add(cargoAnchor);
+
+  // Chrome tailpipe poking out under the rear bumper (exhaust puffs come from its tip)
+  const exhaustLocal = new THREE.Vector3(-w * 0.3, wheelR - 0.1, -l * 0.5 - 0.2);
+  const pipeGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.3, 6);
+  pipeGeo.rotateX(Math.PI / 2);
+  const pipe = new THREE.Mesh(pipeGeo, chromeMat);
+  pipe.position.set(exhaustLocal.x, exhaustLocal.y, exhaustLocal.z + 0.13);
+  bodyGroup.add(pipe);
+  const rearWheelLocal = [new THREE.Vector3(-trackX, 0.08, -axleZ - wheelR * 0.4), new THREE.Vector3(trackX, 0.08, -axleZ - wheelR * 0.4)];
+
   return {
     root,
     bodyGroup,
@@ -277,6 +306,10 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     sirenBarL,
     sirenBarR,
     chassisMat,
+    cargoAnchor,
+    cargoStyle,
+    exhaustLocal,
+    rearWheelLocal,
   };
 }
 
@@ -563,9 +596,46 @@ export function createItemRig(item: ItemEntity): ItemRig {
     goldTop.position.y = 0.18;
     root.add(bag, goldTop);
   } else if (item.kind === 'freight_pallet') {
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.65, 0.85), flatMat(0x9a7b4f, 0.88));
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.12, 0.88), flatMat(0xf97316, 0.5));
-    root.add(crate, strap);
+    // Wooden shipping pallet with strapped cartons. Pivot sits 0.14 m above the pallet's feet (the sim's rest
+    // height), so a pallet on the ground stands on it instead of sinking in.
+    const wood = flatMat(0xb08752, 0.92, 0.02);
+    const woodDark = flatMat(0x7d5a33, 0.95, 0.02);
+    for (const z of [-0.38, 0, 0.38]) {
+      const runner = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.09, 0.13), woodDark);
+      runner.position.set(0, -0.095, z);
+      root.add(runner);
+    }
+    for (const x of [-0.36, -0.18, 0, 0.18, 0.36]) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.9), wood);
+      slat.position.set(x, -0.03, 0);
+      slat.castShadow = true;
+      root.add(slat);
+    }
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.32, 0.84), flatMat(0xc89b62, 0.9, 0.02));
+    lower.position.y = 0.15;
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.27, 0.8), flatMat(0xd9b47c, 0.9, 0.02));
+    upper.position.y = 0.445;
+    lower.castShadow = true;
+    upper.castShadow = true;
+    root.add(lower, upper);
+    const strapMat = flatMat(0xff7a3d, 0.5, 0.05);
+    for (const x of [-0.22, 0.22]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.62, 0.86), strapMat);
+      band.position.set(x, 0.29, 0);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.82), strapMat);
+      top.position.set(x, 0.59, 0);
+      root.add(band, top);
+    }
+    // Shipping labels on both ends: white card with a hot-pink freight stripe
+    const labelMat = flatMat(0xf6f1e7, 0.7, 0);
+    const stripeMat = flatMat(0xff4f9a, 0.6, 0);
+    for (const side of [-1, 1]) {
+      const label = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.17, 0.012), labelMat);
+      label.position.set(0, 0.16, side * 0.426);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.045, 0.014), stripeMat);
+      stripe.position.set(0, 0.2, side * 0.427);
+      root.add(label, stripe);
+    }
   } else if (item.kind === 'garbage_bag') {
     const bag = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), flatMat(0x1e293b, 0.75, 0.15));
     root.add(bag);
@@ -576,7 +646,7 @@ export function createItemRig(item: ItemEntity): ItemRig {
     root.add(slide, grip);
   }
 
-  return { root };
+  return { root, bounds: new THREE.Box3().setFromObject(root) };
 }
 
 export function syncItemRig(rig: ItemRig, item: ItemEntity, _allItems?: ItemEntity[]): void {

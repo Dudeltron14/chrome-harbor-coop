@@ -16,6 +16,8 @@ import {
   type VehicleRig,
 } from './render/entityMeshes';
 import { GameHUD } from './render/hud';
+import { FeedbackFx } from './render/feedbackFx';
+import { bindAudioUnlock } from './audio/sfxPlayer';
 import { buildCityScene } from './render/sceneBuilder';
 import { createPostFx, createSkyDome, createTimeOfDayLighting } from './render/atmosphere';
 import { gameHours } from './modes/economy';
@@ -139,6 +141,9 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     },
     showDebug
   );
+
+  const feedbackFx = new FeedbackFx(scene, container);
+  bindAudioUnlock();
 
   const vehicleRigs = new Map<string, VehicleRig>();
   const agentRigs = new Map<string, AgentRig>();
@@ -312,6 +317,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       }
       syncItemRig(rig, item, snap.items);
     }
+    // Carry / trunk placement, pickup + load cues, payout popup, exhaust and tyre puffs
+    feedbackFx.update(snap, sim.elapsedSec, itemRigs, vehicleRigs, cameraRig.camera.position);
 
     // Sync remote multiplayer peers
     const activePeerIds = new Set(snap.peers.map((p) => p.peerId));
@@ -376,6 +383,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], 1 / 60);
     skyDome.position.copy(cameraRig.camera.position);
     hud.updateObjectiveMarker(cameraRig.camera);
+    feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
     updateLighting();
     postFx.render();
   };
@@ -395,6 +403,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     },
     setHudVisible: (visible) => {
       hud.setVisible(visible);
+      feedbackFx.setVisible(visible);
       renderOnce();
     },
     resetWorld: () => {
@@ -458,7 +467,10 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   const urlTarget = params.get('verifyTarget') as DebugTargetId | null;
   const urlAngle = (params.get('verifyAngle') as DebugAngleId | null) || 'approach';
-  if (params.get('hideHud') === '1') hud.setVisible(false);
+  if (params.get('hideHud') === '1') {
+    hud.setVisible(false);
+    feedbackFx.setVisible(false);
+  }
   if (urlTarget) cameraRig.setVerificationView(urlTarget, urlAngle);
 
   let rafId = 0;
@@ -483,6 +495,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], frameDt);
     skyDome.position.copy(cameraRig.camera.position);
     hud.updateObjectiveMarker(cameraRig.camera);
+    feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
     updateLighting();
     postFx.render();
   };
