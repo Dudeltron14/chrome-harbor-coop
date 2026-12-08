@@ -758,6 +758,8 @@ export class GameSimulation {
           false
         );
       }
+      // Rear doors latch shut once a driven vehicle pulls away (nobody drives with the cargo doors swinging).
+      if (v.trunkOpen && v.driverId && Math.abs(v.speed) > 2.5) v.trunkOpen = false;
     }
 
     // 3. Vehicle-to-vehicle collisions (ram damage, item spill, freight integrity)
@@ -1074,6 +1076,11 @@ export class GameSimulation {
     if (!local.vehicleId) {
       const trunkCar = findNearestVehicleRearTrunk(local, this.vehicles);
       if (trunkCar) {
+        // Turn to face the open bay: the player loads into the doors, not with their back to them.
+        const back = VEHICLE_ARCHETYPES[trunkCar.archetype].length * 0.5;
+        const doorX = trunkCar.pos.x - Math.sin(trunkCar.yaw) * back;
+        const doorZ = trunkCar.pos.z - Math.cos(trunkCar.yaw) * back;
+        if (Math.hypot(doorX - local.pos.x, doorZ - local.pos.z) > 0.3) local.yaw = Math.atan2(doorX - local.pos.x, doorZ - local.pos.z);
         const res = loadOrUnloadVehicleTrunk(local, trunkCar, this.items);
         this.sandbox.pushEvent(res.message, res.ok ? 'gold' : 'alert');
         return;

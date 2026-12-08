@@ -207,6 +207,38 @@ export function collectOccludingVehicles(
 }
 
 /**
+ * Adds to `out` every vehicle whose body is within `maxGap` metres (horizontally) of the lens and ahead of it
+ * along `viewDir`: a car that close fills a corner of the frame and clutters the shot even when it hides
+ * nothing, so the renderer ghosts it.
+ */
+export function collectForegroundVehicles(
+  world: CameraCollisionWorld,
+  lens: { x: number; y: number; z: number },
+  viewDir: { x: number; z: number },
+  maxGap: number,
+  out: Set<string>,
+  ignoreVehicleId: string | null = null
+): void {
+  const vl = Math.hypot(viewDir.x, viewDir.z) || 1;
+  for (const v of world.getVehicles()) {
+    if (v.id === ignoreVehicleId) continue;
+    const dx = lens.x - v.pos.x;
+    const dz = lens.z - v.pos.z;
+    if (dx * dx + dz * dz > 100) continue;
+    const L = toVehicleLocal(v);
+    if (!L) continue;
+    // The lens must be above the street side of the roof line to see the car as foreground at all.
+    if (lens.y > v.pos.y + L.h + 4) continue;
+    const lx = Math.abs(dx * L.rx + dz * L.rz) - L.hw;
+    const lz = Math.abs(dx * L.fx + dz * L.fz) - L.hl;
+    if (Math.hypot(Math.max(0, lx), Math.max(0, lz)) > maxGap) continue;
+    // Ahead of the lens (centre in front of the camera plane).
+    if ((-dx * viewDir.x - dz * viewDir.z) / vl < 0.3) continue;
+    out.add(v.id);
+  }
+}
+
+/**
  * Horizontal gap (metres) between point `p` and the nearest vehicle body footprint (a lens hovering over a
  * roof still sees mostly roof). 0 when inside a footprint; Infinity when none is within 10 m.
  */
