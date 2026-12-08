@@ -826,15 +826,21 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   // 13. Dynamic Waypoint Beacon
   const makeBeacon = (color: number) => {
     const g = new THREE.Group();
+    // Tall additive light column (ignores fog) so the current objective reads from across the bay
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.9, 22, 8, 1, true),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.CylinderGeometry(0.5, 1.3, 70, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
     );
-    beam.position.y = 11;
-    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.12, 8, 24), new THREE.MeshBasicMaterial({ color }));
+    beam.position.y = 35;
+    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.14, 8, 24), new THREE.MeshBasicMaterial({ color, fog: false }));
     baseRing.rotation.x = Math.PI / 2;
     baseRing.position.y = 0.15;
-    g.add(beam, baseRing);
+    // Floating low-poly diamond (bobs + spins in the render loop via its name)
+    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(1.1, 0), new THREE.MeshBasicMaterial({ color: 0xffd23f, fog: false }));
+    marker.scale.set(1, 1.6, 1);
+    marker.position.y = 6;
+    marker.name = 'wpMarker';
+    g.add(beam, baseRing, marker);
     g.visible = false;
     return g;
   };
