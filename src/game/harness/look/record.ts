@@ -234,7 +234,7 @@ async function main(): Promise<void> {
 
   const outDir = path.resolve('agent-captures', 'video');
   mkdirSync(outDir, { recursive: true });
-  const server = await createServer({ root: process.cwd(), logLevel: 'error', server: { port: 5290, strictPort: false, host: '127.0.0.1' } });
+  const server = await createServer({ root: process.cwd(), logLevel: 'error', server: { port: 5290, strictPort: false, host: '127.0.0.1', hmr: false, watch: null } }); // no reloads if sources change mid-recording
   await server.listen();
   const base = (server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5290/').replace(/\/$/, '');
   const browser = await launch(headed);
