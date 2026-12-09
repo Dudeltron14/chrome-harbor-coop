@@ -820,7 +820,8 @@ export const CITY_CONFIG: CityConfig = {
       buildingId: PLACEMENTS.front_laundromat.siteId,
       ...resolvePlacementPosition('front_laundromat'),
       costClean: 7500,
-      launderRate: 0.9,
+      launderRate: 0.9, // best rate, busiest counter: the most scrutiny
+      raidRiskPerDrop: 0.12,
       dailyCleanRevenue: 1800,
     },
     {
@@ -832,6 +833,7 @@ export const CITY_CONFIG: CityConfig = {
       ...resolvePlacementPosition('front_pawn'),
       costClean: 10500,
       launderRate: 0.85,
+      raidRiskPerDrop: 0.08,
       dailyCleanRevenue: 2600,
     },
     {
@@ -842,7 +844,8 @@ export const CITY_CONFIG: CityConfig = {
       buildingId: PLACEMENTS.front_respray.siteId,
       ...resolvePlacementPosition('front_respray'),
       costClean: 9000,
-      launderRate: 0.82,
+      launderRate: 0.82, // lowest rate, but cars come and go: the quietest front
+      raidRiskPerDrop: 0.04,
       dailyCleanRevenue: 1600,
     },
   ],

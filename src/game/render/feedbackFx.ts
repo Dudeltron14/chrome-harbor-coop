@@ -1035,7 +1035,7 @@ export class FeedbackFx {
     let kicker = 'PAYDAY';
     let detail = '';
     if (ev) {
-      const head = ev.text.split(/[!:]|\+\$/)[0].trim();
+      const head = ev.text.split(/[!:]|\+\$/)[0].replace(/\s*->\s*$/, '').trim(); // "Laundered $X Dirty -> +$Y" reads as "LAUNDERED $X DIRTY"
       if (head && head.length <= 34) kicker = head.toUpperCase();
       const paren = ev.text.match(/\(([^)]{1,40})\)/);
       if (paren) detail = paren[1].toUpperCase();

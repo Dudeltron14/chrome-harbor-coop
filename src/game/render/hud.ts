@@ -16,13 +16,11 @@ export interface HudCallbacks {
   onToggleCamera: () => void;
   onProvokeChase: () => void;
   onSetDebugCamera: (target: DebugTargetId | null, angle: DebugAngleId) => void;
-  onPhoneWash: () => void;
   onAcceptFreight: () => void;
   onBuyTool: (tool: UtilityToolId) => void;
   onBuySidearm: () => void;
   onBuyRack: (kind: 'money_printer' | 'cyber_bench' | 'power_cooler') => void;
   onBuyFront: (frontId: string) => void;
-  onLaunderFront: () => void;
   onUpgradeEstate: () => void;
   onHireAiFleet: () => void;
   onToggleSmuggling: () => void;
@@ -390,13 +388,11 @@ export class GameHUD {
       </div>
       <div class="sr-phone-actions">
         <button class="sr-btn sr-btn-gold" id="sr-p-freight">HARBOR DISPATCH: ACCEPT FREIGHT / NIGHT-CAB JOB</button>
-        <button class="sr-btn" id="sr-p-wash">STREET WASH: $5,000 Dirty -> $2,500 Clean (50%)</button>
         ${c.loanSharkDebt > 0 ? `<button class="sr-btn sr-btn-gold" id="sr-p-debt">PAY LOAN SHARK DEBT ($${c.loanSharkDebt.toLocaleString()} Clean)</button>` : ''}
       </div>
     `;
     this.phoneModal.querySelector('#sr-p-close')?.addEventListener('click', () => this.togglePhone(false));
     this.phoneModal.querySelector('#sr-p-freight')?.addEventListener('click', () => { this.callbacks.onAcceptFreight(); this.togglePhone(false); });
-    this.phoneModal.querySelector('#sr-p-wash')?.addEventListener('click', () => { this.callbacks.onPhoneWash(); });
     this.phoneModal.querySelector('#sr-p-debt')?.addEventListener('click', () => { this.callbacks.onPayDebt(); });
   }
 
@@ -416,7 +412,7 @@ export class GameHUD {
     const frontsHtml = this.city.frontBusinesses
       .map((fb) => {
         const owned = c.ownedFrontIds.includes(fb.id);
-        return `<button class="sr-btn sr-btn-sm ${owned ? 'sr-btn-active' : ''}" data-front="${fb.id}">${fb.name} ${owned ? `OWNED (${Math.round(fb.launderRate * 100)}%)` : `($${fb.costClean.toLocaleString()}C)`}</button>`;
+        return `<button class="sr-btn sr-btn-sm ${owned ? 'sr-btn-active' : ''}" data-front="${fb.id}">${fb.name} ${owned ? `OWNED · ${Math.round(fb.launderRate * 100)}% BACK · RAID RISK ${Math.round(fb.raidRiskPerDrop * 100)}%` : `${Math.round(fb.launderRate * 100)}% BACK · RAID RISK ${Math.round(fb.raidRiskPerDrop * 100)}% · $${fb.costClean.toLocaleString()} CLEAN${c.ownedFrontIds.length === 0 ? ` or $${(fb.costClean * 3).toLocaleString()} DIRTY (3x, first front)` : ''}`}</button>`;
       })
       .join('');
 
@@ -444,9 +440,8 @@ export class GameHUD {
         <button class="sr-btn sr-btn-sm" id="sr-rk-cool">+ Power Cooler ($${RACK_CATALOG.power_cooler.costClean}C · +4 PWR)</button>
       </div>
 
-      <div class="sr-hq-sec">CHROME ALLEY FRONTS (LAUNDER DIRTY -> CLEAN CASH)</div>
+      <div class="sr-hq-sec">CHROME ALLEY FRONTS · LAUNDER IN PERSON AT THE COUNTER ($10,000 A DAY EACH)</div>
       <div class="sr-action-row">${frontsHtml}
-        <button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-launder">LAUNDER $5,000 VIA OWNED FRONT</button>
       </div>
 
       <div class="sr-hq-sec">MOTOR TOWN FREIGHT EMPIRE, FLEET &amp; REAL ESTATE</div>
@@ -473,7 +468,6 @@ export class GameHUD {
     this.hideoutModal.querySelector('#sr-rk-print')?.addEventListener('click', () => this.callbacks.onBuyRack('money_printer'));
     this.hideoutModal.querySelector('#sr-rk-clone')?.addEventListener('click', () => this.callbacks.onBuyRack('cyber_bench'));
     this.hideoutModal.querySelector('#sr-rk-cool')?.addEventListener('click', () => this.callbacks.onBuyRack('power_cooler'));
-    this.hideoutModal.querySelector('#sr-hq-launder')?.addEventListener('click', this.callbacks.onLaunderFront);
     this.hideoutModal.querySelector('#sr-hq-job')?.addEventListener('click', () => { this.callbacks.onAcceptFreight(); this.toggleHideout(false); });
     this.hideoutModal.querySelector('#sr-hq-fleet')?.addEventListener('click', this.callbacks.onHireAiFleet);
     this.hideoutModal.querySelector('#sr-hq-respray')?.addEventListener('click', this.callbacks.onRepairRespray);

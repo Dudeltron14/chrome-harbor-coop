@@ -12,7 +12,7 @@ import { findNearestRoadNode } from '../sim/pathfinding';
 import * as THREE from 'three';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
-import { loadCareerFromStorage, payClean } from '../modes/economy';
+import { buyFrontBusiness, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -456,6 +456,62 @@ const scenarios: Scenario[] = [
         if (real) Object.defineProperty(globalThis, 'localStorage', real);
         else delete g.localStorage;
       }
+    },
+  },
+  {
+    name: 'launder: first front bought dirty at 3x, then drops at its counter pay the Bank, capped per day',
+    run: (h) => {
+      const c = h.sim.career;
+      const dirty = () => c.dirtyCash;
+      const bank = () => c.bankCash;
+      const front = h.sim.city.frontBusinesses.find((f) => f.id === 'front_laundromat')!;
+      h.cheatCash(0, front.costClean * 3 + 7500);
+      h.menu(`buy_front:${front.id}`);
+      expect(c.ownedFrontIds.includes(front.id) && dirty() === 7500, `first front should cost $${front.costClean * 3} dirty, dirty left ${dirty()}`);
+      // a second front can't be bought dirty
+      const pawn = h.sim.city.frontBusinesses.find((f) => f.id === 'front_pawn')!;
+      expect(!buyFrontBusiness({ ...c, dirtyCash: 10 ** 6, cleanCash: 0, bankCash: 0 }, h.sim.city, pawn.id).ok, 'only the first front can be bought with dirty cash');
+
+      h.press('enter_exit');
+      h.cheatTeleport(front.x, front.z + 1);
+      expect(h.observe().prompt?.includes('Launder $7,500'), `counter should offer to launder: ${h.observe().prompt}`);
+      h.press('interact');
+      expect(dirty() === 0 && bank() === Math.round(7500 * front.launderRate), `7,500 at ${front.launderRate}: bank ${bank()}`);
+      // the daily cap: only what's left of $10,000 goes through, then the counter refuses
+      h.cheatCash(undefined, 5000);
+      h.press('interact');
+      expect(dirty() === 5000 - (FRONT_DAILY_LAUNDER_CAP - 7500), `only $${FRONT_DAILY_LAUNDER_CAP - 7500} more should wash today, dirty left ${dirty()}`);
+      const before = bank();
+      h.press('interact');
+      expect(bank() === before && h.observe().events.at(-1)?.includes('Come back tomorrow'), `cap reached: ${h.observe().events.at(-1)}`);
+      // a new day resets the cap
+      h.menu('end_day');
+      expect((c.launderedTodayByFront[front.id] ?? 0) === 0, 'the cap should reset each day');
+    },
+  },
+  {
+    name: 'launder: fronts refuse drops at heat 3+, and a drop at heat 1-2 can bring a raid',
+    run: (h) => {
+      const c: typeof h.sim.career = { ...h.sim.career, ownedFrontIds: ['front_laundromat'], launderedTodayByFront: {}, activeRaid: null, dirtyCash: 4000, bankCash: 0 };
+      const city = h.sim.city;
+      expect(!launderAtFront({ ...c, heat: 3 }, city, 'front_laundromat').ok, 'heat 3 should be refused');
+      expect(!launderAtFront({ ...c, heat: 0 }, city, 'front_pawn').ok, 'a front you do not own should refuse');
+      const cool: typeof c = { ...c, heat: 0 };
+      expect(launderAtFront(cool, city, 'front_laundromat', () => 0).raided === false && cool.activeRaid === null, 'no heat, no raid');
+      const warm: typeof c = { ...c, heat: 2 };
+      expect(launderAtFront(warm, city, 'front_laundromat', () => 0.2).raided === true && warm.activeRaid?.frontId === 'front_laundromat', 'heat 2 at 12% per level: a 0.2 roll should bring a raid');
+      const lucky = { ...c, heat: 1 };
+      expect(launderAtFront(lucky, city, 'front_laundromat', () => 0.2).raided === false, 'heat 1 at 12%: a 0.2 roll should pass');
+      // a raid nobody holds goes through the books: the drop's clean cash leaves the Bank and the counter shuts
+      const live = h.sim.career;
+      Object.assign(live, { ownedFrontIds: ['front_laundromat'], launderedTodayByFront: {}, activeRaid: null, dirtyCash: 4000, bankCash: 0, heat: 2 });
+      const drop = launderAtFront(live, city, 'front_laundromat', () => 0);
+      const stake = Math.round(4000 * city.frontBusinesses.find((f) => f.id === 'front_laundromat')!.launderRate);
+      expect(drop.raided === true && live.bankCash === stake, `forced raid on a $4,000 drop: bank ${live.bankCash}`);
+      h.wait(60); // far from the front (at the hideout), so nobody holds it
+      const bankAfter = () => live.bankCash;
+      expect(live.activeRaid === null && bankAfter() === 0, `an unheld raid should seize the drop's $${stake} from the Bank, bank ${bankAfter()}`);
+      expect(live.launderedTodayByFront.front_laundromat === FRONT_DAILY_LAUNDER_CAP, 'the counter should be shut for the day');
     },
   },
   {

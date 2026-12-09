@@ -54,8 +54,6 @@ export interface HoldInput {
 /** Hideout terminal / burner phone actions (the HUD buttons) */
 export type MenuAction =
   | 'accept_freight'
-  | 'phone_wash'
-  | 'launder_front'
   | 'buy_sidearm'
   | 'pay_debt'
   | 'take_stash'
@@ -239,8 +237,6 @@ export class AgentHarness {
     else {
       const map: Record<string, () => void> = {
         accept_freight: () => s.hideoutAcceptFreightJob(),
-        phone_wash: () => s.phoneStreetWash(5000),
-        launder_front: () => s.hideoutLaunderViaFront(5000),
         buy_sidearm: () => s.hideoutBuySidearm(),
         pay_debt: () => s.payDebt(),
         take_stash: () => s.hideoutTakeStash(),
