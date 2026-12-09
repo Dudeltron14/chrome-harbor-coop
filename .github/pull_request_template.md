@@ -11,9 +11,13 @@
 - [ ] `npm run verify:spatial` passes (0 errors)
 - [ ] `npm run build` succeeds
 - [ ] `npm run test:scenarios` passes (add or update a scenario when you change a gameplay loop)
-- [ ] No Sub Rosa / MMO legacy code re-introduced
+- [ ] Scoped to **one issue**, opened as soon as it was ready (follow-ups go in a new PR)
+- [ ] Player-facing change (visuals, HUD, motion, sound, feel, map): **blind reviewer** picked it, ≥90% confidence, no regressions (table below), or N/A for pure logic
 - [ ] Navigation changes follow ADR-011 (corner GPS minimap replaces `[M]` map + 3D waypoint beam)
 - [ ] No secrets or local machine paths (`C:\Users\...`) committed
+
+## Blind Review
+<!-- | Question | Picked ours? | Confidence | Rounds | — or "N/A: logic only, covered by scenario <name>" -->
 
 ## Notes for Reviewers / Other Agents
 <!-- Any new files, state fields, or follow-ups other agents should know about -->

@@ -24,22 +24,36 @@
 
 ## 2. Hard Rules (Do Not Violate)
 
-1. **NO Sub Rosa or MMO Code:**
-   - Do **not** re-introduce legacy Sub Rosa mechanics (Deal Match / Eliminator modes, Goldmen/Monsota/OXS corps or any corp-ownership system, Intel Disks, Corporate Vaults, Faction Trust, Decoy Briefcases, GPS-tracked corp cash) or MMO systems (shards, factions, leaderboards, lobbies). They were **removed in Milestone 1** (see `docs/DESIGN_DECISIONS.md` ADR-001 and ADR-010).
-2. **Navigation = Corner GPS Minimap (ADR-011):**
+1. **Navigation = Corner GPS Minimap (ADR-011):**
    - Navigation uses a corner GPS minimap with waypoint pinning and a pathfinding route drawn on the minimap, plus bold 3D neon landmarks, skyline Bridge Status Gantries (Green/Red), and the Top Compass Bar.
    - The `[M]` folded-paper Scouting Map and the 3D waypoint beam are removed **in the same PR that ships the minimap** — not before. Do not add a second map surface alongside the minimap.
-3. **Automated Verification Required Before Every PR:**
+2. **Automated Verification Required Before Every PR:**
    - `npm run typecheck` — must pass with 0 TypeScript errors.
    - `npm run verify:spatial` — must pass with **0 spatial errors** (building overlaps, ramp crests, bridge clearances, spawns).
    - `npm run build` — must produce a clean Vite production bundle.
    - `npm run test:scenarios` — headless gameplay scenarios must all pass.
-4. **No Direct Pushes to `main`:**
+3. **No Direct Pushes to `main`:**
    - `main` is branch-protected. Always work on a feature branch (e.g., `feat/m1-cyberpunk-retheme`, `fix/plane-cargo-balance`) and open a Pull Request.
-5. **No Secrets or Local Machine Paths:**
+4. **No Secrets or Local Machine Paths:**
    - Never commit `.env` files, tokens, or `file:///C:/Users/...` paths.
-6. **Place Gameplay Features by Site ID:**
+5. **Place Gameplay Features by Site ID:**
    - Resolve gameplay locations through explicit Placements that reference a Site ID and a named Site node. Keep authored world positions in map data. Apply this to new placements and migrate existing positions as part of issue #40. See `docs/MAP_SPEC.md`.
+6. **Ship Small, Ship Early (others are waiting on you):**
+   - **One issue per branch, one PR per issue.** The moment an issue meets its acceptance bar (gates green and, for anything a player sees, hears or feels, a blind-review pass; see rule 7), open a **ready-for-review** PR. Do this *before* starting anything else.
+   - **No scope growth on an open PR.** Follow-ups, polish nits and the next issue go on a **new branch** cut from `main`. If a PR passes ~400 changed lines or spans two issues, split it.
+   - **Drafts are short-lived.** A draft PR is a claim, not a home: turn it into a ready PR (or a smaller ready PR of the finished part) within the same working session.
+   - **Claim narrowly and release what you aren't doing.** When you start an issue, comment on it with the files you'll touch. Unassign yourself (or say "free to take") from any issue you are not actively working on today.
+   - **Never make someone wait.** If another person or agent says they are waiting on your work, either ship what is finished now or tell them to go ahead. Waiting is a bug.
+   - **Review before you build.** Check open PRs first: review, playtest and approve other people's ready PRs before picking up new work, so `main` keeps moving.
+   - **Stay mergeable.** Rebase onto `main` when it moves. Fix conflicts on your own PR; don't leave them for the next merger.
+7. **Blind Review Before "Accepted":**
+   - Anything a player **sees, hears or feels** (visuals, HUD, camera, motion, sound, game feel, map/layout) is not "done", "accepted" or "fixed" until a **blind reviewer** confirms it. Pure logic changes are accepted by the gates plus a scenario in `test:scenarios`.
+   - **Reviewer:** a fresh-context subagent that has not seen the code, the diff or the builder's reasoning. It judges captures from the real game (`npm run look`, `npm run record`, or the real browser on the GPU), never code.
+   - **Blind A/B:** give it before/after (or reference/ours) captures of the same views under **randomized labels** (X/Y), plus the question ("which has no judder / no flicker / reads as a heavy load?"). Keep the label key out of the prompt. Shuffle sides between pairs.
+   - **Pass bar:** it picks ours as better with **≥90% stated confidence** (≥95% where the issue sets a higher bar, e.g. the map in `docs/MAP_SPEC.md`), **and** reports no new regression on a "same or worse?" check of nearby views (lighting, night, other districts).
+   - **Cover the angles:** for 3D work use approach/chase, side profile, low ground-contact and elevated overview; for motion use a recording, not stills; check day and night when lighting is involved.
+   - **Cap the loop at 5 rounds.** If it hasn't passed by then, ship the improvement that *did* pass (or ask the human), and file the remaining gap as a follow-up issue rather than holding the PR.
+   - **Record it in the PR:** a short table of each question, the reviewer's pick, confidence and round count.
 
 ---
 
