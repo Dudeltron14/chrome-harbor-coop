@@ -1140,9 +1140,15 @@ export class FeedbackFx {
     if (!p || age > PAYOUT_SHOW_SEC || age < -0.01) {
       this.payout = null;
       this.walletDeltaEl.style.display = 'none';
-      for (const el of this.layer.parentElement?.querySelectorAll<HTMLElement>('.sr-cash-clean, .sr-cash-dirty') ?? []) {
-        el.style.transform = '';
-        el.style.textShadow = '';
+      // The HUD only rebuilds the wallet when its text changes, so every inline style set during the payout
+      // has to be cleared here or it sticks (row background, glow, transform; digits' display and swell).
+      if (this.walletStyled) {
+        this.walletStyled = false;
+        for (const el of this.layer.parentElement?.querySelectorAll<HTMLElement>('.sr-cash-clean, .sr-cash-dirty') ?? []) {
+          for (const k of ['transform', 'transformOrigin', 'textShadow', 'display'] as const) el.style[k] = '';
+          const row = el.closest('.sr-lcd-row') as HTMLElement | null;
+          if (row) for (const k of ['transition', 'background', 'boxShadow', 'transform', 'transformOrigin'] as const) row.style[k] = '';
+        }
       }
       for (const b of this.bills) b.el.style.display = 'none';
       return;
@@ -1207,6 +1213,7 @@ export class FeedbackFx {
     // Wallet row pulse once the first bills land, and the amount pinned beside the figure it went into
     const landT = age - (PAYOUT_COUNT_SEC + BURST + FLY);
     if (walletRow && landT > 0) {
+      this.walletStyled = true;
       const pulse = landT < 1.0 ? Math.sin(Math.min(1, landT / 1.0) * Math.PI) : 0;
       const tint = p.dirty ? '255, 210, 63' : '79, 240, 176';
       walletRow.style.transition = 'none';
@@ -1241,7 +1248,11 @@ export class FeedbackFx {
     }
   }
 
-  /** The HUD wallet's CLEAN or DIRTY row (rebuilt by the HUD every frame, so styles are re-applied each frame). */
+  /** True while the payout has inline styles on the HUD wallet that must be cleared when it ends. */
+  private walletStyled = false;
+
+  /** The HUD wallet's CLEAN or DIRTY row. The HUD only rebuilds it when the cash or clock text changes, so the
+   *  payout's inline styles persist between frames and are cleared explicitly when the payout ends. */
   private walletRow(dirty: boolean): HTMLElement | null {
     const host = this.layer.parentElement ?? document;
     const cash = host.querySelector(dirty ? '.sr-cash-dirty' : '.sr-cash-clean');
