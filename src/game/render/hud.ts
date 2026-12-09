@@ -594,7 +594,7 @@ export class GameHUD {
       <div class="sr-action-row">
         <button class="sr-btn sr-btn-sm" id="sr-hq-job">Accept Freight / Taxi Job</button>
         <button class="sr-btn sr-btn-sm" id="sr-hq-fleet">Hire AI Fleet Van ($6,500C)</button>
-        <button class="sr-btn sr-btn-sm" id="sr-hq-respray">Repair &amp; Respray ($800C)</button>
+        <button class="sr-btn sr-btn-sm" id="sr-hq-respray">Repair &amp; Respray (up to $800C)</button>
         <button class="sr-btn sr-btn-sm" id="sr-hq-bumper">Van Ram Bumper ($2,500C)</button>
         ${nextEstate ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-estate">Upgrade -> ${nextEstate.name} ($${nextEstate.costClean.toLocaleString()}C)</button>` : ''}
         ${c.loanSharkDebt > 0 ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-debt">Pay Loan Shark Debt ($${c.loanSharkDebt.toLocaleString()}C)</button>` : ''}
