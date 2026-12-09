@@ -217,7 +217,15 @@ export class GpsMinimap {
       box(0, (city.canalMaxZ + city.worldHalfZ) / 2, city.worldHalfX * 2, city.worldHalfZ - city.canalMaxZ);
     }
     ctx.fillStyle = '#a09e8c';
-    for (const road of city.roads) box(road.x, road.z, road.width, road.depth);
+    for (const road of city.roads) {
+      if (road.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(mapX(road.x), mapZ(road.z), road.width * scale / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        box(road.x, road.z, road.width, road.depth);
+      }
+    }
     ctx.fillStyle = '#626057';
     for (const building of city.buildings) box(building.x, building.z, building.width, building.depth);
     for (const bridge of city.bridges) {

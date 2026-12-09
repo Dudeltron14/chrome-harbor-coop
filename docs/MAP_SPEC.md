@@ -21,6 +21,14 @@ The container port preview extends Waterfront Boulevard east. The crane catwalk 
 
 North Exchange now has three quick-stop shells you can walk through. Sunrise Diner, Flip Side Records, and Rewind Video have street-facing doors, counters, stockrooms, and rear exits. The rooftop is marked as Harbor Lookout, with seating and a guarded outer edge next to the through-route.
 
+Alder Point is the northwest residential neighborhood. Take Exchange Link west from North Exchange, then turn north onto Alder Court for the cul-de-sac. Linden Street, Myrtle Lane, and Wren Avenue create a through-route around the housing blocks. Wren Passage and the west footway cut between yards through open gates. Driveways, parked cars, porch lights, and trees line the residential streets. Street lights sit outside the finished road shapes, including the turnaround.
+
+Exchange Link has a row of storefront shells backed by a loading lane with two aprons. The lane connects the Alder Point approach and North Exchange without using the storefront street.
+
+Keep lamp poles clear of the loading aprons and residential driveways as well as the road pavement. The loading lane has separate space for staged pallets and waste bins outside the truck maneuvering areas.
+
+Tideline Boardwalk is west of Neon Pier. The parking ramp climbs to a deck and service bridge onto the motor hotel roof. The rooftop terrace has shaded seating overlooking the harbor, and the north ramp descends to the hotel service lane on foot or by car. A separate drop ramp leads into the marked garage recovery yard, where a short jump can recover to the same lane.
+
 Prototype a few connected downtown blocks. Use Clutch Up's 64-unit blocks, 20-unit streets, and 4-unit sidewalks as the starting dimensions. Drive a coupe and box truck through turns and loading approaches, then walk the storefronts and alleys. Use those trips to tune dimensions before authoring the rest of town.
 
 Include a complete route from a drive-up garage across a connector to a rooftop. Make the approach readable from the street and give players a reason to go up, such as a view over the harbor or a rooftop shortcut. Give the route a pedestrian descent and a lower recovery path. Playtest the route on foot, in the coupe, and after a deliberately short jump. Check whether a player can find the way up, understand where it leads, and get back to the street.

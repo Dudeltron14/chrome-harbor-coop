@@ -1,6 +1,7 @@
 import type { CityConfig, SpatialIssue, SpatialValidationReport } from '../data/types';
 import { findPlacement } from '../data/sites';
 import { sampleHeightfield } from '../data/terrain';
+import { overlapsVehicleSpace } from '../data/streetLamps';
 import { findConnectedRoadPath } from './pathfinding';
 import { buildSolidColliders, querySupportSurface, sampleRampSurface } from './math';
 
@@ -252,6 +253,9 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
 
   // 7. Props
   for (const prop of city.props) {
+    if (prop.kind === 'lamp' && overlapsVehicleSpace(city, prop.x, prop.z, Math.max(prop.width, prop.depth) / 2)) {
+      issues.push({ severity: 'error', code: 'LAMP_BLOCKS_ROAD', entityId: prop.id, message: 'Street lamp overlaps a roadway, bridge, or vehicle apron' });
+    }
     const surf = querySupportSurface(city, prop.x, prop.z, prop.baseY + 0.2);
     const stacked = prop.kind === 'container' && city.props.some((base) =>
       base !== prop && base.solid && base.kind === 'container' && base.yaw === prop.yaw &&

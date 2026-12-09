@@ -5,6 +5,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { CityConfig } from '../data/types';
+import { findStreetLampPositions } from '../data/streetLamps';
 
 /**
  * Harbor Heat lighting engine — 1980s harbor town with a full day/night cycle.
@@ -184,19 +185,20 @@ export function createNeonSignTexture(text: string, colorHex: number): THREE.Can
   g.font = 'bold 64px Impact, "Arial Black", sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  let label = text.toUpperCase();
-  while (g.measureText(label).width > 470 && label.length > 4) label = label.slice(0, -1);
+  const label = text.toUpperCase();
+  const labelWidth = g.measureText(label).width;
+  if (labelWidth > 470) g.font = `bold ${Math.max(24, Math.floor(64 * 470 / labelWidth))}px Impact, "Arial Black", sans-serif`;
   g.strokeStyle = col;
   g.lineWidth = 4;
   g.strokeRect(8, 8, 496, 112);
   g.shadowColor = col;
   g.shadowBlur = 18;
   g.fillStyle = col;
-  g.fillText(label, 256, 68);
+  g.fillText(label, 256, 68, 470);
   g.shadowBlur = 0;
   g.fillStyle = '#ffffff';
   g.globalAlpha = 0.55;
-  g.fillText(label, 256, 68);
+  g.fillText(label, 256, 68, 470);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   signCache.set(key, t);
@@ -340,27 +342,7 @@ export function createDistantSkyline(city: CityConfig): THREE.Group {
 /** Sodium-vapour street lamps: dark by day, warm pools and soft cones after dusk. */
 export function createStreetLighting(city: CityConfig): THREE.Group {
   const group = new THREE.Group();
-  const lamps: { x: number; z: number }[] = [];
-  const inAnyRoad = (x: number, z: number, skip: number) =>
-    city.roads.some((r, i) => i !== skip && Math.abs(x - r.x) < r.width / 2 + 0.2 && Math.abs(z - r.z) < r.depth / 2 + 0.2);
-  city.roads.forEach((r, ri) => {
-    const step = 26;
-    if (r.orientation === 'ns') {
-      for (let z = r.z - r.depth / 2 + 8; z < r.z + r.depth / 2 - 4; z += step) {
-        for (const side of [-1, 1]) {
-          const x = r.x + side * (r.width / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) lamps.push({ x, z: z + (side > 0 ? step / 2 : 0) });
-        }
-      }
-    } else {
-      for (let x = r.x - r.width / 2 + 8; x < r.x + r.width / 2 - 4; x += step) {
-        for (const side of [-1, 1]) {
-          const z = r.z + side * (r.depth / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) lamps.push({ x: x + (side > 0 ? step / 2 : 0), z });
-        }
-      }
-    }
-  });
+  const lamps = findStreetLampPositions(city);
   const n = lamps.length;
   const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 7, 6);
   poleGeo.translate(0, 3.5, 0);
@@ -377,13 +359,13 @@ export function createStreetLighting(city: CityConfig): THREE.Group {
   const mtx = new THREE.Matrix4();
   const col = new THREE.Color(PALETTE.sodium);
   lamps.forEach((l, i) => {
-    mtx.makeTranslation(l.x, 0, l.z);
+    mtx.makeTranslation(l.x, l.y, l.z);
     poles.setMatrixAt(i, mtx);
-    mtx.makeTranslation(l.x, 7.1, l.z);
+    mtx.makeTranslation(l.x, l.y + 7.1, l.z);
     heads.setMatrixAt(i, mtx);
-    mtx.makeScale(26, 1, 26).setPosition(l.x, 0.07, l.z);
+    mtx.makeScale(26, 1, 26).setPosition(l.x, l.y + 0.07, l.z);
     pools.setMatrixAt(i, mtx);
-    mtx.makeTranslation(l.x, 0, l.z);
+    mtx.makeTranslation(l.x, l.y, l.z);
     cones.setMatrixAt(i, mtx);
     cones.setColorAt(i, col);
   });

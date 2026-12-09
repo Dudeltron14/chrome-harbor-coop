@@ -51,6 +51,8 @@ export interface BuildingDef {
   hasHelipad?: boolean;
   crownHeight?: number;
   crownInset?: number;
+  houseRoof?: { color: number; rise: number; axis: 'x' | 'z'; front: DoorSide };
+  shopfront?: { trim: number; awning: number };
   /** If defined, building has hollow navigable walls with an open doorway and FPS interior trigger */
   interior?: InteriorDef;
 }
@@ -65,6 +67,7 @@ export interface DeckSlabDef {
   width: number;
   depth: number;
   color: number;
+  vehicleApron?: boolean;
 }
 
 export interface PillarDef {
@@ -221,11 +224,12 @@ export interface RoadDef {
   depth: number;
   orientation: 'ns' | 'ew';
   surface?: 'dirt';
+  shape?: 'circle';
 }
 
 export interface PropDef {
   id: string;
-  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter';
+  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter' | 'tree' | 'parasol';
   x: number;
   baseY: number;
   z: number;

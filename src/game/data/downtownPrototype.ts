@@ -1,5 +1,7 @@
 import type { Site } from './sites';
+import { addAlderPoint } from './alderPoint';
 import { addExchangeTerrain } from './exchangeTerrain';
+import { addTidelineBoardwalk } from './tidelineBoardwalk';
 import type { BuildingDef, CityConfig, DeckSlabDef, InteriorDef, PropDef, RampDef, RoadGraphNode } from './types';
 
 const DISTRICT = 'North Exchange';
@@ -160,7 +162,7 @@ export function addDowntownPrototype(city: CityConfig): CityConfig {
   roadGraph.push({ id: terraceExit, x: 65, z: SOUTH - PITCH, zone: 'city', neighbors: ['exchange_0_1', 'exchange_1_1'] });
   roads.push({ id: 'exchange_connector', name: 'North Exchange Approach', x: 0, z: -152, width: 18, depth: 40, orientation: 'ns' });
 
-  return addExchangeTerrain({
+  return addExchangeTerrain(addTidelineBoardwalk(addAlderPoint({
     ...city,
     initialDrivePlacementId: 'exchange_playtest_start',
     districts: [...city.districts, { id: 'dist_north_exchange', name: DISTRICT, zone: 'city', minX: -10, maxX: 178, minZ: SOUTH - 2 * PITCH - STREET / 2, maxZ: SOUTH + STREET / 2, color: '#e1b580' }],
@@ -210,5 +212,5 @@ export function addDowntownPrototype(city: CityConfig): CityConfig {
       { id: 'exchange_garage_sw', x: 31, z: SOUTH - 123, baseY: 0, topY: 3.55, width: 1, depth: 1, color: 0x89847d },
       { id: 'exchange_garage_se', x: 53, z: SOUTH - 123, baseY: 0, topY: 3.55, width: 1, depth: 1, color: 0x89847d },
     ],
-  });
+  })));
 }
