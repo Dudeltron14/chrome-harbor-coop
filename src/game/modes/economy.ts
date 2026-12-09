@@ -111,8 +111,8 @@ export function tickCareerEconomy(
     state.brownoutTimer = Math.max(0, state.brownoutTimer - dt);
   }
 
-  // Modular Hideout Racks production (paused while overloaded or in brownout)
-  if (!overloaded && state.brownoutTimer <= 0) {
+  // Modular Hideout Racks production follows the day clock: paused in the Outskirts, while overloaded or in brownout
+  if (!inOutskirts && !overloaded && state.brownoutTimer <= 0) {
     for (const rack of state.racks) {
       if (rack.kind === 'power_cooler') continue;
       const cycle = rack.kind === 'money_printer' ? RACK_CATALOG.money_printer.cycleSec : RACK_CATALOG.cyber_bench.cycleSec;
