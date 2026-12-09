@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { createItem } from '../sim/itemSystem';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
-import { BUST_FINE_PER_HEAT, buyFrontBusiness, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
+import { BUST_FINE_PER_HEAT, buyFrontBusiness, IMPOUND_FEE, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -543,8 +543,49 @@ const scenarios: Scenario[] = [
       expect(!item(pallet).consumed && van.trunkSlots.includes(pallet), 'the freight pallet should stay in the van');
       expect(!item(bag!).consumed && h.sim.getLocalAgent().slots.includes(bag!), 'the e-waste bag should stay in hand');
       expect(c.activeFreightJob === job, 'the freight job should carry on');
+      expect(van.impounded === true, 'the van should be at the impound lot (#44 acceptance)');
       expect(c.bankCash === 0 && c.loanSharkDebt === debtBefore + fine - 1000, `fine $${fine}: bank ${c.bankCash}, debt +${c.loanSharkDebt - debtBefore}`);
       expect(bust.includes(`Fine $${fine.toLocaleString()}`) && bust.includes('to debt') && bust.includes('Kept: E-Waste Bag, Freight Pallet'), `the bust message should state the fine and what was kept: ${bust}`);
+    },
+  },
+  {
+    name: 'impound (#44): busted in your car, it waits in the precinct lot as it was until you pay the fee',
+    run: (h) => {
+      const c = h.sim.career;
+      const me = () => h.sim.getLocalAgent();
+      const car = h.sim.getLocalVehicle()!;
+      expect(car?.isPersonalOwned, 'should start in the crew sedan');
+      car.health = Math.round(car.maxHealth * 0.6);
+      const dented = car.health;
+      h.cheatCash(0, 0);
+      c.bankCash = 0;
+      c.heat = 1;
+      (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
+
+      const lot = resolveCityPlacementVec3(h.sim.city, 'impound_lot');
+      const desk = resolveCityPlacementVec3(h.sim.city, 'impound_counter');
+      expect(car.impounded && Math.hypot(car.pos.x - lot.x, car.pos.z - lot.z) < 0.5, `the car should be in the impound lot, at ${car.pos.x},${car.pos.z}`);
+      expect(car.health === dented, `no free repair: ${car.health} of ${car.maxHealth}`);
+      expect(!me().vehicleId && car.driverId === null && Math.hypot(me().pos.x - desk.x, me().pos.z - desk.z) < 1, 'you should be walked out at the front desk');
+      expect(h.observe().events.at(-1)?.includes('impounded'), `the bust message should mention the impound: ${h.observe().events.at(-1)}`);
+
+      // the car won't open while it's impounded
+      arrived(h, car.id, { radius: 2.5 });
+      h.press('enter_exit');
+      expect(!me().vehicleId && h.observe().events.at(-1)?.includes('impounded'), 'an impounded car should not open');
+
+      // the fee is clean cash at the desk; with none, nothing happens
+      h.cheatTeleport(desk.x, desk.z);
+      expect(h.observe().prompt?.includes('impound fee'), `desk prompt: ${h.observe().prompt}`);
+      h.press('interact');
+      expect(car.impounded, 'no money, no release');
+      c.bankCash = IMPOUND_FEE + 100;
+      h.press('interact');
+      expect(!car.impounded && c.bankCash === 100, `fee paid from the Bank: bank ${c.bankCash}`);
+
+      arrived(h, car.id, { radius: 2.5 });
+      h.press('enter_exit');
+      expect(h.sim.getLocalVehicle()?.id === car.id, 'a released car can be driven away');
     },
   },
   {
