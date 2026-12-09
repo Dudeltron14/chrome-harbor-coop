@@ -1553,7 +1553,16 @@ export class GameSimulation {
       const trunkCar = findNearestVehicleRearTrunk(local, this.vehicles);
       if (trunkCar) {
         const spec = VEHICLE_ARCHETYPES[trunkCar.archetype];
-        return `[E] ${trunkCar.trunkOpen ? 'Load/Unload' : 'Open'} ${trunkCar.label} Trunk (${trunkCar.trunkSlots.length}/${spec.trunkCapacity})`;
+        // name the action [E] will actually do: load what is in hand, take the last load out, or open the doors
+        const inHand = getActiveItem(local, this.items);
+        const action = !trunkCar.trunkOpen
+          ? `Open ${trunkCar.label} Trunk`
+          : inHand
+            ? `Load ${inHand.label} into ${trunkCar.label}`
+            : trunkCar.trunkSlots.length > 0
+              ? `Unload from ${trunkCar.label}`
+              : `Close ${trunkCar.label} Trunk`;
+        return `[E] ${action} (${trunkCar.trunkSlots.length}/${spec.trunkCapacity})`;
       }
       for (const hn of this.city.heistNodes) {
         if (distXZ(local.pos, { x: hn.x, y: hn.baseY, z: hn.z }) < 4.5) {

@@ -84,7 +84,7 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   const lowerH = v.archetype === 'van' ? 0.85 : v.archetype === 'truck' ? 0.75 : 0.54;
   const lowerY = wheelR - 0.04 + lowerH * 0.5;
   // A van's rear is an open cargo hold (built below), so its solid lower body stops at the hold's bulkhead.
-  const vanHoldD = v.archetype === 'van' ? 2.7 : 0;
+  const vanHoldD = v.archetype === 'van' ? 3.05 : 0; // deep enough for three rows of two pallets
   const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(w, lowerH, l - vanHoldD), chassisMat);
   lowerBody.position.set(0, lowerY, vanHoldD * 0.5);
   lowerBody.castShadow = true;
@@ -124,6 +124,23 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     const floorTop = wheelR + 0.06;
     const top = lowerY + lowerH * 0.5 + upperH;
     bodyGroup.add(...cargoHoldShell(w, w - 0.08, wheelR - 0.04, floorTop, lowerY + lowerH * 0.5, top, -l * 0.5, holdFront, chassisMat));
+    // painted slot outlines on the hold floor: six pallet bays (two abreast, three deep), so "HOLD 1/6" reads
+    const slotMat = (holdSlotMat ??= new THREE.MeshBasicMaterial({ color: 0x9a7f22 }));
+    const s = 0.88;
+    for (let row = 0; row < 3; row++)
+      for (const cx of [-0.47, 0.47]) {
+        const cz = -l * 0.5 + 0.12 + 0.45 + row * 0.95;
+        for (const [bw, bd, ox, oz] of [
+          [s, 0.025, 0, -s / 2],
+          [s, 0.025, 0, s / 2],
+          [0.025, s, -s / 2, 0],
+          [0.025, s, s / 2, 0],
+        ] as const) {
+          const line = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.004, bd), slotMat);
+          line.position.set(cx + ox, floorTop + 0.004, cz + oz);
+          bodyGroup.add(line);
+        }
+      }
     upper.castShadow = true;
     const windshield = new THREE.Mesh(new THREE.BoxGeometry(w - 0.26, 0.58, 0.12), glassMat);
     windshield.position.set(0, lowerY + lowerH * 0.5 + 0.36, l * 0.5 - 0.42);
@@ -396,6 +413,7 @@ function cargoHoldShell(
 let holdLinerMat: THREE.MeshStandardMaterial | undefined;
 let holdFloorMat: THREE.MeshStandardMaterial | undefined;
 let holdLampMat: THREE.MeshBasicMaterial | undefined;
+let holdSlotMat: THREE.MeshBasicMaterial | undefined;
 
 let holdTex: THREE.Texture | null | undefined;
 /** Cargo-hold interior seen through open barn doors, painted once and shared by every van/truck. */

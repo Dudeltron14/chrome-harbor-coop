@@ -424,7 +424,7 @@ export class FeedbackFx {
     // drop-zone flare: the pad's own ring lights up gold and fades back when a load is delivered
     const zoneGeo = new THREE.RingGeometry(0.72, 0.9, 48);
     zoneGeo.rotateX(-Math.PI / 2);
-    this.zoneMesh = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.zoneMesh = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({ color: 0x4ff0b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
     this.zoneMesh.visible = false;
     this.zoneMesh.renderOrder = 6;
     scene.add(this.zoneMesh);
@@ -467,6 +467,8 @@ export class FeedbackFx {
    * over 0.5 s), not the instant the sim credits it, so the money has a moment of landing.
    */
   public pendingCash(simSec: number): { clean: number; dirty: number } {
+    const q = this.deferredPayout;
+    if (q) return q.dirty ? { clean: 0, dirty: q.gain } : { clean: q.gain, dirty: 0 };
     const p = this.payout;
     if (!p) return { clean: 0, dirty: 0 };
     const land = simSec - p.t0 - PAYOUT_COUNT_SEC - 0.85; // count-up, then burst + fly time of the bills (see updatePayout)
@@ -499,6 +501,12 @@ export class FeedbackFx {
     this.speedBoost += ((car?.boosting ? 1 : 0) - this.speedBoost) * k;
     this.localCar = car ? { pos: new THREE.Vector3(car.pos.x, car.pos.y, car.pos.z), yaw: car.yaw } : null;
     this.detectPayout(snap, simSec);
+    // an unloaded delivery pays out as the load touches down, not while it is still in the hold
+    const q = this.deferredPayout;
+    if (q && simSec >= q.at) {
+      this.deferredPayout = null;
+      this.startPayout(q.gain, q.kicker, q.kind, q.detail, q.dirty, simSec);
+    }
     this.updateDrops(snap, simSec);
     this.updateLight(snap, simSec, vehicleRigs);
   }
@@ -969,12 +977,11 @@ export class FeedbackFx {
       const sq = lt < 0.25 ? 1 - Math.sin((lt / 0.25) * Math.PI) * 0.14 : 1;
       const out = lt > DROP_STAY_SEC ? Math.max(0.01, 1 - (lt - DROP_STAY_SEC) / 0.4) : 1;
       d.obj.scale.set(out / Math.sqrt(sq), sq * out, out / Math.sqrt(sq));
-      // the drop zone's own ring lights up gold and fades back
-      if (d.zone && lt < 1.6) {
-        const zt = lt / 1.6;
-        this.zoneMesh.visible = true; // a landing ring round the delivered load (the zone's painted ring hides once you are on it)
-        this.zoneMesh.position.set(d.to.x, d.zone.y + 0.02, d.to.z); // a landing ring round the delivered load itself
-        // flashes the zone's own painted ring (same outer radius), not a second ring inside it
+      // a brief green "done" ring round the delivered load, gone within a second so it never reads as a new pickup
+      if (d.zone && lt < 1.0) {
+        const zt = lt / 1.0;
+        this.zoneMesh.visible = true;
+        this.zoneMesh.position.set(d.to.x, d.zone.y + 0.02, d.to.z);
         this.zoneMesh.scale.setScalar(1.05 * (1 + 0.06 * Math.sin(Math.min(1, zt * 4) * Math.PI))); // hugs the load
         (this.zoneMesh.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.pow(1 - zt, 1.5);
       }
@@ -1040,7 +1047,6 @@ export class FeedbackFx {
     if (!prev) return;
     const gain = clean + dirty - (prev.clean + prev.dirty);
     if (gain < 1) return;
-    if (drop) this.spawnDrop(drop, simSec);
     const dClean = clean - prev.clean;
     const dDirty = dirty - prev.dirty;
     const isDirty = dDirty > dClean;
@@ -1054,6 +1060,17 @@ export class FeedbackFx {
       const paren = ev.text.match(/\(([^)]{1,40})\)/);
       if (paren) detail = paren[1].toUpperCase();
     }
+    if (drop) {
+      this.spawnDrop(drop, simSec);
+      this.deferredPayout = { gain, kicker, kind, detail, dirty: isDirty, at: simSec + DROP_SEC };
+      return;
+    }
+    this.startPayout(gain, kicker, kind, detail, isDirty, simSec);
+  }
+
+  private deferredPayout: { gain: number; kicker: string; kind: string; detail: string; dirty: boolean; at: number } | null = null;
+
+  private startPayout(gain: number, kicker: string, kind: string, detail: string, isDirty: boolean, simSec: number): void {
     const sub = detail ? `${kind} · ${detail}` : kind;
     // A second payout while the first is still up adds onto it and keeps counting from what is shown
     const live = this.payout && simSec - this.payout.t0 < PAYOUT_SHOW_SEC - 0.6 ? this.payout : null;
@@ -1172,11 +1189,12 @@ export class FeedbackFx {
       // the arrival marker: shown as the headline clears, so the amount is on screen once at a time
       this.walletDeltaEl.style.display = 'block';
       this.walletDeltaEl.style.opacity = op.toFixed(2);
-      // Pin the chip just under the wallet panel, right-aligned with the figure, so it never covers a label.
+      // Pin the chip beside the wallet panel, level with the line the money went into.
       const panel = (walletRow.closest('.sr-panel') as HTMLElement | null) ?? walletRow;
       const pr = panel.getBoundingClientRect();
-      this.walletDeltaEl.style.left = `${(r.right - layerRect.left).toFixed(0)}px`;
-      this.walletDeltaEl.style.top = `${(pr.bottom - layerRect.top + 6).toFixed(0)}px`;
+      // beside the wallet panel, level with the line the money went into
+      this.walletDeltaEl.style.left = `${(pr.left - layerRect.left - 10).toFixed(0)}px`;
+      this.walletDeltaEl.style.top = `${(r.top + r.height * 0.5 - layerRect.top).toFixed(0)}px`;
       this.walletDeltaEl.style.transform = `translate(-100%, 0) translateY(${(-10 * (1 - Math.min(1, Math.max(0, chipT) / 0.2))).toFixed(1)}px)`;
     } else {
       this.walletDeltaEl.style.display = 'none';
