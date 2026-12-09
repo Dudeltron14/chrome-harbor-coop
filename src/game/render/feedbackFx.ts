@@ -557,7 +557,7 @@ export class FeedbackFx {
     const t = this.toast;
     const age = t ? simSec - t.t0 : -1;
     // Key moments get the stage: the other HUD panels step back while a cue is up (the wallet stays, bills land there).
-    const moment = !!(t && age >= 0 && age <= t.dur) || !!(this.payout && simSec - this.payout.t0 < PAYOUT_SHOW_SEC);
+    const moment = !!(t && age >= 0 && age <= t.dur); // ends with the headline, so the wallet's landing shows at full brightness
     document.body.classList.toggle('hh-moment', moment);
     if (!t || age > t.dur || age < -0.01) {
       this.toast = null;
