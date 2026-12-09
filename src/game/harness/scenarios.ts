@@ -419,6 +419,13 @@ const scenarios: Scenario[] = [
       expect(h.observe().prompt?.includes('Stash'), `hideout should offer to stash: ${h.observe().prompt}`);
       h.press('interact');
       expect(c.dirtyCash === 0 && c.hideoutDirtyCash === carried, `stash: on you ${c.dirtyCash}, stashed ${c.hideoutDirtyCash}`);
+      // a second [E] must not undo it: taking cash out is a hideout terminal button
+      h.press('interact');
+      expect(c.dirtyCash === 0 && c.hideoutDirtyCash === carried, `a second [E] should leave the stash alone: on you ${c.dirtyCash}, stashed ${c.hideoutDirtyCash}`);
+      h.menu('take_stash');
+      expect(c.dirtyCash === carried && c.hideoutDirtyCash === 0, `terminal take-out: on you ${c.dirtyCash}, stashed ${c.hideoutDirtyCash}`);
+      h.press('interact');
+      expect(c.hideoutDirtyCash === carried, 'restash before the bust');
       h.cheatCash(undefined, 700); // fresh dirty cash on you, e.g. from a heist
       const cop = h.sim.agents.find((a) => a.isPolice && a.alive);
       expect(cop, 'no police on patrol');

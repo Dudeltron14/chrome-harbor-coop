@@ -36,7 +36,8 @@ import {
   updateBridgeRoadblocks,
   upgradeRealEstate,
   useBankCounter,
-  useHideoutStash,
+  stashDirtyCash,
+  takeFromStash,
 } from '../modes/economy';
 import { recordStuntJump, SandboxSession } from '../modes/sandbox';
 import { RoomSyncAdapter, type PeerStatePacket } from '../net/roomSync';
@@ -412,6 +413,16 @@ export class GameSimulation {
     v.disabled = false;
     saveCareerToStorage(this.career);
     this.sandbox.pushEvent(`${v.label} repaired & resprayed for $${cost} (${paid})!`, 'success');
+  }
+
+  /** Hideout terminal: take the whole dirty-cash stash back onto you (only inside your hideout) */
+  public hideoutTakeStash(): void {
+    if (this.getLocalAgent().insideBuildingId !== this.city.placements.hideout?.siteId) {
+      this.sandbox.pushEvent('The stash is at your hideout.', 'info');
+      return;
+    }
+    const res = takeFromStash(this.career);
+    this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
   }
 
   public payDebt(): void {
@@ -1278,8 +1289,8 @@ export class GameSimulation {
         this.sandbox.pushEvent(`CASH STASHED AT HIDEOUT: +$${res.total.toLocaleString()} Dirty Cash`, 'success');
         return;
       }
-      if (this.career.dirtyCash > 0 || this.career.hideoutDirtyCash > 0) {
-        const stash = useHideoutStash(this.career);
+      if (this.career.dirtyCash > 0) {
+        const stash = stashDirtyCash(this.career);
         this.sandbox.pushEvent(stash.msg, stash.ok ? 'success' : 'info');
         return;
       }
@@ -1605,7 +1616,6 @@ export class GameSimulation {
       if (ready > 0) return `[E] Collect ${ready} ready Rack Output(s) · [U] Hideout Terminal`;
       if (this.isHoldingKind(local, 'cash_dirty')) return '[E] Stash held Dirty Cash · [U] Hideout Terminal';
       if (this.career.dirtyCash > 0) return `[E] Stash $${this.career.dirtyCash.toLocaleString()} Dirty Cash · [U] Hideout Terminal`;
-      if (this.career.hideoutDirtyCash > 0) return `[E] Take $${this.career.hideoutDirtyCash.toLocaleString()} Dirty Cash from the stash · [U] Hideout Terminal`;
       return '[U] Open Hideout Shop, Racks & Freight Dispatch Terminal';
     }
 
