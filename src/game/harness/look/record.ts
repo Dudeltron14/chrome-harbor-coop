@@ -245,7 +245,31 @@ async function vehicles(d: Driver): Promise<string[]> {
   return log;
 }
 
-const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles };
+/** Street walkthrough (#33): on foot along several sidewalks and past the freight drop-off, with stills. */
+async function streets(d: Driver): Promise<string[]> {
+  const log: string[] = [];
+  if ((await d.run({ cmd: 'observe' })).obs!.vehicle) {
+    await d.run({ cmd: 'press', button: 'enter_exit' });
+    await d.wait(0.6);
+  }
+  const stops: [string, string][] = [
+    ['11,-96', 'Chrome Blvd sidewalk: kerbs, street furniture, pedestrians'],
+    ['11,-70', 'Shopfronts: entrances, awnings, lit windows'],
+    ['-30,-33', 'Midtown Cross St'],
+    ['-62,58', 'Waterfront Blvd toward the docks'],
+    ['-76,56', 'Waterfront Cargo Apron: pallets, drums, bollards'],
+  ];
+  for (const [i, [target, label]] of stops.entries()) {
+    await d.caption(label);
+    const st = await d.goto(target, { radius: 1.5, maxSec: 40, fast: true });
+    log.push(`${target}: ${st}`);
+    await d.wait(0.8);
+    await d.still(`street_${i + 1}`);
+  }
+  return log;
+}
+
+const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets };
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
