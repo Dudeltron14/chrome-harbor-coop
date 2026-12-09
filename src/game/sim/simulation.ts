@@ -1558,9 +1558,9 @@ export class GameSimulation {
         const action = !trunkCar.trunkOpen
           ? `Open ${trunkCar.label} Trunk`
           : inHand
-            ? `Load ${inHand.label} into ${trunkCar.label}`
+            ? `Load ${inHand.label.replace(/\s*\(.*?\)/g, '')}`
             : trunkCar.trunkSlots.length > 0
-              ? `Unload from ${trunkCar.label}`
+              ? 'Unload'
               : `Close ${trunkCar.label} Trunk`;
         return `[E] ${action} (${trunkCar.trunkSlots.length}/${spec.trunkCapacity})`;
       }
@@ -1575,8 +1575,12 @@ export class GameSimulation {
           return `[E] Pick up ${it.label}`;
         }
       }
+      const inHand = getActiveItem(local, this.items);
       for (const v of this.vehicles) {
-        if (!v.driverId && distXZ(local.pos, v.pos) < 4.2) return `[F] Enter ${v.label}`;
+        if (v.driverId || distXZ(local.pos, v.pos) >= 4.2) continue;
+        // hands full of bulk cargo beside a van: the next step is the rear doors, not the driver's seat
+        if (inHand?.category === 'bulk' && VEHICLE_ARCHETYPES[v.archetype]?.canHoldBulk) return `Load it at the rear doors · [F] Enter ${v.label}`;
+        return `[F] Enter ${v.label}`;
       }
     }
 

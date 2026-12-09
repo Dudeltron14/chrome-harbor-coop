@@ -399,6 +399,7 @@ export class FeedbackFx {
   private pendingDrop: PendingDrop | null = null;
   private drops: Drop[] = [];
   private zoneMesh: THREE.Mesh;
+  private bayMesh = new THREE.Group();
   private worldBills: WorldBill[] = [];
   private flash: { at: THREE.Vector3; t0: number } | null = null;
   private speedK = 0;
@@ -427,6 +428,20 @@ export class FeedbackFx {
     this.zoneMesh = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({ color: 0x4ff0b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
     this.zoneMesh.visible = false;
     this.zoneMesh.renderOrder = 6;
+    // painted drop-bay outline: where a van's load is set down at the dock (shown while the load stays)
+    const bayMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.85, depthWrite: false });
+    for (const [bw, bd, ox, oz] of [
+      [1.5, 0.07, 0, -0.75],
+      [1.5, 0.07, 0, 0.75],
+      [0.07, 1.5, -0.75, 0],
+      [0.07, 1.5, 0.75, 0],
+    ] as const) {
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.01, bd), bayMat);
+      edge.position.set(ox, 0, oz);
+      this.bayMesh.add(edge);
+    }
+    this.bayMesh.visible = false;
+    scene.add(this.bayMesh);
     scene.add(this.zoneMesh);
     const billGeo = new THREE.BoxGeometry(0.3, 0.012, 0.14);
     const billMat = new THREE.MeshStandardMaterial({ color: 0x6fe0a8, emissive: 0x1d7a50, emissiveIntensity: 0.6, roughness: 0.7, metalness: 0, flatShading: true });
@@ -704,7 +719,7 @@ export class FeedbackFx {
       // chase lens instead of under it
       // straight out of the open rear doors and set down just behind the van (a little kerb-side), in the chase frame
       const back = -1.3; // (negative: forward along the flank, so it lands mid-frame beside the van)
-      const side = 3.0; // clear of the swung-open rear door, so its landing ring never runs under the door
+      const side = 3.4; // well clear of the swung-open rear door
       to.set(
         memo.world.x - Math.sin(veh.yaw) * back - Math.cos(veh.yaw) * side,
         veh.pos.y + lift,
@@ -924,8 +939,17 @@ export class FeedbackFx {
   }
 
   /** The delivered load slides out and down onto the apron, thuds, and pays out in the world. */
+  /** The painted drop bay under a load a van sets down: the load slides onto it, and it stays while the load does. */
+  private showBay(d: { vehId: string | null; to: THREE.Vector3; base: THREE.Vector3; obj: THREE.Object3D }): void {
+    if (!d.vehId) return;
+    this.bayMesh.visible = true;
+    this.bayMesh.position.set(d.to.x, d.base.y + 0.02, d.to.z);
+    this.bayMesh.quaternion.copy(d.obj.quaternion);
+  }
+
   private updateDrops(snap: SimSnapshot, simSec: number): void {
     this.zoneMesh.visible = false;
+    this.bayMesh.visible = false;
     this.drops = this.drops.filter((d) => {
       // a van still rolling through the drop zone carries the unload along with it until the load touches down
       const veh = !d.landed && d.vehId ? snap.vehicles.find((v) => v.id === d.vehId) : undefined;
@@ -959,10 +983,12 @@ export class FeedbackFx {
         const c = e * e;
         d.obj.position.set(a * d.from.x + b * cx + c * d.to.x, d.from.y + (d.to.y - d.from.y) * e + Math.sin(t * Math.PI) * 0.3, a * d.from.z + b * cz + c * d.to.z);
         d.obj.scale.set(1, 1, 1);
+        this.showBay(d);
         return true;
       }
       d.obj.position.copy(d.to);
       const lt = age - DROP_SEC;
+      if (lt < DROP_STAY_SEC) this.showBay(d);
       if (!d.landed) {
         d.landed = true;
         d.zone = dropZoneNear(d.to);
@@ -1062,10 +1088,18 @@ export class FeedbackFx {
     }
     if (drop) {
       this.spawnDrop(drop, simSec);
+      if (drop.vehId) this.showToast({ tone: 'load', kicker: 'UNLOADING', main: 'AT THE DOCK' }, simSec, DROP_SEC);
       this.deferredPayout = { gain, kicker, kind, detail, dirty: isDirty, at: simSec + DROP_SEC };
       return;
     }
     this.startPayout(gain, kicker, kind, detail, isDirty, simSec);
+  }
+
+  /** What the job card should say while a delivery winds down: unloading, then paid. Null once it is over. */
+  public deliveryBeat(simSec: number): 'unloading' | 'delivered' | null {
+    if (this.deferredPayout) return 'unloading';
+    if (this.payout && simSec - this.payout.t0 < PAYOUT_SHOW_SEC) return 'delivered';
+    return null;
   }
 
   private deferredPayout: { gain: number; kicker: string; kind: string; detail: string; dirty: boolean; at: number } | null = null;

@@ -133,6 +133,8 @@ const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 export class GameHUD {
   /** Cash already credited but not shown yet (the payout bills are still flying in); set each frame by the renderer. */
   public cashDisplayHold = { clean: 0, dirty: 0 };
+  /** Set per frame by the game: a delivery is winding down (unloading, then paid), so the job card holds it. */
+  public deliveryBeat: 'unloading' | 'delivered' | null = null;
   public readonly root: HTMLDivElement;
   private city: CityConfig;
   private callbacks: HudCallbacks;
@@ -680,6 +682,11 @@ export class GameHUD {
       objKicker = fj.kind === 'taxi' ? 'NIGHT CAB' : 'FREIGHT JOB';
       objMain = `${verb} <b>${esc(target || 'destination')}</b>`;
       objSub = `${esc(prettyRoute(fj.title))} <span class="sr-obj-pay">$${fj.payoutClean.toLocaleString()}</span>`;
+      objTone = 'job';
+    } else if (this.deliveryBeat) {
+      // the job stays on the card until its payout has landed
+      objKicker = 'FREIGHT JOB';
+      objMain = this.deliveryBeat === 'unloading' ? 'Unloading at the dock…' : '<b>Delivered</b> · paid';
       objTone = 'job';
     } else if (wp) {
       objKicker = 'WAYPOINT';

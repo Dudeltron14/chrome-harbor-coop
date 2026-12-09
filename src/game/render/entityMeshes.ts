@@ -736,8 +736,8 @@ export function addOccludedSilhouette(rig: AgentRig): void {
  * Hands on the two sides of a bulk load held in front of the body, fingers in the pallet's fork pockets
  * (see BULK_CARRY_* in feedbackFx: shoulder -> hand is (0.23 out, -0.43 down, 0.36 forward)).
  */
-const BULK_ARM_PITCH = -0.12; // arms hang nearly straight, hands under the load
-const BULK_ARM_SPREAD = 0.39;
+const BULK_ARM_PITCH = -0.55; // both forearms reach forward under the deck
+const BULK_ARM_SPREAD = 0.26;
 
 /**
  * `bulkCarry`: the active hand slot holds bulk cargo (a freight pallet, a duffel): the arms reach forward and

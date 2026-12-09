@@ -406,6 +406,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     cityScene.updateWaypoint(snap.career.pinnedWaypoint, snap.localAgent.pos, sim.elapsedSec, snap.vehicles);
 
     hud.cashDisplayHold = feedbackFx.pendingCash(sim.elapsedSec);
+    hud.deliveryBeat = feedbackFx.deliveryBeat(sim.elapsedSec);
     hud.update(snap);
   };
 
