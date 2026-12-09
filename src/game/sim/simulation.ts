@@ -1,6 +1,6 @@
-import { findPlacement, resolvePlacementVec3 } from '../data/sites';
+import { findPlacement, resolveCityPlacementVec3 } from '../data/sites';
 import { CITY_CONFIG } from '../data/cityConfig';
-import { LITTER_PLACEMENTS, PLACEMENTS } from '../data/placements';
+import { LITTER_PLACEMENTS } from '../data/placements';
 import { GANGS, PLAYER_CREW_COLORS, RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
 import type {
   ActiveHeistProgress,
@@ -92,7 +92,6 @@ export interface SimSnapshot {
 }
 
 const HIDEOUT_BAY_ID = 'bldg_hideout_bay1';
-const FENCE_ID = PLACEMENTS.fence.siteId;
 const LOCAL_AGENT_ID = 'local_runner';
 /** 9mm sidearm: seconds between shots, damage per hit (bots have 100 HP), max range in metres */
 const SIDEARM_COOLDOWN_SEC = 0.3;
@@ -413,7 +412,7 @@ export class GameSimulation {
       trunkSlots: [],
       color: 0xe2e8f0,
       accentColor: 0x22c55e,
-      pos: resolvePlacementVec3('fleet_outskirts'),
+      pos: resolveCityPlacementVec3(this.city, 'fleet_outskirts'),
       vel: { x: 0, y: 0, z: 0 },
       yaw: Math.PI,
       pitch: 0,
@@ -434,7 +433,7 @@ export class GameSimulation {
       sirenActive: false,
       airTime: 0,
       lastLaunchPos: null,
-      lastSafePos: resolvePlacementVec3('fleet_outskirts'),
+      lastSafePos: resolveCityPlacementVec3(this.city, 'fleet_outskirts'),
       lastSafeYaw: Math.PI,
       impactFlash: 0,
     };
@@ -641,7 +640,7 @@ export class GameSimulation {
 
     // World E-Waste Scrap Bags around City & Outskirts
     for (const feature of LITTER_PLACEMENTS) {
-      const bag = createItem('garbage_bag', resolvePlacementVec3(feature));
+      const bag = createItem('garbage_bag', resolveCityPlacementVec3(this.city, feature));
       bag.trashCount = 1;
       this.items.push(bag);
     }
@@ -852,13 +851,13 @@ export class GameSimulation {
         if (cop) {
           cop.alive = true;
           cop.health = 100;
-          cop.pos = resolvePlacementVec3('precinct_return');
+          cop.pos = resolveCityPlacementVec3(this.city, 'precinct_return');
           const cruiser = this.vehicles.find((v) => v.archetype === 'police' && !v.driverId);
           if (cruiser) {
             cruiser.driverId = cop.id;
             cruiser.health = cruiser.maxHealth;
             cruiser.disabled = false;
-            cruiser.pos = resolvePlacementVec3('precinct_return');
+            cruiser.pos = resolveCityPlacementVec3(this.city, 'precinct_return');
             cop.vehicleId = cruiser.id;
           }
         }
@@ -885,7 +884,7 @@ export class GameSimulation {
     ).length;
     if (activeLitter < 3) {
       const feature = LITTER_PLACEMENTS[Math.floor(this.elapsedSec) % LITTER_PLACEMENTS.length];
-      const bag = createItem('garbage_bag', resolvePlacementVec3(feature));
+      const bag = createItem('garbage_bag', resolveCityPlacementVec3(this.city, feature));
       bag.trashCount = 1;
       this.items.push(bag);
     }
@@ -1058,7 +1057,7 @@ export class GameSimulation {
         // Eject player right here at Outskirts Chop Shop FIRST
         tryToggleEnterExitVehicle(local, this.vehicles);
         // Recycle stolen burner back to city & keep isStolen=true (repeatable, gated by CHOP_SHOP_COOLDOWN_SEC)
-        lv.pos = resolvePlacementVec3('spawn_burner_1');
+        lv.pos = resolveCityPlacementVec3(this.city, 'spawn_burner_1');
         lv.vel = { x: 0, y: 0, z: 0 };
         lv.health = lv.maxHealth;
         lv.disabled = false;
@@ -1225,7 +1224,7 @@ export class GameSimulation {
     }
 
     // 6b. Sell goods to the Chrome Alley Fence
-    if (local.insideBuildingId === FENCE_ID) {
+    if (local.insideBuildingId === this.city.placements.fence?.siteId) {
       const res = cashInCarriedItems(local, this.items, ['cyber_stash']);
       if (res.total > 0) {
         this.career.dirtyCash += res.total;
@@ -1331,7 +1330,7 @@ export class GameSimulation {
         if (it) it.consumed = true;
       }
       lv.trunkSlots = [];
-      lv.pos = resolvePlacementVec3('hideout_vehicle_return');
+      lv.pos = resolveCityPlacementVec3(this.city, 'hideout_vehicle_return');
       lv.vel = { x: 0, y: 0, z: 0 };
       lv.yaw = Math.PI;
       lv.health = lv.maxHealth;
@@ -1349,7 +1348,7 @@ export class GameSimulation {
           searchedNearbyCount++;
         }
       }
-      local.pos = resolvePlacementVec3('hideout_agent_return');
+      local.pos = resolveCityPlacementVec3(this.city, 'hideout_agent_return');
     }
 
     this.career.heat = 0;
@@ -1512,7 +1511,7 @@ export class GameSimulation {
       return '[U] Open Hideout Shop, Racks & Freight Dispatch Terminal';
     }
 
-    if (local.insideBuildingId === FENCE_ID) {
+    if (local.insideBuildingId === this.city.placements.fence?.siteId) {
       return this.isHoldingKind(local, 'cyber_stash') ? '[E] Sell goods to the Fence (Dirty Cash)' : 'FENCE: bring Cyber-Tech Stash Crates to sell';
     }
 

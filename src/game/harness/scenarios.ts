@@ -9,6 +9,8 @@ import { findConnectedRoadPath } from '../sim/pathfinding';
 import { validateCitySpatialInvariants } from '../sim/spatialValidator';
 import { stepVehiclePhysics } from '../sim/vehiclePhysics';
 import { AgentHarness } from './agentHarness';
+import { CITY_CONFIG } from '../data/cityConfig';
+import { GameSimulation } from '../sim/simulation';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -306,6 +308,24 @@ const scenarios: Scenario[] = [
       expect(!report.passed, 'invalid placements should fail spatial validation');
       const invalidFeatures = report.issues.filter((issue) => issue.code === 'INVALID_PLACEMENT').map((issue) => issue.entityId);
       expect(invalidFeatures.includes('fence') && invalidFeatures.includes('spawn_police_1'), 'report should identify both invalid placements');
+    },
+  },
+  {
+    name: 'placements: the simulation resolves features against the running map',
+    run: () => {
+      const base = CITY_CONFIG;
+      const source = base.sites.find((site) => site.id === base.placements.litter_waterfront.siteId)!.nodes.pickup;
+      const moved = { ...source, x: source.x + 3, z: source.z - 2 };
+      const city = {
+        ...base,
+        sites: [...base.sites, { id: 'scenario_litter_site', district: 'Scenario', tierHint: 'exterior' as const, nodes: { pickup: moved } }],
+        placements: { ...base.placements, litter_waterfront: { siteId: 'scenario_litter_site', nodeId: 'pickup' } },
+      };
+      const sim = new GameSimulation('scenario-running-map', undefined, city);
+      const bags = sim.items.filter((item) => item.kind === 'garbage_bag');
+      const at = (p: { x: number; z: number }) => bags.some((bag) => Math.hypot(bag.pos.x - p.x, bag.pos.z - p.z) < 0.01);
+      expect(at(moved), 'litter should spawn at the running map\'s placement');
+      expect(!at(source), 'litter should not fall back to the default Site');
     },
   },
   {

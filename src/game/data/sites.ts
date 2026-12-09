@@ -318,3 +318,14 @@ export function resolvePlacementVec3(feature: keyof typeof PLACEMENTS) {
   const { x, baseY, z } = resolvePlacement(feature).node;
   return { x, y: baseY, z };
 }
+
+/** Resolve a gameplay feature against the map that is actually running, not the default Sites. */
+export function resolveCityPlacementVec3(city: { sites: readonly Site[]; placements: Record<string, Placement> }, feature: string) {
+  const placement = city.placements[feature];
+  const resolved = placement && findPlacement(city.sites, placement);
+  if (!resolved) {
+    throw new Error(`Placement ${feature} is missing or references a missing Site/node in this city`);
+  }
+  const { x, baseY, z } = resolved.node;
+  return { x, y: baseY, z };
+}
