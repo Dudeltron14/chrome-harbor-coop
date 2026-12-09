@@ -544,7 +544,7 @@ const scenarios: Scenario[] = [
       expect(!item(bag!).consumed && h.sim.getLocalAgent().slots.includes(bag!), 'the e-waste bag should stay in hand');
       expect(c.activeFreightJob === job, 'the freight job should carry on');
       expect(c.bankCash === 0 && c.loanSharkDebt === debtBefore + fine - 1000, `fine $${fine}: bank ${c.bankCash}, debt +${c.loanSharkDebt - debtBefore}`);
-      expect(bust.includes(`$${fine.toLocaleString()}`) && bust.includes('Loan Shark Debt'), `the bust message should state the fine: ${bust}`);
+      expect(bust.includes(`Fine $${fine.toLocaleString()}`) && bust.includes('to debt') && bust.includes('Kept: E-Waste Bag, Freight Pallet'), `the bust message should state the fine and what was kept: ${bust}`);
     },
   },
   {

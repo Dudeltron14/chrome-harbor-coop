@@ -7,6 +7,8 @@ export interface ItemTemplate {
   value: number;
   colorHex: number;
   ammo?: number;
+  /** Short name for HUD messages */
+  shortLabel?: string;
   /** Illicit Goods (ADR-015): a bust confiscates these; legit job cargo is kept */
   illicit?: boolean;
   /** Extra fine per item seized in a bust, on top of the heat fine (#44) */
@@ -91,6 +93,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     value: 5000,
     colorHex: 0x2f855a,
     illicit: true,
+    shortLabel: 'Dirty Cash',
   },
   cyber_stash: {
     kind: 'cyber_stash',
@@ -100,6 +103,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     colorHex: 0x06b6d4,
     illicit: true,
     bustFine: 1000,
+    shortLabel: 'Tech Crate',
   },
   vault_duffel: {
     kind: 'vault_duffel',
@@ -109,6 +113,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     colorHex: 0xd97706,
     illicit: true,
     bustFine: 2500,
+    shortLabel: 'Gold Duffel',
   },
   freight_pallet: {
     kind: 'freight_pallet',
@@ -116,6 +121,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     label: 'Neon Freight Pallet (BULK)',
     value: 4500,
     colorHex: 0x8b6c42,
+    shortLabel: 'Freight Pallet',
   },
   garbage_bag: {
     kind: 'garbage_bag',
@@ -123,6 +129,7 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     label: 'E-Waste Scrap Bag',
     value: 600,
     colorHex: 0x1e293b,
+    shortLabel: 'E-Waste Bag',
   },
   sidearm: {
     kind: 'sidearm',
@@ -133,5 +140,6 @@ export const ITEM_TEMPLATES: Record<string, ItemTemplate> = {
     ammo: 12,
     illicit: true,
     bustFine: 750,
+    shortLabel: 'Pistol',
   },
 };

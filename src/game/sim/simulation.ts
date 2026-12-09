@@ -1415,14 +1415,18 @@ export class GameSimulation {
       seized.push(it.kind);
       return true;
     };
-    let keptCargo = 0;
+    const kept: ItemKind[] = [];
+    const keep = (id: string | null) => {
+      const it = id ? this.items.find((x) => x.id === id) : undefined;
+      if (it) kept.push(it.kind);
+    };
     const searchTrunk = (v: VehicleState): void => {
       v.trunkSlots = v.trunkSlots.filter((tid) => !seize(tid));
-      keptCargo += v.trunkSlots.length;
+      v.trunkSlots.forEach(keep);
     };
     for (let i = 0; i < local.slots.length; i++) {
       if (seize(local.slots[i])) local.slots[i] = null;
-      else if (local.slots[i]) keptCargo++;
+      else keep(local.slots[i]);
     }
     const lv = this.getLocalVehicle();
     if (lv) {
@@ -1443,22 +1447,24 @@ export class GameSimulation {
     const seizedDirty = this.career.dirtyCash;
     this.career.dirtyCash = 0;
     const fine = bustFine(this.career.heat, seized);
-    const { paid, toDebt } = chargeFine(this.career, fine);
+    const { toDebt } = chargeFine(this.career, fine);
     this.career.heat = 0;
     this.career.bustedTimer = 0;
     this.career.blockedBridgeIds = [];
     local.masked = false;
     saveCareerToStorage(this.career);
 
-    const goods = seized.filter((k) => k !== 'cash_dirty').map((k) => ITEM_TEMPLATES[k]?.label ?? k);
+    // Short and scannable: what went, what it cost, what you kept (#44 blind review)
+    const names = (kinds: ItemKind[]) =>
+      [...new Set(kinds)].map((k) => {
+        const n = kinds.filter((x) => x === k).length;
+        return `${n > 1 ? `${n}× ` : ''}${ITEM_TEMPLATES[k]?.shortLabel ?? k}`;
+      });
     const dirtyTaken = seizedDirty + seized.filter((k) => k === 'cash_dirty').length * ITEM_TEMPLATES.cash_dirty.value;
-    const took = [...goods, ...(dirtyTaken > 0 ? [`$${dirtyTaken.toLocaleString()} Dirty Cash`] : [])];
-    const fineText =
-      fine === 0
-        ? 'no fine'
-        : `fined $${fine.toLocaleString()}${toDebt > 0 ? ` ($${paid.toLocaleString()} paid, $${toDebt.toLocaleString()} added to Loan Shark Debt)` : ''}`;
+    const took = [...names(seized.filter((k) => k !== 'cash_dirty')), ...(dirtyTaken > 0 ? [`$${dirtyTaken.toLocaleString()} dirty`] : [])];
+    const fineText = fine === 0 ? 'No fine' : `Fine $${fine.toLocaleString()}${toDebt > 0 ? ` ($${toDebt.toLocaleString()} to debt)` : ' paid'}`;
     this.sandbox.pushEvent(
-      `BUSTED! Seized: ${took.length > 0 ? took.join(', ') : 'nothing illicit'} · ${fineText}${keptCargo > 0 ? ' · legit cargo kept' : ''} — released at the Outskirts Hideout.`,
+      `BUSTED · Seized: ${took.length > 0 ? took.join(', ') : 'nothing'} · ${fineText}${kept.length > 0 ? ` · Kept: ${names(kept).join(', ')}` : ''} · Back at the hideout`,
       'alert'
     );
   }
