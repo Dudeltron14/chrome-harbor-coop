@@ -258,6 +258,8 @@ export interface RoadGraphNode {
 }
 
 export interface CityConfig {
+  sites: import('./sites').Site[];
+  placements: Record<string, import('./placements').Placement>;
   name: string;
   worldHalfX: number;
   worldHalfZ: number;

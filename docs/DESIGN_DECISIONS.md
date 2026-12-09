@@ -1,6 +1,6 @@
 # Architecture & Design Decisions (`harbor-heat-86`)
 
-This document records every locked design decision made for **Chrome Harbor Co-op** so human collaborators and AI coding agents never contradict the game's core vision or waste effort on cut features.
+This document records every locked design decision made for **Harbor Heat '86** (originally *Chrome Harbor Co-op*; see ADR-012) so human collaborators and AI coding agents never contradict the game's core vision or waste effort on cut features.
 
 ---
 
@@ -146,3 +146,46 @@ This document records every locked design decision made for **Chrome Harbor Co-o
   - Make one player's browser the host over a relay (rejected: the world ends when the host leaves, and the host is easy to spoof).
   - Run everything on the server, players' own vehicles included (rejected for now: driving would need client-side prediction to feel good).
   - Rooms with a fresh join code per session, like *Clutch Up* (rejected: the town would reset each session).
+
+---
+
+## ADR-014: Placeable Hideout Items Replace the Universal Hideout Terminal
+- **Status:** Proposed
+- **Decision:** There is no universal Hideout Terminal. Everything a hideout offers comes from **placeable items** the player owns and places there. The starter garage comes with a table, a chair, a **crusty laptop** and a **dirty mattress**. The laptop opens the **Darkweb Storefront**, which sells legit and illicit items for the hideout. Orders are delivered to an alley **Dead-Drop**, and large items need a big enough vehicle (van, box truck, or semi with trailer) to bring home. The day ends by sleeping in your bed; better beds give a **Well Rested** bonus. **Loan Shark Debt** is paid in person at the loan shark.
+- **Rationale:** The [U] terminal worked anywhere in the city (blind QA pass, Dec 2026), so the hideout had no reason to exist as a place and every purchase was risk-free. Placeable items give the hideout a physical identity and an upgrade path, and dead-drop delivery turns shopping into a short, risky trip that fits the Schedule I loop (ADR-007).
+- **Considered Options:** Keep the terminal but lock it to the hideout (rejected: still one abstract menu with nothing to build); instant delivery to the hideout (rejected: no gameplay or risk).
+
+---
+
+## ADR-015: Physical Cash, Exposure, and Confiscation of Unhidden Illicit Goods
+- **Status:** Proposed
+- **Decision:**
+  - **Cash is physical.** Clean Cash splits into the **Wallet** (on you, can be robbed) and the **Bank** (safe). Dirty Cash exists on you or at your hideout.
+  - **Busts** confiscate only **Illicit Goods** on you and in your vehicle, including dirty cash on you. Legit cargo is kept. A fine scaled to the offense is paid from Clean Cash, with any shortfall added to Loan Shark Debt, and the vehicle is **impounded** until a fee is paid.
+  - **Exposure** measures how much the police can tie crimes to you personally. Unmasked, witnessed crimes raise it; masked crimes give half heat and no Exposure. It decays slowly over time and faster through bribes, changing your look, moving hideouts, community service and legit work.
+  - **Hideout Raids** become more likely as Exposure rises. They confiscate illicit goods and dirty cash that are not in **Hidden Storage**. The starter garage has little hidden storage; upgraded hideouts add hidden storage and secret rooms.
+  - **Going down** (0 health) sends you to the hospital with a bill; you lose illicit goods and dirty cash on you, and a gang that downs you also takes the clean cash in your Wallet.
+  - **Laundering** happens only at fronts (details in #21).
+- **Rationale:** In the blind QA pass, busts cost nothing (cash untouched, vehicle repaired, heat reset), the mask only added heat, and the hideout was perfectly safe, so the crime loop had no stakes. Making cash and goods physical gives every carry, stash and hideout upgrade a meaning. Exposure separates *how hot you are right now* (heat) from *how much the police know about you* (Exposure), which gives the mask and legit work (Play Your Way, ADR-001) a real purpose. Builds on ADR-006's hideout raids.
+- **Considered Options:** Take a fixed share of an abstract dirty-cash balance on bust (rejected: no reason to stash); drive hideout raids from heat (rejected: heat already resets on bust, and the mask would have no long-term effect); keep busts free (rejected: no risk in the crime loop).
+
+---
+
+## ADR-016: Map Rebuild & Site/Placement
+- **Status:** Proposed
+- **Decision:** Rebuild Harbor City from hand-authored terrain, roads, blocks and landmarks. Expand parameterized building archetypes deterministically into meshes, colliders, Sites and validation data. Bind gameplay features explicitly to named nodes on Sites. Migrate the current map first, preserving feature locations and behavior. Prototype block scale and one complete vertical route together. See [Map Spec](MAP_SPEC.md).
+- **Rationale:** Explicit placement keeps game systems portable between layouts. Testing streets and elevated routes together lets the player experience determine their scale.
+
+---
+
+## ADR-017: Cash-Out Ladder
+- **Status:** Proposed
+- **Decision:** Provide Sites for local cash-outs at the pawn shop and fence van stops, a mid-range cash-out at the container port berth, and long-range cash-outs via the airstrip and hangars. Later issues define buyers, schedules and off-map flights.
+- **Rationale:** Each distance gives players a different trip through the city. Individual income paths remain self-contained.
+
+---
+
+## ADR-018: Hideout Areas & Raids
+- **Status:** Proposed
+- **Decision:** Give each player an individual starter garage and offer neighbouring units in upgrade areas. Author gates, chokepoints, cover and rooftop overwatch for defensive play. Implement raid behavior in a later issue.
+- **Rationale:** Friends can settle next door while owning their own space. The layouts give each area a distinct set of approaches and defensive positions.
