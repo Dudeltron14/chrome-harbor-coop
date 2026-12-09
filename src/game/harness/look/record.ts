@@ -13,7 +13,7 @@ import type { VehicleArchetypeId } from '../../data/types';
  *   npm run record -- freight           # -> agent-captures/video/freight.webm
  *   npm run record -- freight --headed
  *   npm run record -- freight --stills=agent-captures/stills   # also save PNG frames at the key beats
- *   npm run record -- freight --fps60      # true 60 fps: one rendered frame per 1/60 s of sim time
+ *   npm run record -- freight --fps60      # true 60 fps: one rendered frame per 1/60 s of sim time (960x540 low-memory; --full for 1280x720)
  *                                          #   -> agent-captures/review-videos/freight-60fps.webm (needs ffmpeg)
  *
  * The page runs paused (`?paused=1`); this script advances the sim in small slices through the
@@ -22,11 +22,16 @@ import type { VehicleArchetypeId } from '../../data/types';
  */
 
 let SLICE_SEC = 0.15; // sim seconds per rendered slice (1/60 in --fps60 mode)
-const W = 1280;
-const H = 720;
+let W = 1280;
+let H = 720;
+/** Low-memory capture (default with --fps60): 960x540, JPEG frames, one lean renderer process. */
+let LITE = false;
 
 async function launch(headed: boolean): Promise<Browser> {
-  const opts = { headless: !headed, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
+  const lean = LITE
+    ? ['--renderer-process-limit=1', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-gpu-shader-disk-cache', '--disable-dev-shm-usage']
+    : [];
+  const opts = { headless: !headed, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...lean] };
   for (const channel of [undefined, 'msedge', 'chrome'] as const) {
     try {
       return await chromium.launch(channel ? { ...opts, channel } : opts);
@@ -46,7 +51,8 @@ class Driver {
   async frame(): Promise<void> {
     await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
     if (!this.framesDir) return;
-    await this.page.screenshot({ path: path.join(this.framesDir, `f${String(this.frameN++).padStart(6, '0')}.png`) });
+    const f = path.join(this.framesDir, `f${String(this.frameN++).padStart(6, '0')}.${LITE ? 'jpg' : 'png'}`);
+    await this.page.screenshot(LITE ? { path: f, type: 'jpeg', quality: 88 } : { path: f });
   }
 
   /** Save the current rendered frame as a PNG (only with --stills=<dir>). */
@@ -254,6 +260,11 @@ async function main(): Promise<void> {
   const stillsArg = argv.find((a) => a.startsWith('--stills='));
   const stillsDir = stillsArg ? path.resolve(stillsArg.slice('--stills='.length)) : null;
   const fps60 = argv.includes('--fps60');
+  LITE = argv.includes('--lite') || (fps60 && !argv.includes('--full'));
+  if (LITE) {
+    W = 960;
+    H = 540;
+  }
   const framesDir = fps60 ? path.join(os.tmpdir(), `hh-frames-${name}-${process.pid}`) : null;
   if (framesDir) {
     SLICE_SEC = 1 / 60;
@@ -291,7 +302,7 @@ async function main(): Promise<void> {
       mkdirSync(reviewDir, { recursive: true });
       const file = path.join(reviewDir, `${name}-60fps.webm`);
       const n = readdirSync(framesDir).length;
-      execFileSync(findFfmpeg(), ['-y', '-loglevel', 'error', '-framerate', '60', '-i', path.join(framesDir, 'f%06d.png'), '-c:v', 'libvpx-vp9', '-b:v', '4M', '-deadline', 'realtime', '-cpu-used', '6', '-pix_fmt', 'yuv420p', file]);
+      execFileSync(findFfmpeg(), ['-y', '-loglevel', 'error', '-framerate', '60', '-i', path.join(framesDir, LITE ? 'f%06d.jpg' : 'f%06d.png'), '-c:v', 'libvpx-vp9', '-b:v', '4M', '-deadline', 'realtime', '-cpu-used', '6', '-pix_fmt', 'yuv420p', file]);
       rmSync(framesDir, { recursive: true, force: true });
       console.log(`video (60 fps, ${n} frames, ${(n / 60).toFixed(1)} s): ${file}`);
     } else {
