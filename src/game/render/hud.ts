@@ -768,17 +768,18 @@ export class GameHUD {
     const dirty = `$${snap.career.dirtyCash.toLocaleString()}`;
     const foot: string[] = [`<span>RENT $${snap.career.dailyRent.toLocaleString()}/DAY</span>`];
     // what's safe from robbery and busts, under the cash you're carrying
-    const safe = [`BANK $${snap.career.bankCash.toLocaleString()}`];
-    if (snap.career.hideoutDirtyCash > 0) safe.push(`STASH $${snap.career.hideoutDirtyCash.toLocaleString()}`);
+    const safe = [`<span class="sr-safe-clean">BANK $${snap.career.bankCash.toLocaleString()}</span>`];
+    if (snap.career.hideoutDirtyCash > 0) safe.push(`<span class="sr-safe-dirty">STASH $${snap.career.hideoutDirtyCash.toLocaleString()}</span>`);
     if (debt > 0) foot.push(`<span class="sr-debt">OWED $${debt.toLocaleString()}</span>`);
     if (snap.peerCount > 1) foot.push(`<span>${snap.peerCount} CREW</span>`);
     setHtml(fundsEl, `
       <div class="sr-lcd">
         <div class="sr-lcd-row"><span class="sr-lcd-lbl">TIME</span><span class="sr-clock ${paused ? 'sr-clock-held' : ''}" id="sr-clock">${sevenSeg(clock, 17)}<span class="sr-vh">${clock}</span></span></div>
-        <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-clean">WALLET</span><span class="sr-cash sr-cash-clean">${cashLed(clean, 13)}<span class="sr-vh">${clean}</span></span></div>
+        <div class="sr-lcd-sub">ON YOU</div>
+        <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-clean">CLEAN</span><span class="sr-cash sr-cash-clean">${cashLed(clean, 13)}<span class="sr-vh">${clean}</span></span></div>
         <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-dirty">DIRTY</span><span class="sr-cash sr-cash-dirty">${cashLed(dirty, 13)}<span class="sr-vh">${dirty}</span></span></div>
       </div>
-      <div class="sr-fund-safe" title="Kept safe: Bank (clean) and hideout stash (dirty)">${safe.join(' · ')}</div>
+      <div class="sr-fund-safe" title="Kept safe: Bank (clean) and hideout stash (dirty)"><span class="sr-safe-lbl">SAFE</span>${safe.join('')}</div>
       ${paused ? '<div class="sr-clk-stop" title="The work-day clock only runs in the City">CLOCK STOPPED · SAFE ZONE</div>' : ''}
       <div class="sr-fund-foot">${foot.join('')}</div>
     `);
@@ -1052,7 +1053,10 @@ export class GameHUD {
       .sr-clock-held .sr-seg { filter: none; }
       .sr-funds { display: flex; flex-direction: column; }
       .sr-lbl-clean { color: var(--hh-mint); } .sr-lbl-dirty { color: var(--hh-gold); }
-      .sr-fund-safe { margin-top: 4px; font: 700 10.5px/1.2 var(--hh-label); letter-spacing: 0.08em; color: var(--hh-dim); text-align: right; }
+      .sr-fund-safe { margin-top: 5px; display: flex; justify-content: flex-end; gap: 8px; font: 700 12px/1.2 var(--hh-label); letter-spacing: 0.06em; }
+      .sr-safe-lbl { color: var(--hh-ink); background: rgba(255,255,255,0.12); padding: 0 4px; margin-right: auto; }
+      .sr-safe-clean { color: var(--hh-mint); } .sr-safe-dirty { color: var(--hh-gold); }
+      .sr-lcd-sub { font: 700 9px/1 var(--hh-label); letter-spacing: 0.16em; color: var(--hh-dim); margin: 3px 0 1px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 3px; }
       .sr-cash { display: inline-flex; }
       .sr-cash-clean { color: var(--hh-mint); } .sr-cash-dirty { color: var(--hh-gold); }
       .sr-fund-foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; font: 700 11px/1 var(--hh-label); letter-spacing: 0.08em; color: #e2d6f0; white-space: nowrap; }
