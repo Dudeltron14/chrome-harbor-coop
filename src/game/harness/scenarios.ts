@@ -9,6 +9,9 @@ import { RACK_CATALOG } from '../data/itemConfig';
 import { gpsCurbPoint, gpsPlaces, gpsRoute, pickGpsPin } from '../render/gpsMinimap';
 import { resolveCityPlacementVec3 } from '../data/sites';
 import { findNearestRoadNode } from '../sim/pathfinding';
+import * as THREE from 'three';
+import { glowsAtNight } from '../render/atmosphere';
+import { batchStaticMeshes } from '../render/staticBatcher';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -205,6 +208,28 @@ const scenarios: Scenario[] = [
       h.wait(0.2);
       expect(h.sim.career.cleanCash > before, 'no freight payout');
       expect(h.sim.career.activeFreightJob === null, 'job should be complete');
+    },
+  },
+  {
+    name: 'render: static batching never merges materials that only differ after dark',
+    run: () => {
+      // three materials identical by day: two glow to different strengths at night, one never glows
+      const look = () => new THREE.MeshStandardMaterial({ color: 0x8899aa, emissive: 0xffffff, flatShading: true });
+      const windows = glowsAtNight(look(), 'emissiveIntensity', 0, 1.25);
+      const brighter = glowsAtNight(look(), 'emissiveIntensity', 0, 2);
+      const unlit = look();
+      unlit.emissiveIntensity = 0;
+      const root = new THREE.Group();
+      for (const [i, mat] of [windows, windows, brighter, brighter, unlit, unlit].entries()) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
+        mesh.position.set(i * 2, 0, 0); // synthetic fixture: all in one batching cell
+        root.add(mesh);
+      }
+      const stats = batchStaticMeshes(root, []);
+      const batches = root.children.filter((o) => o.name === 'static-batch') as THREE.Mesh[];
+      expect(stats.batches === 3 && batches.length === 3, `expected 3 batches (one per night look), got ${stats.batches}`);
+      const used = new Set(batches.map((b) => b.material));
+      expect(used.has(windows) && used.has(brighter) && used.has(unlit), 'each batch should keep its own glow material');
     },
   },
   {
