@@ -588,13 +588,18 @@ export function createAgentRig(suitColor: number, tieColor: number): AgentRig {
     hip.position.set(side * 0.11, 0.86, 0);
     const thigh = new THREE.Mesh(taperedBox(0.17, 0.44, 0.19, 1.15), jeansMat);
     thigh.position.y = -0.22;
+    // knee joint: shin, shoe and sole hang from it so a heavy carry can bend the knees
+    const knee = new THREE.Group();
+    knee.position.y = -0.42;
     const shin = new THREE.Mesh(taperedBox(0.15, 0.4, 0.17, 1.1), jeansMat);
-    shin.position.y = -0.62;
+    shin.position.y = -0.2;
     const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.1, 0.3), shoeMat);
-    shoe.position.set(0, -0.82, 0.05);
+    shoe.position.set(0, -0.4, 0.05);
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.035, 0.31), soleMat);
-    sole.position.set(0, -0.865, 0.05);
-    hip.add(thigh, shin, shoe, sole);
+    sole.position.set(0, -0.445, 0.05);
+    knee.add(shin, shoe, sole);
+    hip.add(thigh, knee);
+    hip.userData.knee = knee;
     return hip;
   };
   // Right-hand side is local -X (the body faces +Z).
@@ -754,14 +759,16 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
   const moving = Math.min(1, Math.max(0, (speed - 0.2) / 2));
   const stride = bulkCarry ? 0.38 : 0.55 + 0.2 * Math.min(1, speed / 7); // longer stride when sprinting, short under a load
   const swing = Math.sin(a.walkPhase) * stride * moving;
-  // Under a bulk load the torso leans back while the legs stay planted in a wide, braced stance.
-  const brace = bulkCarry ? 0.34 : 0;
+  // Under a bulk load the torso leans back over a wide stance with the knees bent: thighs forward, shins back.
+  const brace = bulkCarry ? 0.34 - 0.45 : 0;
   rig.rightLeg.rotation.x = swing + brace;
   rig.leftLeg.rotation.x = -swing + brace;
+  (rig.rightLeg.userData.knee as THREE.Group | undefined)?.rotation.set(bulkCarry ? 0.85 : Math.max(0, swing) * 0.6, 0, 0);
+  (rig.leftLeg.userData.knee as THREE.Group | undefined)?.rotation.set(bulkCarry ? 0.85 : Math.max(0, -swing) * 0.6, 0, 0);
   rig.leftLeg.rotation.z = bulkCarry ? -0.16 : 0;
   rig.rightLeg.rotation.z = bulkCarry ? 0.16 : 0;
   // bob twice per stride, lean slightly into the run
-  rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving - (bulkCarry ? 0.11 : 0); // sinks into the braced stance
+  rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving - (bulkCarry ? 0.085 : 0); // sinks onto the bent knees
   rig.body.rotation.x = bulkCarry ? -0.34 : 0.08 * moving * Math.min(1, speed / 6);
   // Under a heavy load the walk turns into a side-to-side waddle, so the weight reads at a glance.
   rig.body.rotation.z = bulkCarry ? Math.sin(a.walkPhase) * 0.07 * moving : 0;

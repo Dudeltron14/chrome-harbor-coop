@@ -38,7 +38,7 @@ const DROP_SEC = 1.6; // a beat in the hold as the doors open, then out and roun
 const DROP_STAY_SEC = 6;
 /** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
 const BULK_CARRY_FWD = 0.54;
-const BULK_CARRY_UP = 0.6; // held low against the thighs, hanging from straight arms, not up at the chest
+const BULK_CARRY_UP = 0.52; // held low against the thighs, hanging from straight arms, not up at the chest
 
 interface Tween {
   from: THREE.Vector3;
@@ -761,7 +761,7 @@ export class FeedbackFx {
         const cap = veh ? VEHICLE_ARCHETYPES[veh.archetype]?.trunkCapacity ?? 0 : 0;
         const n = veh ? veh.trunkSlots.length : 0;
         const pips = cap ? Array.from({ length: cap }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('') : '';
-        this.showToast({ tone: 'load', kicker: 'LOADED', main: short, sub: cap ? `<span class="hh-pips">${pips}</span>HOLD ${n}/${cap}` : undefined }, simSec);
+        this.showToast({ tone: 'load', kicker: 'LOADED', main: short, sub: cap ? `<span class="hh-pips">${pips}</span>${n} ABOARD · ROOM FOR ${cap}` : undefined }, simSec);
         this.slotFlash = { itemId: item.id, t0: simSec };
         playGameSfx('trunk_load');
       }
@@ -943,6 +943,8 @@ export class FeedbackFx {
   private showBay(d: { vehId: string | null; to: THREE.Vector3; base: THREE.Vector3; obj: THREE.Object3D }): void {
     if (!d.vehId) return;
     this.bayMesh.visible = true;
+    // the bay turns green once the delivery is accepted (paid)
+    ((this.bayMesh.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(this.payout ? 0x4ff0b0 : 0xffd23f);
     this.bayMesh.position.set(d.to.x, d.base.y + 0.02, d.to.z);
     this.bayMesh.quaternion.copy(d.obj.quaternion);
   }
@@ -1154,6 +1156,9 @@ export class FeedbackFx {
       const stamp = countT >= 1 && countT < 1.35 ? 1 + 0.1 * Math.sin(((countT - 1) / 0.35) * Math.PI) : 1;
       amt.style.transform = `scale(${stamp.toFixed(3)})`;
     }
+    // the detail line (e.g. cargo integrity) waits for the final figure, so no in-between amount reads as a penalty
+    const subEl = this.toastEl.querySelector('.hh-toast-sub') as HTMLDivElement | null;
+    if (subEl) subEl.style.opacity = countT >= 1 ? '1' : '0';
 
     // Bill burst -> wallet
     const layerRect = this.layer.getBoundingClientRect();
@@ -1399,7 +1404,7 @@ function injectStyles(): void {
       --fx-label: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', 'Roboto Condensed', sans-serif; }
     .hh-toast { position: absolute; z-index: 3; left: 50%; top: 15%; display: none; flex-direction: column; align-items: center;
       transform-origin: 50% 40%; --acc: #4ff0b0; --acc-deep: #0f7a55; --acc-glow: rgba(79, 240, 176, 0.45);
-      padding: 14px 48px 16px; background: linear-gradient(90deg, rgba(14, 7, 26, 0) 0%, rgba(14, 7, 26, 0.86) 14%, rgba(14, 7, 26, 0.86) 86%, rgba(14, 7, 26, 0) 100%); } /* a crisp band, not a smudge */
+      padding: 14px 48px 16px; background: linear-gradient(90deg, rgba(14, 7, 26, 0) 0%, rgba(14, 7, 26, 0.94) 14%, rgba(14, 7, 26, 0.94) 86%, rgba(14, 7, 26, 0) 100%); } /* a crisp band, not a smudge */
     .hh-toast-load, .hh-toast-dirty { --acc: #ffd23f; --acc-deep: #9a5a00; --acc-glow: rgba(255, 210, 63, 0.45); }
     .hh-toast-kicker { display: flex; align-items: stretch; background: #160b24; box-shadow: 3px 3px 0 rgba(5, 2, 10, 0.55); }
     .hh-toast-stripes { width: 12px; background: repeating-linear-gradient(-45deg, #160b24 0 4px, var(--acc) 4px 8px); }
