@@ -22,6 +22,25 @@ export function gpsRoute(city: CityConfig, from: Vec3, waypoint: { x: number; z:
   return findConnectedRoadPath(city, { x: start.x, y: 0, z: start.z }, { x: waypoint.x, y: 0, z: waypoint.z }, closedBridgeIds) ?? [];
 }
 
+/**
+ * Where the route leaves the road for the destination: the waypoint projected onto the centre line of its
+ * nearest road, so the last leg runs along that road instead of cutting across a block.
+ */
+export function gpsCurbPoint(city: CityConfig, waypoint: { x: number; z: number }): { x: number; z: number } {
+  let best = { x: waypoint.x, z: waypoint.z };
+  let bestDist = Infinity;
+  for (const road of city.roads) {
+    const dist = Math.hypot(Math.max(0, Math.abs(waypoint.x - road.x) - road.width / 2), Math.max(0, Math.abs(waypoint.z - road.z) - road.depth / 2));
+    if (dist >= bestDist) continue;
+    bestDist = dist;
+    const clamp = (v: number, c: number, half: number) => Math.max(c - half, Math.min(c + half, v));
+    best = road.orientation === 'ew'
+      ? { x: clamp(waypoint.x, road.x, road.width / 2), z: road.z }
+      : { x: road.x, z: clamp(waypoint.z, road.z, road.depth / 2) };
+  }
+  return best;
+}
+
 /** Named places the full map marks and lets you pin by name (what the old paper map showed). */
 export function gpsPlaces(city: CityConfig): GpsPlace[] {
   const places: GpsPlace[] = [
@@ -304,6 +323,8 @@ export class GpsMinimap {
         ctx.beginPath();
         ctx.moveTo(mapX(player.x), mapZ(player.z));
         for (const node of this.route) ctx.lineTo(mapX(node.x), mapZ(node.z));
+        const curb = gpsCurbPoint(city, waypoint);
+        ctx.lineTo(mapX(curb.x), mapZ(curb.z));
         ctx.lineTo(mapX(waypoint.x), mapZ(waypoint.z));
         // dark casing under the gold line so the route reads on pale roads
         ctx.strokeStyle = '#202524';

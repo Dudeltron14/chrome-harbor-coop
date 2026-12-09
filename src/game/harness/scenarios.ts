@@ -6,7 +6,7 @@ import { CITY_CONFIG } from '../data/cityConfig';
 import { GameSimulation } from '../sim/simulation';
 import { validateCitySpatialInvariants } from '../sim/spatialValidator';
 import { RACK_CATALOG } from '../data/itemConfig';
-import { gpsPlaces, gpsRoute, pickGpsPin } from '../render/gpsMinimap';
+import { gpsCurbPoint, gpsPlaces, gpsRoute, pickGpsPin } from '../render/gpsMinimap';
 import { resolveCityPlacementVec3 } from '../data/sites';
 import { findNearestRoadNode } from '../sim/pathfinding';
 
@@ -58,6 +58,9 @@ const scenarios: Scenario[] = [
       const end = route.at(-1)!;
       const bankRoad = findNearestRoadNode(city, { x: bank.x, y: 0, z: bank.z });
       expect(end.id === bankRoad.id, `route should end at the bank's road node ${bankRoad.id}, ends at ${end.id}`);
+      // the last leg runs along the road beside the bank, not across a block
+      const curb = gpsCurbPoint(city, bank);
+      expect(city.roads.some((r) => Math.abs(curb.x - r.x) <= r.width / 2 && Math.abs(curb.z - r.z) <= r.depth / 2), `curb point ${JSON.stringify(curb)} should be on a road`);
       const crossed = route.find((n) => n.bridgeId)?.bridgeId;
       expect(crossed, 'hideout to bank should cross the canal on a bridge');
 
