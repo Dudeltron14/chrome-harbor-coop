@@ -32,8 +32,8 @@ export const HELP = {
     observe: '{cmd:"observe", radius?:45} — what you see: player, vehicle, wallet, heat, job, prompt, new events, nearby vehicles/items/agents/places',
     pois: '{cmd:"pois"} — every named place you can goto (interiors, heists, freight/chop/recycling/taxi, fronts, secret stashes, bridges, bays)',
     goto: '{cmd:"goto", target, timeoutSec?:90, radius?, fast?:false, walkInside?:true} — autopilot along roads. target = POI id | alias (hideout, fence, bank, lab, laundromat, chop_shop, recycling) | job | waypoint | vehicle/item id | "x,z"',
-    press: '{cmd:"press", button} — one-tick button: interact(E) enter_exit(F) drop(G) hand_off(T) toggle_mask(X) fire recover(R) lock(K) shift_up shift_down slot_1..3',
-    hold: '{cmd:"hold", input:{throttle?,steer?,strafe?,handbrake?,boost?,sprint?,turnDeg?}, seconds} — raw driving/walking. steer>0 turns RIGHT in a vehicle; turnDeg>0 turns right on foot',
+    press: '{cmd:"press", button} — one-tick button: interact(E) enter_exit(F) drop(G) hand_off(T) toggle_mask(X) fire jump(Space) recover(R) lock(K) shift_up shift_down slot_1..3',
+    hold: '{cmd:"hold", input:{throttle?,steer?,strafe?,handbrake?,boost?,sprint?,aim?,turnDeg?}, seconds} — raw driving/walking. steer>0 turns RIGHT in a vehicle; turnDeg>0 turns right on foot',
     wait: '{cmd:"wait", seconds} — let time pass (heists progress while you stay close, heat cools in Outskirts)',
     menu: '{cmd:"menu", action} — HUD buttons: accept_freight phone_wash launder_front buy_sidearm pay_debt end_day repair_respray ram_bumper upgrade_estate hire_ai_fleet toggle_smuggling buy_tool:<mask|lockpick|keycard|jammer|drill> buy_rack:<money_printer|cyber_bench|power_cooler> buy_front:<front_id>',
     reset: '{cmd:"reset", seed?} — fresh career & world',
@@ -155,6 +155,7 @@ export function parseWords(words: string[]): HarnessCommand {
           handbrake: bool(flags.handbrake),
           boost: bool(flags.boost),
           sprint: bool(flags.sprint),
+          aim: bool(flags.aim),
         },
       };
     case 'goto':

@@ -202,8 +202,9 @@ export function stepWorldItems(items: ItemEntity[], agents: AgentState[], city: 
       if (holder) {
         const fwdX = Math.sin(holder.yaw);
         const fwdZ = Math.cos(holder.yaw);
-        const rightX = Math.cos(holder.yaw);
-        const rightZ = -Math.sin(holder.yaw);
+        // The holder's right-hand side (see stepAgentOnFoot)
+        const rightX = -Math.cos(holder.yaw);
+        const rightZ = Math.sin(holder.yaw);
         item.pos.x = holder.pos.x + rightX * 0.42 + fwdX * 0.28;
         item.pos.y = holder.pos.y + (holder.vehicleId ? 1.15 : 0.92);
         item.pos.z = holder.pos.z + rightZ * 0.42 + fwdZ * 0.28;

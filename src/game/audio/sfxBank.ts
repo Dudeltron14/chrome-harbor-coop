@@ -111,6 +111,35 @@ export const SFX_BANK: Record<string, SfxDef> = {
       tone(ctx, out, 'triangle', 1975.5, t0 + 0.35, 0.004, 0.3, 0.8); // B6
     },
   },
+  pistol_shot: {
+    description: '9mm pistol shot outdoors: sharp crack, chest thump and a short street slap-back',
+    durationSec: 0.75,
+    render: (ctx, out, t0) => {
+      noise(ctx, out, t0, 0.05, 'highpass', 2200, 0.5, 0.7); // supersonic crack
+      noise(ctx, out, t0, 0.16, 'lowpass', 1400, 0.42); // muzzle blast body
+      const thump = tone(ctx, out, 'sine', 120, t0, 0.002, 0.42, 0.14);
+      thump.frequency.exponentialRampToValueAtTime(42, t0 + 0.12);
+      noise(ctx, out, t0 + 0.006, 0.03, 'bandpass', 5200, 0.14, 2.5); // slide clack
+      noise(ctx, out, t0 + 0.09, 0.55, 'bandpass', 700, 0.12, 0.6); // reflection off the buildings
+    },
+  },
+  pistol_dry: {
+    description: 'Empty pistol: a dry metallic hammer click',
+    durationSec: 0.12,
+    render: (ctx, out, t0) => {
+      noise(ctx, out, t0, 0.025, 'bandpass', 4200, 0.55, 3);
+      tone(ctx, out, 'square', 2300, t0, 0.001, 0.06, 0.02);
+      noise(ctx, out, t0 + 0.035, 0.02, 'bandpass', 3000, 0.25, 3); // spring settle
+    },
+  },
+  hit_marker: {
+    description: 'Hit confirmation tick when a shot lands on a person',
+    durationSec: 0.12,
+    render: (ctx, out, t0) => {
+      tone(ctx, out, 'triangle', 1900, t0, 0.001, 0.28, 0.06);
+      noise(ctx, out, t0, 0.03, 'bandpass', 3400, 0.18, 2);
+    },
+  },
   siren_wail: {
     description: 'Harbor police siren wail (one up-down sweep) heard when heat rises',
     durationSec: 1.7,

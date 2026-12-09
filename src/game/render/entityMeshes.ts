@@ -514,8 +514,9 @@ export function createAgentRig(suitColor: number, tieColor: number): AgentRig {
     hip.add(thigh, shin, shoe, sole);
     return hip;
   };
-  const leftLeg = makeLeg(-1);
-  const rightLeg = makeLeg(1);
+  // Right-hand side is local -X (the body faces +Z).
+  const rightLeg = makeLeg(-1);
+  const leftLeg = makeLeg(1);
   body.add(leftLeg, rightLeg);
 
   // pelvis + belt
@@ -589,10 +590,13 @@ export function createAgentRig(suitColor: number, tieColor: number): AgentRig {
     const hand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.1), skinMat);
     hand.position.y = -0.66;
     shoulder.add(upper, fore, cuff, hand);
+    // Yaw after pitch, so a raised arm can angle in toward the body's centre line (gun grip).
+    shoulder.rotation.order = 'YXZ';
     return shoulder;
   };
-  const leftArm = makeArm(-1);
-  const rightArm = makeArm(1);
+  // The body faces local +Z, so its right-hand side is local -X.
+  const rightArm = makeArm(-1);
+  const leftArm = makeArm(1);
   body.add(leftArm, rightArm);
 
   root.traverse((o) => {
@@ -656,7 +660,7 @@ const BULK_ARM_SPREAD = 0.39;
  * `bulkCarry`: the active hand slot holds bulk cargo (a freight pallet, a duffel): the arms reach forward and
  * out to grip its sides, the stride shortens and the torso leans back against the weight.
  */
-export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = false, bulkCarry = false): void {
+export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = false, bulkCarry = false, gun: 'none' | 'low' | 'aim' = 'none'): void {
   rig.root.visible = a.alive && a.vehicleId === null && !(a.isLocal && hideLocalInFPS);
   if (!rig.root.visible) return;
   rig.root.position.set(a.pos.x, a.pos.y, a.pos.z);
@@ -667,28 +671,48 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
   const moving = Math.min(1, Math.max(0, (speed - 0.2) / 2));
   const stride = bulkCarry ? 0.38 : 0.55 + 0.2 * Math.min(1, speed / 7); // longer stride when sprinting, short under a load
   const swing = Math.sin(a.walkPhase) * stride * moving;
-  rig.leftLeg.rotation.x = swing;
-  rig.rightLeg.rotation.x = -swing;
+  rig.rightLeg.rotation.x = swing;
+  rig.leftLeg.rotation.x = -swing;
   // bob twice per stride, lean slightly into the run
   rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving;
   rig.body.rotation.x = bulkCarry ? -0.05 : 0.08 * moving * Math.min(1, speed / 6);
   const holding = a.slots[a.activeSlot] !== null;
-  if (holding && bulkCarry) {
+  // Arms hang along local -Y. rotation.x < 0 swings a hand forward; rotation.z spreads it outward, which is
+  // +z for the left arm (local +X) and -z for the right arm (local -X).
+  rig.rightArm.rotation.y = 0;
+  rig.leftArm.rotation.y = 0;
+  if (gun === 'aim') {
+    // Two-handed aim along the view pitch: gun arm straight out, support hand reaching across to the grip.
+    const raise = -Math.PI / 2 - a.pitch;
+    rig.rightArm.rotation.x = raise;
+    rig.rightArm.rotation.y = 0.2;
+    rig.rightArm.rotation.z = 0;
+    rig.leftArm.rotation.x = raise + 0.08;
+    rig.leftArm.rotation.y = -0.62;
+    rig.leftArm.rotation.z = 0;
+  } else if (gun === 'low') {
+    // Low ready: gun hand forward and down, the free arm swings with the stride.
+    rig.rightArm.rotation.x = -0.75;
+    rig.rightArm.rotation.y = 0.12;
+    rig.rightArm.rotation.z = -0.04;
+    rig.leftArm.rotation.x = swing * 0.8;
+    rig.leftArm.rotation.z = 0.06;
+  } else if (holding && bulkCarry) {
     rig.rightArm.rotation.x = BULK_ARM_PITCH;
     rig.leftArm.rotation.x = BULK_ARM_PITCH;
-    rig.rightArm.rotation.z = BULK_ARM_SPREAD;
-    rig.leftArm.rotation.z = -BULK_ARM_SPREAD;
+    rig.rightArm.rotation.z = -BULK_ARM_SPREAD;
+    rig.leftArm.rotation.z = BULK_ARM_SPREAD;
   } else if (holding) {
     // carry pose: both forearms forward as if holding the item
     rig.rightArm.rotation.x = -1.0;
     rig.leftArm.rotation.x = -1.0;
-    rig.rightArm.rotation.z = 0.12;
-    rig.leftArm.rotation.z = -0.12;
+    rig.rightArm.rotation.z = -0.12;
+    rig.leftArm.rotation.z = 0.12;
   } else {
     rig.rightArm.rotation.x = -swing * 0.8;
     rig.leftArm.rotation.x = swing * 0.8;
-    rig.rightArm.rotation.z = 0.06;
-    rig.leftArm.rotation.z = -0.06;
+    rig.rightArm.rotation.z = -0.06;
+    rig.leftArm.rotation.z = 0.06;
   }
 }
 

@@ -13,15 +13,30 @@ const AGENT_RADIUS = 0.48;
 const AGENT_HEIGHT = 1.75;
 const WALK_SPEED = 5.4;
 const SPRINT_SPEED = 8.6;
+/** Walking speed multiplier while aiming (no sprinting) */
+const AIM_SPEED_K = 0.55;
 const GRAVITY = 22.0;
+/** Take-off speed (m/s): about a 1.1 m hop, enough for a kerb, crate or low wall */
+const JUMP_SPEED = 7.0;
+/** Ground acceleration toward the wanted velocity, speeding up and slowing down (m/s^2) */
+const GROUND_ACCEL = 42;
+const GROUND_DECEL = 60;
+/** Steering in the air is weak: you commit to a jump */
+const AIR_ACCEL = 9;
+/** Mouse-look sensitivity (radians per pixel). The renderer uses the same values to preview un-simulated look. */
+export const LOOK_SENS_X = 0.0026;
+export const LOOK_SENS_Y = 0.0024;
+export const PITCH_LIMIT = 0.65;
 
 /**
- * True WASD + Mouse-Look on-foot locomotion (with keyboard turn fallback when pointer isn't locked).
- * Tracks whether the agent is inside one of the 5 Walkable Hero Interiors for crisp First-Person camera mode.
+ * WASD + mouse-look on-foot locomotion: W/S walk forward/back, A/D strafe left/right relative to where the
+ * player faces (the mouse turns), Shift sprints, Space jumps, holding aim slows the walk. Speed ramps up and
+ * down quickly instead of snapping. Also tracks whether the agent is inside one of the 5 Walkable Hero
+ * Interiors for the First-Person camera mode.
  */
 export function stepAgentOnFoot(
   agent: AgentState,
-  input: Pick<PlayerInput, 'throttle' | 'steer' | 'strafe' | 'lookDeltaX' | 'lookDeltaY' | 'sprint'>,
+  input: Pick<PlayerInput, 'throttle' | 'steer' | 'strafe' | 'lookDeltaX' | 'lookDeltaY' | 'sprint'> & Partial<Pick<PlayerInput, 'jump' | 'aim'>>,
   city: CityConfig,
   colliders: SolidBox[],
   dt: number,
@@ -29,33 +44,54 @@ export function stepAgentOnFoot(
 ): void {
   if (!agent.alive) return;
 
-  // Mouse look (if pointer locked / dragging) + smooth keyboard fallback
+  // Mouse look (if pointer locked / dragging) + keyboard turn fallback (steer without strafe, e.g. the harness)
   if (Math.abs(input.lookDeltaX) > 1e-4 || Math.abs(input.lookDeltaY) > 1e-4) {
-    agent.yaw -= input.lookDeltaX * 0.0026;
-    agent.pitch = clamp(agent.pitch - input.lookDeltaY * 0.0024, -0.65, 0.65);
+    agent.yaw -= input.lookDeltaX * LOOK_SENS_X;
+    agent.pitch = clamp(agent.pitch - input.lookDeltaY * LOOK_SENS_Y, -PITCH_LIMIT, PITCH_LIMIT);
   } else if (Math.abs(input.strafe) < 0.05 && Math.abs(input.steer) > 0.05) {
     agent.yaw -= input.steer * 2.5 * dt;
   }
 
-  const speed = (input.sprint ? SPRINT_SPEED : WALK_SPEED) * carryWeightPenalty;
+  agent.aiming = Boolean(input.aim);
+  const grounded = agent.grounded ?? true;
+  const baseSpeed = agent.aiming ? WALK_SPEED * AIM_SPEED_K : input.sprint ? SPRINT_SPEED : WALK_SPEED;
+  const speed = baseSpeed * carryWeightPenalty;
   const fwdInput = clamp(input.throttle, -0.8, 1.0);
   const strafeInput = clamp(input.strafe, -1.0, 1.0);
 
+  // Facing and the player's right-hand side. Forward is (sin yaw, cos yaw); with +Y up, the right-hand side
+  // of that is (-cos yaw, sin yaw), so D (+strafe) steps to the right on screen.
   const fwdX = Math.sin(agent.yaw);
   const fwdZ = Math.cos(agent.yaw);
-  const rightX = Math.cos(agent.yaw);
-  const rightZ = -Math.sin(agent.yaw);
+  const rightX = -Math.cos(agent.yaw);
+  const rightZ = Math.sin(agent.yaw);
 
-  let vx = fwdX * fwdInput + rightX * strafeInput;
-  let vz = fwdZ * fwdInput + rightZ * strafeInput;
-  const len = Math.hypot(vx, vz);
+  let wx = fwdX * fwdInput + rightX * strafeInput;
+  let wz = fwdZ * fwdInput + rightZ * strafeInput;
+  const len = Math.hypot(wx, wz);
   if (len > 1) {
-    vx /= len;
-    vz /= len;
+    wx /= len;
+    wz /= len;
+  }
+  wx *= speed;
+  wz *= speed;
+
+  // Ease the horizontal velocity toward the wanted one (snappy, but no instant stop/start).
+  const dvx = wx - agent.vel.x;
+  const dvz = wz - agent.vel.z;
+  const dv = Math.hypot(dvx, dvz);
+  const speeding = wx * agent.vel.x + wz * agent.vel.z > 0 && Math.hypot(wx, wz) >= Math.hypot(agent.vel.x, agent.vel.z);
+  const accel = grounded ? (speeding ? GROUND_ACCEL : GROUND_DECEL) : AIR_ACCEL;
+  if (dv > 1e-6) {
+    const k = Math.min(1, (accel * dt) / dv);
+    agent.vel.x += dvx * k;
+    agent.vel.z += dvz * k;
   }
 
-  agent.vel.x = vx * speed;
-  agent.vel.z = vz * speed;
+  if (input.jump && grounded) {
+    agent.vel.y = JUMP_SPEED;
+    agent.grounded = false;
+  }
 
   agent.pos.x += agent.vel.x * dt;
   agent.pos.z += agent.vel.z * dt;
@@ -70,23 +106,48 @@ export function stepAgentOnFoot(
     agent.pos.z = shoreZ;
     agent.pos.y = 0;
     agent.vel.y = 0;
+    agent.grounded = true;
   } else {
     agent.vel.y -= GRAVITY * dt;
     agent.pos.y += agent.vel.y * dt;
-    if (agent.pos.y <= surf.y + 0.05) {
+    if (agent.pos.y <= surf.y + 0.05 && agent.vel.y <= 0) {
       agent.pos.y = surf.y;
       agent.vel.y = 0;
+      agent.grounded = true;
+    } else {
+      agent.grounded = false;
     }
   }
 
-  resolveHorizontalCollisions(agent.pos, AGENT_RADIUS, AGENT_HEIGHT, colliders);
+  if (agent.grounded) agent.lastGroundY = agent.pos.y;
+  const before = { x: agent.pos.x, z: agent.pos.z };
+  // Walls are judged from the take-off height while airborne: a jump never clears anything (a bridge
+  // barricade, a rail, a wall) that the player couldn't have stepped onto from where they jumped, and so
+  // never lands them inside a box.
+  const probe = { x: agent.pos.x, y: Math.min(agent.pos.y, agent.lastGroundY ?? agent.pos.y), z: agent.pos.z };
+  resolveHorizontalCollisions(probe, AGENT_RADIUS, AGENT_HEIGHT, colliders);
+  agent.pos.x = probe.x;
+  agent.pos.z = probe.z;
+  // Pushed back by a wall: drop the velocity into it so the player slides along instead of sticking.
+  const px = agent.pos.x - before.x;
+  const pz = agent.pos.z - before.z;
+  const push = Math.hypot(px, pz);
+  if (push > 1e-5) {
+    const nx = px / push;
+    const nz = pz / push;
+    const into = agent.vel.x * nx + agent.vel.z * nz;
+    if (into < 0) {
+      agent.vel.x -= into * nx;
+      agent.vel.z -= into * nz;
+    }
+  }
 
   // Detect if agent stepped inside any of the 5 Walkable Hero Interiors
   const inside = getContainingInteriorBuilding(city, agent.pos);
   agent.insideBuildingId = inside ? inside.id : null;
 
   const horiz = Math.hypot(agent.vel.x, agent.vel.z);
-  if (horiz > 0.3) agent.walkPhase += horiz * dt * 2.2;
+  if (horiz > 0.3 && agent.grounded) agent.walkPhase += horiz * dt * 2.2;
 }
 
 /**
@@ -160,6 +221,8 @@ export function tryToggleEnterExitVehicle(
       agent.vel = { x: 0, y: 0, z: 0 };
       agent.yaw = v.yaw;
       agent.pitch = 0;
+      agent.grounded = true;
+      agent.aiming = false;
       agent.vehicleId = null;
       return { action: 'exited', vehicle: v };
     }
