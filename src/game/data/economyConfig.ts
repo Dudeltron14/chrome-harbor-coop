@@ -1,7 +1,7 @@
-/** Chrome Harbor unified Sandbox — static title text + economy tables (rent, real estate, freight jobs). */
+/** Harbor Heat unified Sandbox — static title text + economy tables (rent, real estate, freight jobs). */
 export const SANDBOX_INFO = {
-  title: 'CHROME HARBOR // CO-OP SANDBOX',
-  subtitle: 'Play Your Way — build your hideout, run legit freight/taxi/recycling, craft black-market goods, or hit vaults & escape across the bridges.',
+  title: "HARBOR HEAT '86",
+  subtitle: 'Build your hideout, haul freight, drive a cab, clean up the streets, or pull a heist.',
 };
 
 export const WORK_WEEK_RENT: Record<number, number> = {

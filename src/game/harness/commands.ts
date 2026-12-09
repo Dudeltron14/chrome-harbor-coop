@@ -1,4 +1,4 @@
-import type { ItemKind, UtilityToolId } from '../data/types';
+import type { ItemKind, UtilityToolId, VehicleArchetypeId } from '../data/types';
 import { AgentHarness, type ButtonAction, type GotoOptions, type HoldInput, type MenuAction } from './agentHarness';
 
 /**
@@ -16,7 +16,7 @@ export type HarnessCommand =
   | ({ cmd: 'goto'; target: string } & GotoOptions)
   | { cmd: 'menu'; action: MenuAction }
   | { cmd: 'reset'; seed?: number }
-  | { cmd: 'cheat'; teleport?: { x: number; z: number; y?: number }; clean?: number; dirty?: number; heat?: number; giveItem?: ItemKind; giveTool?: UtilityToolId };
+  | { cmd: 'cheat'; teleport?: { x: number; z: number; y?: number }; clean?: number; dirty?: number; heat?: number; giveItem?: ItemKind; giveTool?: UtilityToolId; giveVehicle?: VehicleArchetypeId };
 
 export interface CommandResponse {
   ok: boolean;
@@ -27,7 +27,7 @@ export interface CommandResponse {
 }
 
 export const HELP = {
-  about: 'Chrome Harbor headless agent harness. Send JSON commands; each response includes a fresh observation (obs).',
+  about: 'Harbor Heat headless agent harness. Send JSON commands; each response includes a fresh observation (obs).',
   commands: {
     observe: '{cmd:"observe", radius?:45} — what you see: player, vehicle, wallet, heat, job, prompt, new events, nearby vehicles/items/agents/places',
     pois: '{cmd:"pois"} — every named place you can goto (interiors, heists, freight/chop/recycling/taxi, fronts, secret stashes, bridges, bays)',
@@ -37,7 +37,7 @@ export const HELP = {
     wait: '{cmd:"wait", seconds} — let time pass (heists progress while you stay close, heat cools in Outskirts)',
     menu: '{cmd:"menu", action} — HUD buttons: accept_freight phone_wash launder_front buy_sidearm pay_debt end_day repair_respray ram_bumper upgrade_estate hire_ai_fleet toggle_smuggling buy_tool:<mask|lockpick|keycard|jammer|drill> buy_rack:<money_printer|cyber_bench|power_cooler> buy_front:<front_id>',
     reset: '{cmd:"reset", seed?} — fresh career & world',
-    cheat: '{cmd:"cheat", teleport?:{x,z}, clean?, dirty?, heat?, giveItem?, giveTool?} — test setup only; do not use when judging normal play',
+    cheat: '{cmd:"cheat", teleport?:{x,z}, clean?, dirty?, heat?, giveItem?, giveTool?, giveVehicle?:coupe|sedan|van|truck} — test setup only; do not use when judging normal play',
   },
   tips: [
     'Bearings are compass degrees: 0 = North (toward the city core, -Z), 90 = East. dir = ahead/left/right/behind relative to you.',
@@ -93,6 +93,7 @@ export function runCommand(h: AgentHarness, c: HarnessCommand): CommandResponse 
           done.push('heat');
         }
         if (c.giveItem) done.push(`item:${h.cheatGiveItem(c.giveItem) ?? 'hands full'}`);
+        if (c.giveVehicle) done.push(`vehicle:${h.cheatGiveVehicle(c.giveVehicle)}`);
         if (c.giveTool) {
           h.cheatGiveTool(c.giveTool);
           done.push(`tool:${c.giveTool}`);
@@ -179,6 +180,7 @@ export function parseWords(words: string[]): HarnessCommand {
         heat: num(flags.heat),
         giveItem: typeof flags.give === 'string' ? (flags.give as ItemKind) : undefined,
         giveTool: typeof flags.tool === 'string' ? (flags.tool as UtilityToolId) : undefined,
+        giveVehicle: typeof flags.vehicle === 'string' ? (flags.vehicle as VehicleArchetypeId) : undefined,
       };
     }
     default:

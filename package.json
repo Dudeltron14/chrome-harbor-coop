@@ -1,5 +1,5 @@
 {
-  "name": "chrome-harbor-coop",
+  "name": "harbor-heat-86",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,7 +12,8 @@
     "agent:serve": "tsx src/game/harness/server.ts",
     "agent": "tsx src/game/harness/client.ts",
     "test:scenarios": "tsx src/game/harness/scenarios.ts",
-    "look": "tsx src/game/harness/look/look.ts"
+    "look": "tsx src/game/harness/look/look.ts",
+    "record": "tsx src/game/harness/look/record.ts"
   },
   "dependencies": {
     "three": "^0.174.0"

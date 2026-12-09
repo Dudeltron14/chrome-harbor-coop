@@ -17,7 +17,7 @@ export const GANGS: Record<GangId, { name: string; primary: number; hex: string;
 };
 
 /** Default look for player crews (remote peers + local runner) */
-export const PLAYER_CREW_COLORS = { primary: 0x00d4ff, hex: '#00d4ff', suit: 0x1e2430, tie: 0x00d4ff };
+export const PLAYER_CREW_COLORS = { primary: 0x00d4ff, hex: '#00d4ff', suit: 0xece5d3, tie: 0x2fc6c0 };
 
 export const UTILITY_TOOL_SHOP: Record<
   UtilityToolId,

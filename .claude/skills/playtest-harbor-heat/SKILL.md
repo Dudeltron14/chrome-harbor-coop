@@ -1,9 +1,9 @@
 ---
-name: playtest-chrome-harbor
-description: Play, playtest, or inspect Chrome Harbor headlessly — observe the world, drive/walk with the goto autopilot, press buttons, run scenario tests, and see or hear content (3D model contact sheets, HUD/UI screenshots, in-game scenes, sound spectrograms). Use when asked to play the game, try a feature or gameplay loop, reproduce a bug, verify a change works in play, or check what a model, UI element, scene, or sound effect looks or sounds like.
+name: playtest-harbor-heat
+description: Play, playtest, or inspect Harbor Heat headlessly — observe the world, drive/walk with the goto autopilot, press buttons, run scenario tests, and see or hear content (3D model contact sheets, HUD/UI screenshots, in-game scenes, sound spectrograms). Use when asked to play the game, try a feature or gameplay loop, reproduce a bug, verify a change works in play, or check what a model, UI element, scene, or sound effect looks or sounds like.
 ---
 
-# Playtest Chrome Harbor
+# Playtest Harbor Heat
 
 Full reference: `docs/AGENT_PLAYTEST.md`. Harness code: `src/game/harness/`.
 

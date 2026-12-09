@@ -1,11 +1,19 @@
-# Development Roadmap (`chrome-harbor-coop`)
+# Development Roadmap (`harbor-heat-86`)
 
 > **Guiding Principle:** *"Play Your Way"* — every milestone must compile cleanly, pass `npm run verify:spatial` (0 errors), and be immediately playable with 1–3 friends.
 
 ---
 
+## Now: Fix & Polish What's Already In the Game
+
+New features wait until the existing loops feel good. Live list with issue links: [README → In progress](../README.md#in-progress--pick-one-up). In short:
+- Visual pass follow-ups (`visual-pass` label): HUD #29, camera #30, feel #31, vehicles #32, set dressing #33.
+- Existing loops: freight #27, heists #20, money washing & fronts #21, AI fleet #22, stashes #23, cyber bench #24, multiplayer #25, taxi #26.
+
+---
+
 ## Milestone 1 — Cyberpunk Pivot, Schedule I Core & Smuggler Aviation
-**Goal:** Strip all Sub Rosa & MMO legacy code, re-theme into **Chrome Harbor**, and land the core Schedule I + Cartel Pilots Wanted sandbox loop.
+**Goal:** Strip all Sub Rosa & MMO legacy code, re-theme into **Harbor Heat**, and land the core Schedule I + Cartel Pilots Wanted sandbox loop.
 
 - [x] **Clean Cut (Sub Rosa & MMO Removal)**
   - [x] Delete `dealMode.ts` and `eliminatorMode.ts`; collapse `modeManager.ts` / `modeConfig.ts` into a single Sandbox session (`modes/sandbox.ts` + `data/economyConfig.ts`).

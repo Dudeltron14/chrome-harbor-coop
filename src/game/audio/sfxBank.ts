@@ -9,7 +9,7 @@
  *
  * File-based sounds (.wav/.mp3/.ogg) can be checked the same way: `npm run look -- sound path/to/file.wav`.
  *
- * Status: starter sounds only — not yet wired into gameplay events.
+ * Live gameplay plays them through src/game/audio/sfxPlayer.ts (pickup, trunk load, payout).
  */
 
 export interface SfxDef {
@@ -38,6 +38,27 @@ function tone(ctx: BaseAudioContext, out: AudioNode, type: OscillatorType, freq:
   return osc;
 }
 
+/** Short burst of filtered white noise (thuds, scuffs, cash-drawer rattle). */
+function noise(ctx: BaseAudioContext, out: AudioNode, t0: number, dur: number, filter: BiquadFilterType, freq: number, peak: number, q = 0.8): void {
+  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  let seed = 1234567;
+  for (let i = 0; i < len; i++) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    data[i] = (seed / 0x3fffffff - 1) * (1 - i / len);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const f = ctx.createBiquadFilter();
+  f.type = filter;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  src.connect(f).connect(envGain(ctx, out, t0, 0.003, peak, dur));
+  src.start(t0);
+  src.stop(t0 + dur + 0.02);
+}
+
 export const SFX_BANK: Record<string, SfxDef> = {
   ui_click: {
     description: 'Short neon UI blip for HUD buttons and phone menus',
@@ -57,6 +78,37 @@ export const SFX_BANK: Record<string, SfxDef> = {
       tone(ctx, out, 'triangle', 1318.5, t0, 0.004, 0.45, 0.22); // E6
       tone(ctx, out, 'triangle', 1975.5, t0 + 0.09, 0.004, 0.4, 0.55); // B6
       tone(ctx, out, 'sine', 3951, t0 + 0.09, 0.002, 0.08, 0.3); // shimmer overtone
+    },
+  },
+  item_pickup: {
+    description: 'Soft grab when the player lifts an item: cardboard scuff plus a short rising blip',
+    durationSec: 0.3,
+    render: (ctx, out, t0) => {
+      noise(ctx, out, t0, 0.12, 'bandpass', 1400, 0.32, 0.9);
+      const osc = tone(ctx, out, 'triangle', 520, t0 + 0.02, 0.006, 0.16, 0.12);
+      osc.frequency.exponentialRampToValueAtTime(880, t0 + 0.12);
+    },
+  },
+  trunk_load: {
+    description: 'Heavy cargo thump as a crate lands in a trunk or van hold',
+    durationSec: 0.45,
+    render: (ctx, out, t0) => {
+      const osc = tone(ctx, out, 'sine', 140, t0, 0.004, 0.75, 0.3);
+      osc.frequency.exponentialRampToValueAtTime(52, t0 + 0.22);
+      noise(ctx, out, t0, 0.16, 'lowpass', 700, 0.5);
+      noise(ctx, out, t0 + 0.05, 0.09, 'bandpass', 2600, 0.08, 1.4); // wood creak tick
+    },
+  },
+  payout_register: {
+    description: 'Cash-register ka-ching for a job payout: drawer rattle, bell and a bright two-note chime',
+    durationSec: 1.3,
+    render: (ctx, out, t0) => {
+      noise(ctx, out, t0, 0.09, 'bandpass', 3200, 0.22, 1.2); // key clack
+      noise(ctx, out, t0 + 0.08, 0.18, 'lowpass', 900, 0.3); // drawer slide
+      tone(ctx, out, 'triangle', 2093, t0 + 0.12, 0.003, 0.32, 0.9); // bell C7
+      tone(ctx, out, 'sine', 4186, t0 + 0.12, 0.002, 0.1, 0.5);
+      tone(ctx, out, 'triangle', 1318.5, t0 + 0.26, 0.004, 0.34, 0.35); // E6
+      tone(ctx, out, 'triangle', 1975.5, t0 + 0.35, 0.004, 0.3, 0.8); // B6
     },
   },
   siren_wail: {

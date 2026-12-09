@@ -1,6 +1,6 @@
 # Agent Playtest Harness
 
-A headless way for an AI agent (or a test) to **play Chrome Harbor**: no browser, no rendering. It drives the real `GameSimulation` through the same `PlayerInput` the keyboard produces, so anything the harness can do, a player can do.
+A headless way for an AI agent (or a test) to **play Harbor Heat**: no browser, no rendering. It drives the real `GameSimulation` through the same `PlayerInput` the keyboard produces, so anything the harness can do, a player can do.
 
 Code lives in `src/game/harness/`:
 
@@ -41,7 +41,7 @@ Raw HTTP works too: `curl -s 127.0.0.1:4180 -d '{"cmd":"goto","target":"hideout"
 | `wait` | `wait <seconds>` | Heists progress while you stay close; heat cools in the Outskirts |
 | `menu` | `menu <action>` | HUD buttons: `accept_freight`, `phone_wash`, `launder_front`, `buy_sidearm`, `pay_debt`, `end_day`, `repair_respray`, `ram_bumper`, `upgrade_estate`, `hire_ai_fleet`, `toggle_smuggling`, `buy_tool:<tool>`, `buy_rack:<rack>`, `buy_front:<id>` |
 | `reset` | `reset [seed]` | Fresh career and world |
-| `cheat` | `cheat teleport=x,z clean= dirty= heat= give=<item> tool=<tool>` | **Test setup only** — don't use when judging normal play |
+| `cheat` | `cheat teleport=x,z clean= dirty= heat= give=<item> tool=<tool> vehicle=<coupe|sedan|van|truck>` | **Test setup only** (new careers start with only the crew sedan; use `vehicle=` to add others) — don't use when judging normal play |
 
 Add `--full` to the CLI to keep empty/null fields in the output.
 
@@ -70,7 +70,7 @@ When you add a hustle or change a loop, add a scenario for it.
 - Compass bearings: `0` = North (toward the city core, −Z), `90` = East (+X), matching the HUD compass bar.
 - The Outskirts (south of the canal) are safe: heat cools there and police can't bust you.
 - Items given to you land in an empty hand slot; switch to it (`press slot_2`) before using it.
-- What's **not** covered: rendering, HUD layout, camera, and multiplayer sync. Check those in the browser (`npm run dev`, `?debug=1`, `window.__CHROME_HARBOR_DEBUG__`).
+- What's **not** covered: rendering, HUD layout, camera, and multiplayer sync. Check those in the browser (`npm run dev`, `?debug=1`, `window.__HARBOR_HEAT_DEBUG__`).
 
 ---
 
@@ -103,3 +103,7 @@ The sound report is a proxy. It reliably catches silence, clipping, late starts,
 ## Browser
 
 Playwright's bundled Chromium is used when installed (`npx playwright install chromium`). Otherwise it falls back to installed Edge or Chrome. WebGL runs on SwiftShader, so no GPU is needed; `--headed` uses a real window.
+
+## Video of the AI playing
+
+`npm run record -- freight` plays the freight loop in the real rendered game and saves `agent-captures/video/freight.webm` (gitignored). The page runs paused; the script advances the sim in 0.15 s slices through `runCommand` so every slice renders. Playback speed follows render speed, not wall-clock. Add a loop by writing an async function in `look/record.ts` and registering it in `LOOPS`.

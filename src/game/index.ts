@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { DebugAngleId, DebugTargetId, PlayerInput } from './data/types';
 import { CameraRig } from './render/cameraRig';
+import { easeObjectFade, OCCLUDER_ALPHA } from './render/occlusionFade';
 import {
+  addOccludedSilhouette,
   createAgentRig,
   createItemRig,
   createRemotePeerRig,
@@ -14,9 +16,14 @@ import {
   type VehicleRig,
 } from './render/entityMeshes';
 import { GameHUD } from './render/hud';
+import { FeedbackFx } from './render/feedbackFx';
+import { bindAudioUnlock } from './audio/sfxPlayer';
 import { buildCityScene } from './render/sceneBuilder';
+import { createPostFx, createSkyDome, createTimeOfDayLighting } from './render/atmosphere';
+import { gameHours } from './modes/economy';
 import { createEmptyPlayerInput } from './sim/botAI';
 import { GameSimulation } from './sim/simulation';
+import { buildBridgeBarricadeColliders, querySupportSurface, type SolidBox } from './sim/math';
 import { AgentHarness } from './harness/agentHarness';
 import { runCommand, type CommandResponse, type HarnessCommand } from './harness/commands';
 
@@ -24,8 +31,12 @@ export type HudPanelId = 'phone' | 'hideout' | 'map' | 'help' | 'debug';
 
 declare global {
   interface Window {
-    __CHROME_HARBOR_DEBUG__?: {
+    __HARBOR_HEAT_DEBUG__?: {
       setVerificationView: (target: DebugTargetId | null, angle?: DebugAngleId) => void;
+      /** Capture hook: free camera pose [x,y,z,lookX,lookY,lookZ] or null to release */
+      setFreePose: (pose: number[] | null) => void;
+      /** Set the in-game clock (and so the lighting) to an hour (0-24); null leaves the clock running as is */
+      setHour: (hour: number | null) => void;
       setHudVisible: (visible: boolean) => void;
       resetWorld: () => void;
       setHeat: (heat: number) => void;
@@ -44,9 +55,9 @@ declare global {
   }
 }
 
-export function mountChromeHarborGame(container: HTMLElement): () => void {
+export function mountHarborHeatGame(container: HTMLElement): () => void {
   const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room') || 'chrome-harbor-01';
+  const roomId = params.get('room') || 'harbor-heat-01';
   const wsUrl = params.get('ws') || undefined;
   const showDebug = params.get('debug') === '1';
 
@@ -64,30 +75,21 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xc9d6df);
-  scene.fog = new THREE.FogExp2(0xc9d6df, 0.0018);
-
-  const hemi = new THREE.HemisphereLight(0xe6f0fa, 0x918a7e, 1.08);
-  scene.add(hemi);
-
-  const sun = new THREE.DirectionalLight(0xfff3db, 1.75);
-  sun.position.set(-95, 145, 115);
-  sun.castShadow = true;
-  sun.shadow.mapSize.width = 2048;
-  sun.shadow.mapSize.height = 2048;
-  sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = 480;
-  const d = 230;
-  sun.shadow.camera.left = -d;
-  sun.shadow.camera.right = d;
-  sun.shadow.camera.top = d;
-  sun.shadow.camera.bottom = -d;
-  sun.shadow.bias = -0.0004;
-  scene.add(sun);
-
-  const fillLight = new THREE.DirectionalLight(0xa5d2ff, 0.6);
-  fillLight.position.set(110, 65, -90);
-  scene.add(fillLight);
+  const skyDome = createSkyDome();
+  scene.add(skyDome);
+  const lighting = createTimeOfDayLighting(scene, renderer, skyDome);
+  // Lighting always follows the in-game day clock, so the HUD clock and the sky never disagree.
+  // ?hour=19.5 (captures/debug) sets that clock to the hour instead of pinning the sky separately.
+  const setClockHour = (hour: number) => {
+    if (!Number.isFinite(hour)) return;
+    const frac = ((((hour - 6) % 24) + 24) % 24) / 24;
+    sim.career.dayTimeSec = frac * sim.career.dayLengthSec;
+  };
+  if (params.get('hour') !== null) setClockHour(Number(params.get('hour')));
+  const updateLighting = () => {
+    const focus = sim.getLocalAgent().pos;
+    lighting.update(gameHours(sim.career), new THREE.Vector3(focus.x, 0, focus.z));
+  };
 
   // 3. Build Two-Zone Bay Map from declarative CityConfig
   const cityScene = buildCityScene(sim.city);
@@ -95,6 +97,22 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
 
   // 4. Camera Rig & Diegetic HUD
   const cameraRig = new CameraRig((container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight));
+  const postFx = createPostFx(renderer, scene, cameraRig.camera);
+  let camBarricadeKey = '';
+  let camColliders: SolidBox[] = sim.staticColliders;
+  cameraRig.setCollisionWorld({
+    getColliders: () => {
+      const key = sim.career.blockedBridgeIds.join('|');
+      if (key !== camBarricadeKey) {
+        camBarricadeKey = key;
+        const barricades = buildBridgeBarricadeColliders(sim.city, sim.career.blockedBridgeIds);
+        camColliders = barricades.length > 0 ? [...sim.staticColliders, ...barricades] : sim.staticColliders;
+      }
+      return camColliders;
+    },
+    getVehicles: () => sim.vehicles,
+    groundAt: (x, z, y) => querySupportSurface(sim.city, x, z, y).y,
+  });
   const hud = new GameHUD(
     container,
     sim.city,
@@ -123,6 +141,10 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
     },
     showDebug
   );
+
+  const feedbackFx = new FeedbackFx(scene, container);
+  postFx.addEffect(feedbackFx.speedPass);
+  bindAudioUnlock();
 
   const vehicleRigs = new Map<string, VehicleRig>();
   const agentRigs = new Map<string, AgentRig>();
@@ -193,6 +215,7 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
     renderer.setSize(w, h);
+    postFx.setSize(w, h);
     cameraRig.setAspect(w / h);
   };
   window.addEventListener('resize', onResize);
@@ -256,6 +279,7 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
         vehicleRigs.set(v.id, rig);
       }
       syncVehicleRig(rig, v, sim.elapsedSec);
+      easeObjectFade(rig.root, cameraRig.occludingVehicleIds.has(v.id) ? OCCLUDER_ALPHA : 1);
     }
 
     // Sync agents
@@ -266,14 +290,17 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
         agentRigs.delete(id);
       }
     }
+    const bulkIds = new Set(snap.items.filter((i) => i.category === 'bulk' && i.holderId).map((i) => i.id));
     for (const a of snap.agents) {
       let rig = agentRigs.get(a.id);
       if (!rig) {
         rig = createAgentRig(a.suitColor, a.tieColor);
+        if (a.isLocal) addOccludedSilhouette(rig);
         scene.add(rig.root);
         agentRigs.set(a.id, rig);
       }
-      syncAgentRig(rig, a, cameraRig.isFirstPersonInterior);
+      const held = a.slots[a.activeSlot];
+      syncAgentRig(rig, a, cameraRig.hidesLocalBody, held !== null && bulkIds.has(held));
     }
 
     // Sync physical items
@@ -293,6 +320,8 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
       }
       syncItemRig(rig, item, snap.items);
     }
+    // Carry / trunk placement, pickup + load cues, payout popup, exhaust and tyre puffs
+    feedbackFx.update(snap, sim.elapsedSec, itemRigs, vehicleRigs, cameraRig.camera.position);
 
     // Sync remote multiplayer peers
     const activePeerIds = new Set(snap.peers.map((p) => p.peerId));
@@ -334,29 +363,50 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
 
     for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
 
-    if (snap.career.pinnedWaypoint) {
-      cityScene.waypointBeacon.visible = true;
-      cityScene.waypointBeacon.position.set(snap.career.pinnedWaypoint.x, 0, snap.career.pinnedWaypoint.z);
-    } else {
-      cityScene.waypointBeacon.visible = false;
-    }
+    cityScene.updateWaypoint(snap.career.pinnedWaypoint, snap.localAgent.pos, sim.elapsedSec);
 
     hud.update(snap);
   };
 
+  // Paused/harness renders: catch the camera up on the sim time that passed since the last render (in
+  // 60 Hz steps), so captures and recordings show the settled framing a player would see, not a lagging lens.
+  let lastRenderSimSec = sim.elapsedSec;
+  // The on-foot camera keeps the pinned job objective (e.g. a pallet pickup) in view beside the player.
+  const camFocus = new THREE.Vector3();
+  const updateCameraFocus = () => {
+    const wp = sim.career.pinnedWaypoint;
+    cameraRig.focusPoint = wp ? camFocus.set(wp.x, 0, wp.z) : null;
+  };
   const renderOnce = () => {
     syncSceneMeshes();
+    const camSteps = Math.max(1, Math.min(180, Math.round((sim.elapsedSec - lastRenderSimSec) * 60)));
+    lastRenderSimSec = sim.elapsedSec;
+    updateCameraFocus();
+    for (let i = 1; i < camSteps; i++) cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], 1 / 60);
     cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], 1 / 60);
-    renderer.render(scene, cameraRig.camera);
+    skyDome.position.copy(cameraRig.camera.position);
+    hud.updateObjectiveMarker(cameraRig.camera);
+    feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
+    updateLighting();
+    postFx.render();
   };
 
-  window.__CHROME_HARBOR_DEBUG__ = {
+  window.__HARBOR_HEAT_DEBUG__ = {
     setVerificationView: (target, angle = 'approach') => {
       cameraRig.setVerificationView(target, angle);
       renderOnce();
     },
+    setHour: (hour) => {
+      if (hour !== null) setClockHour(hour);
+      renderOnce();
+    },
+    setFreePose: (pose) => {
+      cameraRig.freePose = pose ? { pos: new THREE.Vector3(pose[0], pose[1], pose[2]), lookAt: new THREE.Vector3(pose[3], pose[4], pose[5]) } : null;
+      renderOnce();
+    },
     setHudVisible: (visible) => {
       hud.setVisible(visible);
+      feedbackFx.setVisible(visible);
       renderOnce();
     },
     resetWorld: () => {
@@ -365,7 +415,7 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
     },
     setHeat: (heat) => {
       sim.career.heat = 0;
-      sim.addHeat(heat, 'Debug heat test');
+      sim.addHeat(heat);
       renderOnce();
     },
     toggleMap: (open) => {
@@ -420,7 +470,10 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
 
   const urlTarget = params.get('verifyTarget') as DebugTargetId | null;
   const urlAngle = (params.get('verifyAngle') as DebugAngleId | null) || 'approach';
-  if (params.get('hideHud') === '1') hud.setVisible(false);
+  if (params.get('hideHud') === '1') {
+    hud.setVisible(false);
+    feedbackFx.setVisible(false);
+  }
   if (urlTarget) cameraRig.setVerificationView(urlTarget, urlAngle);
 
   let rafId = 0;
@@ -441,8 +494,13 @@ export function mountChromeHarborGame(container: HTMLElement): () => void {
       accumulator -= FIXED_DT;
     }
     syncSceneMeshes();
+    updateCameraFocus();
     cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], frameDt);
-    renderer.render(scene, cameraRig.camera);
+    skyDome.position.copy(cameraRig.camera.position);
+    hud.updateObjectiveMarker(cameraRig.camera);
+    feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
+    updateLighting();
+    postFx.render();
   };
 
   renderOnce();

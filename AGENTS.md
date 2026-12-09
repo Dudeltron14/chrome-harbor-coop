@@ -1,4 +1,4 @@
-# AGENTS.md — AI Agent & Co-Developer Handbook (`chrome-harbor-coop`)
+# AGENTS.md — AI Agent & Co-Developer Handbook (`harbor-heat-86`)
 
 > **Read this file first before modifying any code.**
 > This repository is co-developed by a small group of friends (<8 players) and their AI coding agents. All architectural rules, locked design decisions, and milestone boundaries are documented here so every agent stays aligned.
@@ -12,7 +12,7 @@
   - **Zero FOMO / zero forced dependency chains:** A player who only wants to run aquaculture fish farming, fly smuggler planes, or run a shady trading card shop must never feel forced into another loop to progress. Optional player-to-player trading and co-op bonuses are encouraged, never mandatory.
 - **Target Player Count:** Small community of **<8 friends total**, with **2–3 players online at the same time**.
 - **Crew Model:** **Separate Rival/Allied Crews** — each friend owns their own personal Garage Bay/Hideout (up to 8 bays), wallet (Clean & Dirty Cash), vehicles/aircraft, and Front Shops in the same town. Online friends can team up for heists/convoys, trade goods, or playfully compete.
-- **Setting & Vibe:** Low-poly **Cyberpunk Port Town** (*Chrome Harbor*) blending:
+- **Setting & Vibe:** Low-poly **1980s harbor crime town** (*Harbor Heat '86*, set in Harbor City; see ADR-012) blending:
   - **Motor Town** (legit freight hauling, e-waste recycling, night-cab taxi, AI fleet)
   - **HOOD** (bills, real estate, hideout gear, clean vs. dirty cash)
   - **Schedule I** (burner-deck phone orders, alley dead-drops, nighttime curfew bonus, front business laundering, hireable NPC bench techs & street runners)
@@ -92,7 +92,7 @@ src/
 - **`docs/ROADMAP.md`** — The 3 Playable Milestones with checklists and acceptance criteria.
 - **`CONTRIBUTING.md`** — Branching, Pull Request rules, and CI workflow.
 - **`docs/AGENT_SKILLS.md`** — Project skills in `.claude/skills/` (grill-me, grill-with-docs, gauntlet-loop, earshot, real-sound, …) and how to use each.
-- **`docs/AGENT_PLAYTEST.md`** — Headless agent harness: play the game from the CLI (`npm run agent:serve` + `npm run agent -- <cmd>`) and run playable scenario tests (`npm run test:scenarios`). `npm run look` lets agents see models/UI/scenes and analyse sounds. Project skill: `.claude/skills/playtest-chrome-harbor/`.
+- **`docs/AGENT_PLAYTEST.md`** — Headless agent harness: play the game from the CLI (`npm run agent:serve` + `npm run agent -- <cmd>`) and run playable scenario tests (`npm run test:scenarios`). `npm run look` lets agents see models/UI/scenes and analyse sounds. Project skill: `.claude/skills/playtest-harbor-heat/`.
 
 ---
 

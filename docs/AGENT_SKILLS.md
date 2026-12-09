@@ -4,7 +4,7 @@ Project skills live in `.claude/skills/` so everyone who clones the repo gets th
 
 | Skill | Use it to | Source / licence |
 |---|---|---|
-| `playtest-chrome-harbor` | Play the game headlessly, run scenario tests, look at models/UI/scenes, analyse sounds. See `docs/AGENT_PLAYTEST.md`. | This repo |
+| `playtest-harbor-heat` | Play the game headlessly, run scenario tests, look at models/UI/scenes, analyse sounds. See `docs/AGENT_PLAYTEST.md`. | This repo |
 | `grill-me` | Get interviewed relentlessly to sharpen a plan or design. Manual only. | [mattpocock/skills](https://github.com/mattpocock/skills) |
 | `grill-with-docs` | Same interview, but records decisions as ADRs (`docs/DESIGN_DECISIONS.md`) and terms in `GLOSSARY.md` as you go. Manual only. | mattpocock/skills |
 | `grilling` | The interview engine that both grill skills use (rounds of numbered questions with a recommended answer). | mattpocock/skills |
@@ -28,7 +28,7 @@ You get numbered questions with a recommended answer each; answer "yes" to accep
 ```
 /gauntlet-loop a HUD redesign for the hideout terminal
 ```
-It offers 2-3 bars to beat (a named, fetchable reference), you pick one, and it returns a prompt for a fresh session, or say "run it here". The generated prompt ends with "Fan out subagents and ultracode", which can use many tokens: watch usage on long runs. For Chrome Harbor art and UI, critics can capture our output with `npm run look` and compare it blind against the reference.
+It offers 2-3 bars to beat (a named, fetchable reference), you pick one, and it returns a prompt for a fresh session, or say "run it here". The generated prompt ends with "Fan out subagents and ultracode", which can use many tokens: watch usage on long runs. For Harbor Heat art and UI, critics can capture our output with `npm run look` and compare it blind against the reference.
 
 ### `earshot` (and `real-sound`)
 Install the tool once per machine (Python 3.10+, CPU only, ffmpeg on PATH for ogg/mp3):
@@ -46,7 +46,7 @@ earshot match siren.wav "a police siren"                      # does it fit the 
 earshot compare a.wav b.wav                                   # which is better for a purpose
 earshot build "a harbour foghorn" -o horn.wav --part "..."    # build from recorded parts when the catalogue lacks it
 ```
-Typical Chrome Harbor loop for a new sound:
+Typical Harbor Heat loop for a new sound:
 1. `earshot make "<what it should be>" -o /tmp/x.wav`
 2. `earshot match x.wav "<what it should be>"` (must read strong) and `npm run look -- sound x.wav` (levels, clipping, spectrogram).
 3. Ship the WAV, or reimplement it in `src/game/audio/sfxBank.ts` so it renders in code.

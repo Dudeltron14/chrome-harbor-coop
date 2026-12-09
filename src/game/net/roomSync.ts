@@ -48,7 +48,7 @@ export class RoomSyncAdapter {
     this.peerId = `runner_${Math.random().toString(36).slice(2, 7)}`;
 
     if (typeof BroadcastChannel !== 'undefined') {
-      this.channel = new BroadcastChannel(`chrome-harbor-${roomId}`);
+      this.channel = new BroadcastChannel(`harbor-heat-${roomId}`);
       this.channel.onmessage = (ev: MessageEvent<RoomSyncMessage>) => this.handleIncoming(ev.data);
     }
 

@@ -2,7 +2,9 @@ import { RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
 import { FREIGHT_JOBS, REAL_ESTATE_TIERS, WORK_WEEK_RENT } from '../data/economyConfig';
 import type { CareerEconomyState, CityConfig, UtilityToolId } from '../data/types';
 
-const STORAGE_KEY = 'chrome_harbor_sandbox_v1';
+const STORAGE_KEY = 'harbor_heat_save_v1';
+/** Saves written before the Harbor Heat '86 rename; read once so nobody loses progress. */
+const LEGACY_STORAGE_KEY = 'chrome_harbor_sandbox_v1';
 
 export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
   return {
@@ -38,7 +40,7 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
 export function loadCareerFromStorage(bayIndex = 1): CareerEconomyState {
   if (typeof localStorage === 'undefined') return createInitialCareerState(bayIndex);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return createInitialCareerState(bayIndex);
     const parsed = JSON.parse(raw) as Partial<CareerEconomyState> & { syndicateDebt?: number; ownedVehicleArchetypes?: unknown };
     // Migrate pre-rename saves (Syndicate Debt -> Loan Shark Debt)
@@ -161,7 +163,7 @@ export function tickCareerEconomy(
         timeRemainingSec: 55,
         active: true,
       };
-      pushEvent(`BRICK PHONE ALERT: POLICE/RIVAL RAID ON ${front.name}! Defend or evacuate to Outskirts!`, 'alert');
+      pushEvent(`RAID ON ${front.name.toUpperCase()} — DEFEND IT OR LIE LOW`, 'alert');
       raidTriggered = true;
     }
   }
@@ -345,7 +347,7 @@ export function hireAiFleetTruck(state: CareerEconomyState): { ok: boolean; msg:
   state.cleanCash -= cost;
   state.aiFleetCount++;
   saveCareerToStorage(state);
-  return { ok: true, msg: `Dispatched AI Company Van #${state.aiFleetCount} across Chrome Harbor!` };
+  return { ok: true, msg: `Dispatched AI Company Van #${state.aiFleetCount} across Harbor City!` };
 }
 
 export function startNextFreightJob(state: CareerEconomyState, index: number): { ok: boolean; msg: string } {
@@ -373,4 +375,17 @@ export function payLoanSharkDebt(state: CareerEconomyState, amount?: number): { 
     ok: true,
     msg: state.loanSharkDebt === 0 ? `Paid off Loan Shark Debt (-$${pay.toLocaleString()} Clean)!` : `Paid $${pay.toLocaleString()} toward Loan Shark Debt ($${state.loanSharkDebt.toLocaleString()} left).`,
   };
+}
+
+/** In-world hour as a float in [0, 24): a full city day (dayLengthSec) runs 06:00 to 06:00. */
+export function gameHours(state: Pick<CareerEconomyState, 'dayTimeSec' | 'dayLengthSec'>): number {
+  const frac = Math.min(0.9999, Math.max(0, state.dayTimeSec / state.dayLengthSec));
+  return (6 + frac * 24) % 24;
+}
+
+/** In-world 24h clock: a full city day (dayLengthSec) runs 06:00 to 06:00. */
+export function formatGameClock(state: Pick<CareerEconomyState, 'dayTimeSec' | 'dayLengthSec'>): string {
+  const frac = Math.min(0.9999, Math.max(0, state.dayTimeSec / state.dayLengthSec));
+  const mins = Math.floor((6 * 60 + frac * 24 * 60) % (24 * 60));
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 }

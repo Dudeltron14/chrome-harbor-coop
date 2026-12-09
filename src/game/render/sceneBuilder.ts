@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PALETTE, applyWindowUVs, createDistantSkyline, createNeonSign, createStreetLighting, createWindowMaterial, neonMaterial, eraGrade } from './atmosphere';
 import type { BridgeDef, BuildingDef, CityConfig, HideoutRackState, RampDef, StreetGantryDef } from '../data/types';
 
 export interface BridgeVisualHandle {
@@ -10,6 +11,8 @@ export interface BuiltCityScene {
   root: THREE.Group;
   secretBeacons: THREE.Mesh[];
   waypointBeacon: THREE.Group;
+  /** Places/animates the objective beacon and refreshes its name + distance plate (null hides it). */
+  updateWaypoint: (wp: { label: string; x: number; z: number } | null, from: { x: number; z: number }, t: number) => void;
   bridgeHandles: Map<string, BridgeVisualHandle>;
   rackGroup: THREE.Group;
   updateRacks: (racks: HideoutRackState[]) => void;
@@ -17,7 +20,7 @@ export interface BuiltCityScene {
 
 function flatMat(color: number, roughness = 0.82, metalness = 0.08): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
-    color,
+    color: eraGrade(color),
     roughness,
     metalness,
     flatShading: true,
@@ -128,7 +131,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   const hd = b.depth * 0.5;
   const h = b.height;
   const wallMat = flatMat(b.color, 0.84, 0.06);
-  const accentMat = flatMat(b.accentColor ?? 0xe6b43c, 0.45, 0.2);
+  const accentMat = neonMaterial(b.accentColor ?? 0xe6b43c, 2.6);
 
   // Interior floor slab flush at y = 0.03
   const floor = new THREE.Mesh(new THREE.BoxGeometry(b.width - t, 0.06, b.depth - t), flatMat(intr.floorColor, 0.9, 0.05));
@@ -165,7 +168,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     // Glowing doorway header strip
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(intr.doorWidth + 0.4, 0.26, t + 0.15),
-      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 0.65, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 2.6, flatShading: true })
     );
     glow.position.set(0, intr.doorHeight + 0.16, zPos);
     group.add(glow);
@@ -179,7 +182,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     if (lintelH > 0.1) addWall(xPos, intr.doorHeight + lintelH * 0.5, 0, t, lintelH, intr.doorWidth);
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(t + 0.15, 0.26, intr.doorWidth + 0.4),
-      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 0.65, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 2.6, flatShading: true })
     );
     glow.position.set(xPos, intr.doorHeight + 0.16, 0);
     group.add(glow);
@@ -196,6 +199,11 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
 
   if (intr.doorSide === 'east') addDoorWallEW(hw - t * 0.5);
   else addWall(hw - t * 0.5, h * 0.5, 0, t, h, b.depth);
+
+  addNeonDressing(group, b);
+  const interiorLight = new THREE.PointLight(b.accentColor ?? 0xffc878, 18, 26, 1.6);
+  interiorLight.position.set(0, Math.min(h - 0.8, 3.6), 0);
+  group.add(interiorLight);
 
   // Role-specific interior landmarks
   if (intr.role === 'bank_vault') {
@@ -234,6 +242,37 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   return group;
 }
 
+/** Corner neon tubes, a facade sign and rooftop beacon: gives every tower its own neon identity. */
+function addNeonDressing(group: THREE.Group, b: BuildingDef): void {
+  const seed = Math.abs(Math.floor(b.x * 7 + b.z * 13));
+  const col = b.accentColor ?? PALETTE.neon[seed % PALETTE.neon.length];
+  const col2 = PALETTE.neon[(seed + 2) % PALETTE.neon.length];
+  const tubeMat = neonMaterial(col2, 3);
+  if (b.height >= 9) {
+    for (const [sx, sz] of [[-1, -1], [1, 1]]) {
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(0.3, b.height - 4, 0.3), tubeMat);
+      tube.position.set(sx * (b.width / 2 + 0.1), 2.5 + (b.height - 4) / 2, sz * (b.depth / 2 + 0.1));
+      group.add(tube);
+    }
+  }
+  // Facade sign on the south (+z) face and, for wide towers, the east face.
+  const signW = Math.min(b.width - 2, 14);
+  if (signW >= 5 && b.height >= 6) {
+    const sign = createNeonSign(b.name, col, signW);
+    sign.position.set(0, Math.min(b.height - 2.5, 5.2 + (seed % 3) * 2.4), b.depth / 2 + 0.15);
+    group.add(sign);
+    if (b.depth - 2 >= 5) {
+      const side = createNeonSign(b.name, col2, Math.min(b.depth - 2, 14));
+      side.position.set(b.width / 2 + 0.15, Math.min(b.height - 2.5, 4.6 + (seed % 4) * 2), 0);
+      side.rotation.y = Math.PI / 2;
+      group.add(side);
+    }
+  }
+  const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), neonMaterial(0xff2030, 4));
+  beacon.position.set(b.width * 0.3, b.height + (b.crownHeight ?? 0) + 0.4, b.depth * 0.3);
+  group.add(beacon);
+}
+
 function createBuildingMesh(b: BuildingDef): THREE.Group {
   if (b.interior) return createHollowInteriorBuilding(b);
 
@@ -241,7 +280,8 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
   group.position.set(b.x, b.baseY, b.z);
 
   const bodyGeo = new THREE.BoxGeometry(b.width, b.height, b.depth);
-  const bodyMat = flatMat(b.color, 0.84, 0.06);
+  applyWindowUVs(bodyGeo, b.width, b.height, b.depth);
+  const bodyMat = createWindowMaterial(b.color, 1.25);
   const body = new THREE.Mesh(bodyGeo, bodyMat);
   body.position.y = b.height * 0.5;
   body.castShadow = true;
@@ -254,18 +294,9 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
   plinth.receiveShadow = true;
   group.add(plinth);
 
-  if (b.height >= 10) {
-    const winMat = flatMat(0x283542, 0.35, 0.35);
-    for (let y = 5.2; y < b.height - 2.2; y += 4.2) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.12, 1.55, b.depth + 0.12), winMat);
-      band.position.y = y;
-      group.add(band);
-    }
-  }
-
   if (b.accentColor) {
     const bandH = b.roofDriveable ? 0.55 : 1.1;
-    const accent = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.22, bandH, b.depth + 0.22), flatMat(b.accentColor, 0.45, 0.2));
+    const accent = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.22, bandH, b.depth + 0.22), neonMaterial(b.accentColor, 2.6));
     accent.position.y = b.height - bandH * 0.5 - 0.15;
     group.add(accent);
   }
@@ -273,7 +304,7 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
   if (b.crownHeight && b.crownInset && !b.roofDriveable) {
     const cw = Math.max(4, b.width - b.crownInset * 2);
     const cd = Math.max(4, b.depth - b.crownInset * 2);
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(cw, b.crownHeight, cd), bodyMat);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(cw, b.crownHeight, cd), flatMat(b.color, 0.84, 0.06));
     crown.position.y = b.height + b.crownHeight * 0.5;
     crown.castShadow = true;
     crown.receiveShadow = true;
@@ -289,6 +320,8 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
       group.add(ring);
     }
   }
+
+  addNeonDressing(group, b);
 
   if (b.roofDriveable) {
     const pad = new THREE.Mesh(new THREE.BoxGeometry(b.width - 0.8, 0.04, b.depth - 0.8), flatMat(0x52575e, 0.9, 0.05));
@@ -330,7 +363,7 @@ function createStreetGantryMesh(g: StreetGantryDef): THREE.Group {
   const hexStr = `#${g.color.toString(16).padStart(6, '0')}`;
   const tex = createSignTexture(g.label, g.sublabel, hexStr);
   const boardMat = tex
-    ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.1 })
+    ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, metalness: 0.1, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.6 })
     : flatMat(g.color, 0.5, 0.15);
   const board = new THREE.Mesh(new THREE.BoxGeometry(Math.min(14, g.spanWidth - 2.5), 2.3, 0.28), boardMat);
   board.position.set(0, g.height - 0.1, 0);
@@ -480,7 +513,7 @@ function createCityExitBridgeMesh(br: BridgeDef): { group: THREE.Group; handle: 
 
   // Bridge Name Signboard
   const tex = createSignTexture(br.name, 'CITY EXIT -> OUTSKIRTS', '#0f2942');
-  const signMat = tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 }) : flatMat(0x0f2942);
+  const signMat = tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.6 }) : flatMat(0x0f2942);
   const signBoard = new THREE.Mesh(new THREE.BoxGeometry(br.lengthX - 1.5, 2.4, 0.35), signMat);
   signBoard.position.set(br.x, gantryH - 2.0, gz);
   group.add(signBoard);
@@ -539,7 +572,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   // Harbor Canal Blue Water Plane (strictly tucked inside perimeter seawalls)
   const canalWater = new THREE.Mesh(
     new THREE.BoxGeometry(city.worldHalfX * 2, 0.6, city.canalMaxZ - city.canalMinZ + 4),
-    flatMat(0x285e82, 0.25, 0.25)
+    new THREE.MeshStandardMaterial({ color: 0x0b2a4a, roughness: 0.18, metalness: 0.6, emissive: 0x0a3a66, emissiveIntensity: 0.55 })
   );
   canalWater.position.set(0, city.waterY - 0.3, (city.canalMinZ + city.canalMaxZ) * 0.5);
   root.add(canalWater);
@@ -566,7 +599,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   }
 
   // 2. Asphalt road network + center dashed markings
-  const roadMat = flatMat(0x363a42, 0.92, 0.04);
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3e, roughness: 0.88, metalness: 0.02 });
   const lineMat = flatMat(0xd9be6c, 0.7, 0.05);
   for (const road of city.roads) {
     const rMesh = new THREE.Mesh(new THREE.BoxGeometry(road.width, 0.025, road.depth), roadMat);
@@ -689,6 +722,22 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(fn.x, fn.baseY + 0.04, fn.z);
     root.add(ring);
+
+    if (fn.kind === 'recycling') {
+      // City Hall community-service signboard on two posts
+      const postMat = flatMat(0x3f4650);
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4.2, 0.3), postMat);
+        post.position.set(fn.x + side * 2.6, fn.baseY + 2.1, fn.z - 3.4);
+        post.castShadow = true;
+        root.add(post);
+      }
+      const tex = createSignTexture('CITY HALL', 'COMMUNITY SERVICE', '#14532d');
+      const signMat = tex ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, emissive: 0x14532d, emissiveIntensity: 0.35 }) : flatMat(0x14532d);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.5, 0.25), signMat);
+      board.position.set(fn.x, fn.baseY + 3.9, fn.z - 3.4);
+      root.add(board);
+    }
   }
 
   for (const fb of city.frontBusinesses) {
@@ -705,7 +754,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   for (const st of city.secretTriggers) {
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(1.7, 0.1, 8, 20),
-      new THREE.MeshStandardMaterial({ color: 0xf5b700, emissive: 0xf5b700, emissiveIntensity: 0.7, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: 0xf5b700, emissive: 0xf5b700, emissiveIntensity: 2.4, flatShading: true })
     );
     ring.rotation.x = Math.PI / 2;
     ring.position.set(st.x, st.baseY + 0.14, st.z);
@@ -720,7 +769,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
       pole.position.set(prop.x, prop.baseY + prop.height * 0.5, prop.z);
       const head = new THREE.Mesh(
         new THREE.BoxGeometry(0.9, 0.22, 0.45),
-        new THREE.MeshStandardMaterial({ color: 0xffe4a0, emissive: 0xffc864, emissiveIntensity: 0.65, flatShading: true })
+        new THREE.MeshStandardMaterial({ color: 0xffe4a0, emissive: 0xffc864, emissiveIntensity: 3, flatShading: true })
       );
       head.position.set(prop.x, prop.baseY + prop.height, prop.z);
       root.add(pole, head);
@@ -745,6 +794,9 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
       root.add(mesh);
     }
   }
+
+  root.add(createStreetLighting(city));
+  root.add(createDistantSkyline(city));
 
   // 12. Dynamic 3D Modular Racks inside Hideout Bay 1 (x=-54, z=152)
   const rackGroup = new THREE.Group();
@@ -773,23 +825,139 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     }
   };
 
-  // 13. Dynamic Waypoint Beacon
-  const makeBeacon = (color: number) => {
-    const g = new THREE.Group();
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.9, 22, 8, 1, true),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
-    );
-    beam.position.y = 11;
-    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.12, 8, 24), new THREE.MeshBasicMaterial({ color }));
-    baseRing.rotation.x = Math.PI / 2;
-    baseRing.position.y = 0.15;
-    g.add(beam, baseRing);
-    g.visible = false;
-    return g;
-  };
-  const waypointBeacon = makeBeacon(0x38bdf8);
+  // 13. Dynamic Waypoint Beacon: tall pink/gold neon column, a spinning chevron and a
+  // screen-facing destination plate (name + distance) in the HUD palette.
+  const waypointBeacon = new THREE.Group();
+  waypointBeacon.visible = false;
+  const additive = (color: number, opacity: number) =>
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+  const beamOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 80, 8, 1, true), additive(0xff4f9a, 0.3));
+  beamOuter.position.y = 40;
+  const beamCore = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 80, 6, 1, true), additive(0xffd23f, 0.75));
+  beamCore.position.y = 40;
+  const padRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.8, 0.22, 6, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffd23f, fog: false, toneMapped: false })
+  );
+  padRing.rotation.x = Math.PI / 2;
+  padRing.position.y = 0.18;
+  const padFence = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 1.6, 28, 1, true), additive(0xff4f9a, 0.42));
+  padFence.position.y = 0.8;
+  // Downward chevron, extruded so it reads as a solid neon arrow from any side
+  const chev = new THREE.Shape();
+  chev.moveTo(-1.6, 1.2);
+  chev.lineTo(0, -0.6);
+  chev.lineTo(1.6, 1.2);
+  chev.lineTo(1.6, 0.2);
+  chev.lineTo(0, -1.6);
+  chev.lineTo(-1.6, 0.2);
+  chev.closePath();
+  const chevGeo = new THREE.ExtrudeGeometry(chev, { depth: 0.45, bevelEnabled: false });
+  chevGeo.translate(0, 0, -0.225);
+  const chevMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, fog: false, toneMapped: false, depthTest: false });
+  const marker = new THREE.Group();
+  marker.name = 'wpMarker';
+  const chevA = new THREE.Mesh(chevGeo, chevMat);
+  const chevB = new THREE.Mesh(chevGeo, new THREE.MeshBasicMaterial({ color: 0xff4f9a, fog: false, toneMapped: false, depthTest: false }));
+  chevB.position.y = 1.5;
+  chevB.scale.setScalar(0.8);
+  chevA.renderOrder = chevB.renderOrder = 998;
+  marker.add(chevA, chevB);
+  marker.position.y = 7;
+  waypointBeacon.add(beamOuter, beamCore, padRing, padFence, marker);
   root.add(waypointBeacon);
 
-  return { root, secretBeacons, waypointBeacon, bridgeHandles, rackGroup, updateRacks };
+  // Destination plate: canvas sprite, constant on-screen size, redrawn only when its text changes
+  let plateKey = '';
+  let plate: THREE.Sprite | null = null;
+  let plateCanvas: HTMLCanvasElement | null = null;
+  let plateTex: THREE.CanvasTexture | null = null;
+  if (typeof document !== 'undefined') {
+    plateCanvas = document.createElement('canvas');
+    plateCanvas.width = 512;
+    plateCanvas.height = 128;
+    plateTex = new THREE.CanvasTexture(plateCanvas);
+    plateTex.colorSpace = THREE.SRGBColorSpace;
+    plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: plateTex, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false, transparent: true }));
+    plate.center.set(0.5, 0);
+    plate.scale.set(0.4, 0.1, 1);
+    plate.position.y = 10.5;
+    plate.renderOrder = 999;
+    waypointBeacon.add(plate);
+  }
+  const drawPlate = (kicker: string, name: string, dist: string) => {
+    if (!plateCanvas || !plateTex) return;
+    const ctx = plateCanvas.getContext('2d');
+    if (!ctx) return;
+    const W = plateCanvas.width;
+    const H = plateCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+    // Hard-edged plate: dark body, pink kicker band, gold side bar, drop shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(8, 10, W - 8, H - 30);
+    ctx.fillStyle = 'rgba(18,10,32,0.92)';
+    ctx.fillRect(0, 0, W - 8, H - 38);
+    ctx.fillStyle = '#ff4f9a';
+    ctx.fillRect(0, 0, W - 8, 30);
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(0, 0, 10, H - 38);
+    ctx.font = 'bold 26px Bahnschrift, "Arial Narrow", Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#160b24';
+    ctx.fillText(kicker, 22, 16);
+    ctx.textAlign = 'right';
+    ctx.fillText(dist, W - 22, 16);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd23f';
+    const label = name.toUpperCase();
+    let size = 40;
+    ctx.font = `italic 900 ${size}px "Arial Black", Impact, sans-serif`;
+    while (ctx.measureText(label).width > W - 52 && size > 20) {
+      size -= 2;
+      ctx.font = `italic 900 ${size}px "Arial Black", Impact, sans-serif`;
+    }
+    ctx.fillText(label, 22, 61);
+    // Pointer notch under the plate, down toward the chevron
+    ctx.fillStyle = 'rgba(18,10,32,0.92)';
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 16, H - 38);
+    ctx.lineTo(W / 2 + 16, H - 38);
+    ctx.lineTo(W / 2, H - 14);
+    ctx.fill();
+    plateTex.needsUpdate = true;
+  };
+
+  const updateWaypoint = (wp: { label: string; x: number; z: number } | null, from: { x: number; z: number }, t: number) => {
+    if (!wp) {
+      waypointBeacon.visible = false;
+      return;
+    }
+    waypointBeacon.visible = true;
+    waypointBeacon.position.set(wp.x, 0, wp.z);
+    marker.position.y = 7 + Math.sin(t * 2.2) * 0.5;
+    marker.rotation.y = t * 1.4;
+    const dist = Math.hypot(wp.x - from.x, wp.z - from.z);
+    // Standing on the pad: thin the neon column and fence right down so the cargo and dock read through them.
+    const near = Math.min(1, Math.max(0.1, (dist - 3) / 20));
+    (beamOuter.material as THREE.MeshBasicMaterial).opacity = 0.3 * near;
+    (beamCore.material as THREE.MeshBasicMaterial).opacity = 0.75 * near;
+    (padFence.material as THREE.MeshBasicMaterial).opacity = 0.42 * Math.max(0.25, near);
+    if (plate) {
+      plate.visible = dist > 9;
+      // Far away the plate would sit on the vanishing point and hide the road: lift it with distance so it
+      // stays a few degrees above the horizon, hanging off the beam instead of over the street.
+      plate.position.y = 10.5 + Math.min(70, Math.max(0, dist - 30) * 0.16);
+    }
+    const m = /^([A-Z ]+):\s*(.*)$/.exec(wp.label);
+    const kicker = m ? m[1].trim() : 'WAYPOINT';
+    const name = m ? m[2] : wp.label;
+    const distStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)} KM` : `${Math.round(dist / 5) * 5} M`;
+    const key = `${kicker}|${name}|${distStr}`;
+    if (key !== plateKey) {
+      plateKey = key;
+      drawPlate(kicker, name, distStr);
+    }
+  };
+
+  return { root, secretBeacons, waypointBeacon, updateWaypoint, bridgeHandles, rackGroup, updateRacks };
 }
