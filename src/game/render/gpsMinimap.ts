@@ -334,8 +334,34 @@ export class GpsMinimap {
         ctx.lineWidth = this.open ? 3.5 : 4;
         ctx.stroke();
       }
+      const wx = mapX(waypoint.x);
+      const wz = mapZ(waypoint.z);
+      const inset = 10;
+      if (!this.open && (wx < inset || wz < inset || wx > width - inset || wz > height - inset)) {
+        // destination beyond the corner map: a gold arrow on the edge, pointing at it
+        const cx = width / 2;
+        const cz = height / 2;
+        const dx = wx - cx;
+        const dz = wz - cz;
+        const t = Math.min((width / 2 - inset) / Math.max(1e-6, Math.abs(dx)), (height / 2 - inset) / Math.max(1e-6, Math.abs(dz)));
+        ctx.save();
+        ctx.translate(cx + dx * t, cz + dz * t);
+        ctx.rotate(Math.atan2(dz, dx));
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-6, -7);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-6, 7);
+        ctx.closePath();
+        ctx.fillStyle = '#ffd15b';
+        ctx.strokeStyle = '#202524';
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.beginPath();
-      ctx.arc(mapX(waypoint.x), mapZ(waypoint.z), this.open ? 9 : 4.5, 0, Math.PI * 2);
+      ctx.arc(wx, wz, this.open ? 9 : 4.5, 0, Math.PI * 2);
       if (this.open) {
         // a ring, so the marker of the place you pinned still shows inside it
         ctx.strokeStyle = '#202524';
@@ -394,9 +420,9 @@ export class GpsMinimap {
       ctx.textAlign = 'center';
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#202524';
-      ctx.strokeText('N', width - 12, 16);
+      ctx.strokeText('N', 12, 16);
       ctx.fillStyle = '#f9f3e6';
-      ctx.fillText('N', width - 12, 16);
+      ctx.fillText('N', 12, 16);
     }
 
     // player arrow: points where you face. Forward is (sin yaw, cos yaw) in x/z, so yaw 0 faces +z (south, down
