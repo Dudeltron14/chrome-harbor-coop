@@ -1651,11 +1651,15 @@ export class GameSimulation {
           return `[E] Pick up ${it.label}`;
         }
       }
-      const inHand = getActiveItem(local, this.items);
+      // [F] is refused while any bulk cargo is carried (agentPhysics), so never offer it then
+      const carryingBulk = this.items.some((it) => it.category === 'bulk' && local.slots.includes(it.id));
       for (const v of this.vehicles) {
         if (v.driverId || distXZ(local.pos, v.pos) >= 4.2) continue;
-        // hands full of bulk cargo beside a van: the next step is the rear doors, not the driver's seat
-        if (inHand?.category === 'bulk' && VEHICLE_ARCHETYPES[v.archetype]?.canHoldBulk) return `Load it at the rear doors · [F] Enter ${v.label}`;
+        if (carryingBulk) {
+          return VEHICLE_ARCHETYPES[v.archetype]?.canHoldBulk
+            ? `Too big for the cabin · [E] Load it at the ${v.label} rear doors`
+            : `Too big for the cabin · load it into a van or truck`;
+        }
         return `[F] Enter ${v.label}`;
       }
     }
