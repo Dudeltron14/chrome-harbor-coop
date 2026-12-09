@@ -121,11 +121,10 @@ export class GunFx {
   }
 
   /**
-   * Call once per render after agents and items were synced (and after feedbackFx placed carried items).
+   * Call once per render after the item poses and cargo transitions have been applied.
    * `showCrosshair`: the local player is on foot in a normal third-person view with no menu open.
    */
-  public update(snap: SimSnapshot, simSec: number, itemRigs: Map<string, ItemRig>, agentRigs: Map<string, AgentRig>, showCrosshair: boolean): void {
-    this.placeHeldPistols(snap, itemRigs, agentRigs);
+  public update(snap: SimSnapshot, simSec: number, agentRigs: Map<string, AgentRig>, showCrosshair: boolean): void {
     this.consumeShots(snap, simSec, agentRigs);
     this.animate(simSec);
 
@@ -147,8 +146,8 @@ export class GunFx {
     if (!visible) this.crosshair.style.display = 'none';
   }
 
-  /** The active-slot pistol sits in its holder's right hand, following the arm pose. */
-  private placeHeldPistols(snap: SimSnapshot, itemRigs: Map<string, ItemRig>, agentRigs: Map<string, AgentRig>): void {
+  /** Sets the pistol's hand pose before cargo transitions are applied. */
+  public placeHeldPistols(snap: SimSnapshot, itemRigs: Map<string, ItemRig>, agentRigs: Map<string, AgentRig>): void {
     for (const a of snap.agents) {
       if (a.vehicleId) continue;
       const heldId = a.slots[a.activeSlot];
