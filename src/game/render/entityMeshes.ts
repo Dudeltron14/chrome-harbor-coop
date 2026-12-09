@@ -260,7 +260,8 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   const deckLen = car ? car.profile.zC + l * 0.5 - 0.1 : 0.82;
   if (car) trunkPivot.position.set(0, car.profile.yDeck + 0.005, car.profile.zC);
   else trunkPivot.position.set(0, lowerY + lowerH * 0.5, -l * 0.5 + 0.85);
-  const trunkLid = new THREE.Mesh(new THREE.BoxGeometry(w - (car ? 0.14 : 0.26), car ? 0.03 : 0.07, deckLen), chassisMat);
+  // (the cruiser's lid is white, so it reads as black-and-white from the chase camera too)
+  const trunkLid = new THREE.Mesh(new THREE.BoxGeometry(w - (car ? 0.14 : 0.26), car ? 0.03 : 0.07, deckLen), v.archetype === 'police' ? lamps.white : chassisMat);
   trunkLid.position.set(0, car ? 0.015 : 0.03, -deckLen * 0.5 - (car ? 0.02 : -0.01));
   trunkPivot.add(trunkLid);
   trunkLid.visible = v.archetype !== 'van' && v.archetype !== 'truck'; // barn-door vehicles load through the doors
@@ -327,6 +328,26 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     if (doors) tl.position.set(Math.sign(sx) * (w * 0.5 - 0.005), lowerY + 0.06, (v.archetype === 'truck' ? -0.82 - (l - 1.9) * 0.5 : -l * 0.5) + 0.07);
     else tl.position.set(sx, lowerY + 0.06, -l * 0.5 - 0.02);
     bodyGroup.add(hl, tl);
+    if (doors) {
+      // brake/tail cluster and amber turn lamp on the rear bumper face, visible from the chase camera
+      const by = v.archetype === 'van' ? wheelR - 0.08 : wheelR + 0.05;
+      const bz = -l * 0.5 - 0.165;
+      const brake = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.04), tailMat);
+      brake.position.set(Math.sign(sx) * (w * 0.5 - 0.24), by, bz);
+      const amber = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.04), amberLamp());
+      amber.position.set(Math.sign(sx) * (w * 0.5 - 0.5), by, bz);
+      bodyGroup.add(brake, amber);
+    }
+  }
+  if (v.archetype === 'truck') {
+    // red clearance markers across the top of the box's rear edge
+    const boxTop = lowerY + lowerH * 0.5 - 0.025 + 1.75;
+    const boxRear = -0.82 - (l - 1.9) * 0.5;
+    for (const mx of [-0.9, -0.15, 0, 0.15, 0.9]) {
+      const mk = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.04), tailMat);
+      mk.position.set(mx, boxTop + 0.04, boxRear - 0.02);
+      bodyGroup.add(mk);
+    }
   }
 
   // Boost flame: a soft additive torch out of the tailpipe (hot white core inside an orange plume), so it reads
@@ -475,6 +496,15 @@ let holdLinerMat: THREE.MeshStandardMaterial | undefined;
 let holdFloorMat: THREE.MeshStandardMaterial | undefined;
 let holdLampMat: THREE.MeshBasicMaterial | undefined;
 let holdSlotMat: THREE.MeshBasicMaterial | undefined;
+
+let amberMat: THREE.MeshStandardMaterial | undefined;
+function amberLamp(): THREE.MeshStandardMaterial {
+  if (!amberMat) {
+    amberMat = new THREE.MeshStandardMaterial({ color: 0xffa630, emissive: 0xff8a00, emissiveIntensity: 0.5 });
+    glowsAtNight(amberMat, 'emissiveIntensity', 0.3, 1.2);
+  }
+  return amberMat;
+}
 
 /** Bright, low-metal chrome so bumpers and grille bars read as chrome without an environment map. */
 let brightChromeMat: THREE.MeshStandardMaterial | undefined;

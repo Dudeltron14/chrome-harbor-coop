@@ -75,14 +75,41 @@ function lowerProfile(p: CarProfile, l: number, wheelR: number): [number, number
   const half = l * 0.5;
   // rear face, trunk deck, rear-window base ... (the greenhouse sits on yBelt between zC and zA)
   pts.push([-half, p.yBottom + 0.04]);
-  pts.push([-half, p.yDeck - 0.1]);
-  pts.push([-half + 0.08, p.yDeck]);
-  pts.push([p.zC, p.yDeck]);
-  pts.push([p.zC + 0.05, p.yBelt]);
-  pts.push([p.zA, p.yBelt]);
-  // hood slopes down to the nose
-  pts.push([half - 0.12, p.yNose]);
-  pts.push([half, p.yNose - 0.1]);
+  // top line, rear to front: trunk deck, beltline, hood sloping down to the nose
+  let top: [number, number][] = [
+    [-half, p.yDeck - 0.1],
+    [-half + 0.08, p.yDeck],
+    [p.zC, p.yDeck],
+    [p.zC + 0.05, p.yBelt],
+    [p.zA, p.yBelt],
+    [half - 0.12, p.yNose],
+    [half, p.yNose - 0.1],
+  ];
+  // the body line rises into a fender bulge over each arch, so a low hood or deck never cuts into the arch
+  const archTop = wheelR + p.archR + 0.07;
+  const yAt = (z: number) => {
+    for (let i = 1; i < top.length; i++) {
+      const [z0, y0] = top[i - 1];
+      const [z1, y1] = top[i];
+      if (z >= z0 && z <= z1) return z1 === z0 ? Math.max(y0, y1) : y0 + ((z - z0) / (z1 - z0)) * (y1 - y0);
+    }
+    return top[top.length - 1][1];
+  };
+  for (const az of [-p.axleZ, p.axleZ]) {
+    const z0 = az - p.archR - 0.1;
+    const z1 = az + p.archR + 0.1;
+    const inside = top.filter(([z]) => z > z0 && z < z1).map(([z, y]) => [z, Math.max(y, archTop)] as [number, number]);
+    top = [
+      ...top.filter(([z]) => z <= z0),
+      [z0, yAt(z0)],
+      [z0 + 0.08, Math.max(yAt(z0 + 0.08), archTop)],
+      ...inside.filter(([z]) => z > z0 + 0.08 && z < z1 - 0.08),
+      [z1 - 0.08, Math.max(yAt(z1 - 0.08), archTop)],
+      [z1, yAt(z1)],
+      ...top.filter(([z]) => z >= z1),
+    ];
+  }
+  pts.push(...top);
   pts.push([half, p.yBottom + 0.04]);
   // underside, front to rear, with an arch over each axle
   for (const az of [p.axleZ, -p.axleZ]) {
@@ -188,15 +215,17 @@ export function buildCarBody(style: CarStyle, l: number, w: number, wheelR: numb
   }
 
   // front: grille band and square sealed-beam headlamps (quad lamps on the sedan and cruiser)
-  const noseY = p.yNose - 0.2;
+  const noseY = style === 'coupe' ? p.yNose - 0.13 : p.yNose - 0.2;
   const skin = half + 0.035; // the bevelled body skin stands 0.03 m proud of ±half
-  box(w * 0.86, 0.2, 0.04, 0, noseY, skin, m.grille);
+  box(w * 0.86, style === 'coupe' ? 0.12 : 0.2, 0.04, 0, noseY, skin, m.grille);
   for (let i = -3; i <= 3; i++) box(0.025, 0.16, 0.02, i * w * 0.06, noseY, skin + 0.025, m.chrome);
   if (style === 'coupe') {
     // pop-up headlamp covers on the hood and a low lamp strip in the bumper line
     for (const s of [-1, 1]) {
       box(0.42, 0.03, 0.34, s * w * 0.3, p.yNose + 0.02, half - 0.3, m.trim);
-      box(0.36, 0.08, 0.04, s * w * 0.3, noseY, skin + 0.02, m.head);
+      box(0.4, 0.09, 0.04, s * w * 0.3, noseY, skin + 0.02, m.head);
+      // seam outlining the pop-up lamp lid on the hood
+      box(0.46, 0.012, 0.012, s * w * 0.3, p.yNose + 0.04, half - 0.13, m.grille);
     }
   } else {
     for (const s of [-1, 1])
@@ -218,7 +247,14 @@ export function buildCarBody(style: CarStyle, l: number, w: number, wheelR: numb
     // rear deck spoiler and a two-tone accent stripe along the flanks
     box(w - 0.1, 0.05, 0.26, 0, p.yDeck + 0.12, -half + 0.2, m.trim);
     for (const s of [-1, 1]) box(0.08, 0.12, 0.06, s * (w * 0.5 - 0.2), p.yDeck + 0.06, -half + 0.2, m.trim);
-    for (const s of [-1, 1]) box(0.02, 0.08, l - 0.7, s * (w * 0.5 + 0.01), p.yBottom + 0.22, -0.05, m.accent);
+    // teal pinstripe along the sill, broken at each arch
+    const segs: [number, number][] = [
+      [-half + 0.15, -p.axleZ - p.archR - 0.05],
+      [-p.axleZ + p.archR + 0.05, p.axleZ - p.archR - 0.05],
+      [p.axleZ + p.archR + 0.05, half - 0.15],
+    ];
+    for (const s of [-1, 1])
+      for (const [z0, z1] of segs) if (z1 > z0) box(0.02, 0.08, z1 - z0, s * (w * 0.5 + 0.035), p.yBottom + 0.16, (z0 + z1) * 0.5, m.accent);
   } else if (style === 'police') {
     // black-and-white: white front doors and roof, a gold shield, push bar and a lightbar
     for (const s of [-1, 1]) {
