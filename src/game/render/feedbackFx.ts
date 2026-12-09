@@ -32,7 +32,7 @@ const PICKUP_TWEEN_SEC = 0.32;
 const RING_LIFE_SEC = 0.55;
 const SLOT_FLASH_SEC = 1.8;
 const BILL_COUNT = 14;
-const WORLD_BILLS = 16;
+const WORLD_BILLS = 8;
 const DROP_SEC = 1.0;
 const DROP_STAY_SEC = 6;
 /** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
@@ -519,7 +519,7 @@ export class FeedbackFx {
     const k = this.speedK;
     const u = this.speedPass.uniforms;
     const blur = Math.max(0, k - 0.3) / 0.7;
-    u.strength.value = 0.09 * blur * Math.sqrt(blur) + 0.04 * this.speedBoost;
+    u.strength.value = 0.055 * blur * Math.sqrt(blur) + 0.03 * this.speedBoost;
     u.streak.value = Math.min(1, Math.max(0, (k - 0.3) / 0.55)) + 0.4 * this.speedBoost;
     u.time.value = simSec * 1.4;
     u.aspect.value = aspect;
@@ -702,8 +702,8 @@ export class FeedbackFx {
     const to = new THREE.Vector3();
     if (veh) {
       // out of the doors and round onto the apron beside the van's flank (kerb side), where the chase lens sees it
-      const back = 0.6; // alongside the rear wheel, in clear view beside the van rather than under the lens
-      const side = 2.8;
+      const back = -0.4; // beside the rear wheel on the kerb side: in clear view of the chase lens, never under it
+      const side = 3.0;
       to.set(
         memo.world.x - Math.sin(veh.yaw) * back - Math.cos(veh.yaw) * side,
         veh.pos.y + lift,
@@ -855,7 +855,7 @@ export class FeedbackFx {
           if (d2 > best) continue;
           best = d2;
           vrig.cargoAnchor.updateWorldMatrix(true, false);
-          vrig.cargoAnchor.localToWorld(L.position.set(0, 1.35, -0.2));
+          vrig.cargoAnchor.localToWorld(L.position.set(0, 1.35, 0.6)); // deep in the hold, so it lights the cargo, not the player's back
           hold = vrig.holdMat;
         }
         if (best < 7 * 7) {
@@ -863,7 +863,7 @@ export class FeedbackFx {
           flare = sf >= 0 && sf < 1 ? (1 - sf) * (1 - sf) : 0;
           L.color.setHex(0xffd9a0);
           L.distance = 4.5;
-          L.intensity = 5 + 8 * flare;
+          L.intensity = 3 + 6 * flare;
         }
       }
     }
@@ -977,7 +977,7 @@ export class FeedbackFx {
         const zt = lt / 1.6;
         this.zoneMesh.visible = true;
         this.zoneMesh.position.set(d.zone.x, d.zone.y + 0.02, d.zone.z);
-        this.zoneMesh.scale.setScalar(d.zone.r * (1 + 0.04 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
+        this.zoneMesh.scale.setScalar(Math.min(d.zone.r, 3.4) * (1 + 0.04 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
         (this.zoneMesh.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.pow(1 - zt, 1.5);
       }
       return true;
@@ -1153,7 +1153,7 @@ export class FeedbackFx {
       walletRow.style.transition = 'none';
       walletRow.style.background = `rgba(${tint}, ${(0.28 * pulse).toFixed(3)})`;
       walletRow.style.boxShadow = `0 0 ${(14 * pulse).toFixed(1)}px rgba(${tint}, ${(0.85 * pulse).toFixed(3)})`;
-      walletRow.style.transform = `scale(${(1 + 0.07 * pulse).toFixed(3)})`;
+      walletRow.style.transform = `scale(${(1 + 0.16 * pulse).toFixed(3)})`;
       walletRow.style.transformOrigin = '100% 50%';
       const r = walletRow.getBoundingClientRect();
       const chipT = landT - (BILL_COUNT - 1) * 0.02; // after the last bill is in
@@ -1330,7 +1330,8 @@ function injectStyles(): void {
       --fx-display: 'Arial Black', 'Helvetica Neue', Impact, sans-serif;
       --fx-label: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', 'Roboto Condensed', sans-serif; }
     .hh-toast { position: absolute; z-index: 3; left: 50%; top: 15%; display: none; flex-direction: column; align-items: center;
-      transform-origin: 50% 40%; --acc: #4ff0b0; --acc-deep: #0f7a55; --acc-glow: rgba(79, 240, 176, 0.45); }
+      transform-origin: 50% 40%; --acc: #4ff0b0; --acc-deep: #0f7a55; --acc-glow: rgba(79, 240, 176, 0.45);
+      padding: 14px 48px 16px; background: radial-gradient(ellipse at 50% 50%, rgba(14, 7, 26, 0.62) 0%, rgba(14, 7, 26, 0.38) 55%, rgba(14, 7, 26, 0) 78%); }
     .hh-toast-load, .hh-toast-dirty { --acc: #ffd23f; --acc-deep: #9a5a00; --acc-glow: rgba(255, 210, 63, 0.45); }
     .hh-toast-kicker { display: flex; align-items: stretch; background: #160b24; box-shadow: 3px 3px 0 rgba(5, 2, 10, 0.55); }
     .hh-toast-stripes { width: 12px; background: repeating-linear-gradient(-45deg, #160b24 0 4px, var(--acc) 4px 8px); }
@@ -1358,7 +1359,7 @@ function injectStyles(): void {
     .hh-bill.hh-bill-dirty { background: linear-gradient(180deg, #fff0a8 0%, #ffd23f 45%, #b77d00 100%); border-color: #5c3d00; }
     .hh-bill.hh-bill-dirty span { background: #fff8db; color: #5c3d00; }
     .hh-wallet-delta { position: absolute; transform: translate(-100%, -50%); padding: 3px 8px 2px; white-space: nowrap;
-      font: italic 900 15px/1 var(--fx-display); color: #160b24; background: #4ff0b0; box-shadow: 3px 3px 0 rgba(22, 11, 36, 0.55); }
+      font: italic 900 22px/1 var(--fx-display); color: #160b24; padding: 5px 12px 4px; background: #4ff0b0; box-shadow: 3px 3px 0 rgba(22, 11, 36, 0.55); }
     .hh-wallet-delta.hh-wd-dirty { background: #ffd23f; }
   `;
   document.head.appendChild(style);

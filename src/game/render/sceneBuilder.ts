@@ -718,7 +718,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     const col = fn.kind === 'chop_shop' ? 0xf97316 : fn.kind === 'recycling' ? 0x22c55e : fn.kind === 'taxi_stand' ? 0xfacc15 : 0x38bdf8;
     const ring = new THREE.Mesh(
       // A thin painted kerb line rather than a big flat neon disc: it marks the spot without shouting over the scene.
-      new THREE.RingGeometry(fn.radius * 0.84, fn.radius * 0.9, 40),
+      new THREE.RingGeometry(Math.min(fn.radius, 3.4) * 0.9, Math.min(fn.radius, 3.4), 40), // a spot marker, not a zone border
       new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.45, depthWrite: false })
     );
     ring.rotation.x = -Math.PI / 2;

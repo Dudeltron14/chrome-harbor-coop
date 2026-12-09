@@ -97,6 +97,10 @@ export class CameraRig {
 
   private collisionWorld: CameraCollisionWorld | null = null;
   private frameKind: 'none' | 'chase' | 'driver' | 'foot' | 'trunk' | 'fps' = 'none';
+  /** True while the trunk-loading shot is framed (the renderer thins the player so the hold reads). */
+  public get isTrunkShot(): boolean {
+    return this.frameKind === 'trunk';
+  }
   /** On-foot framing state: smoothed orbit around the player, its target, near-car rise and wall-squeeze climb. */
   private footYawOffset = 0;
   private footOrbitTarget = 0;

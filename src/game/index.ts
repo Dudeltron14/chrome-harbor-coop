@@ -333,6 +333,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       }
       const held = a.slots[a.activeSlot];
       syncAgentRig(rig, a, cameraRig.hidesLocalBody, held !== null && bulkIds.has(held), gunFx.gunPose(a, snap, sim.elapsedSec));
+      // In the loading shot the player stands between the lens and the hold: thin them so the cargo reads.
+      if (a.isLocal) easeObjectFade(rig.root, cameraRig.isTrunkShot && !held ? 0.45 : 1);
     }
 
     // Sync physical items
