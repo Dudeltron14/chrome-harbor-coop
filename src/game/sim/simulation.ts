@@ -106,6 +106,15 @@ const REPLACE_CONTRACT_CONFIRM_SEC = 8;
 const PALLET_HAND_CARRY_LOSS_PER_M = 0.12;
 /** Loose e-waste scattered around the city and Outskirts; scoop with a Community Service bag from City Hall. */
 
+/** Repair & Respray: a wreck (disabled) costs the full price; otherwise the price follows the damage, rounded to $10. */
+export const REPAIR_FULL_COST = 800;
+export const REPAIR_MIN_COST = 50;
+export function repairCost(v: { health: number; maxHealth: number; disabled: boolean }): number {
+  if (v.disabled) return REPAIR_FULL_COST;
+  const damage = Math.max(0, Math.min(1, (v.maxHealth - v.health) / v.maxHealth));
+  return Math.max(REPAIR_MIN_COST, Math.min(REPAIR_FULL_COST, Math.round((REPAIR_FULL_COST * damage) / 10) * 10));
+}
+
 export class GameSimulation {
   public readonly city: CityConfig;
   public readonly staticColliders: SolidBox[];
@@ -403,15 +412,16 @@ export class GameSimulation {
       this.sandbox.pushEvent(`${v.label} is already in perfect shape.`, 'info');
       return;
     }
-    if (this.career.cleanCash < 800) {
-      this.sandbox.pushEvent('Need $800 Clean Cash for repair & respray.', 'info');
+    const cost = repairCost(v);
+    if (this.career.cleanCash < cost) {
+      this.sandbox.pushEvent(`Need $${cost} Clean Cash to repair & respray ${v.label}.`, 'info');
       return;
     }
-    this.career.cleanCash -= 800;
+    this.career.cleanCash -= cost;
     v.health = v.maxHealth;
     v.disabled = false;
     saveCareerToStorage(this.career);
-    this.sandbox.pushEvent(`${v.label} repaired & resprayed!`, 'success');
+    this.sandbox.pushEvent(`${v.label} repaired & resprayed for $${cost}!`, 'success');
   }
 
   public payDebt(): void {
@@ -1588,7 +1598,9 @@ export class GameSimulation {
       }
       const respray = this.city.frontBusinesses.find((f) => f.kind === 'auto_respray');
       if (respray && distXZ(lv.pos, { x: respray.x, y: 0, z: respray.z }) < 7.0) {
-        return '[E] Repair & Respray Vehicle ($800 Clean)';
+        return lv.health >= lv.maxHealth && !lv.disabled
+          ? `${lv.label} is in perfect shape`
+          : `[E] Repair & Respray Vehicle ($${repairCost(lv)} Clean)`;
       }
     }
 

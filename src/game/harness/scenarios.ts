@@ -184,13 +184,22 @@ const scenarios: Scenario[] = [
       h.menu('buy_sidearm');
       expect(cash() === before - 350 && pistol.ammo === 12, `refill should cost $350 and fill to 12, charged $${before - cash()}, ammo ${pistol.ammo}`);
 
-      // Repair & Respray: free refusal at full health, $800 when damaged
+      // Repair & Respray: free refusal at full health; otherwise the price follows the damage (min $50, $800 for a wreck)
       before = cash();
       h.menu('repair_respray');
       expect(cash() === before && lastEvent().includes('perfect shape'), `repair at full health: charged $${before - cash()}, "${lastEvent()}"`);
-      sedan.health = 40;
+      sedan.health = sedan.maxHealth * 0.99; // one curb scrape
       h.menu('repair_respray');
-      expect(cash() === before - 800 && sedan.health === sedan.maxHealth, `repair should cost $800, charged $${before - cash()}`);
+      expect(cash() === before - 50 && sedan.health === sedan.maxHealth, `a scrape should cost the $50 minimum, charged $${before - cash()}`);
+      before = cash();
+      sedan.health = sedan.maxHealth * 0.4;
+      h.menu('repair_respray');
+      expect(cash() === before - 480 && sedan.health === sedan.maxHealth, `60% damage should cost $480, charged $${before - cash()}`);
+      before = cash();
+      sedan.health = 0;
+      sedan.disabled = true;
+      h.menu('repair_respray');
+      expect(cash() === before - 800 && !sedan.disabled, `a wreck should cost the full $800, charged $${before - cash()}`);
 
       // Ram bumper: your fleet's box truck is parked across the Outskirts at the freight yard, so sitting in the sedan fits nothing
       const freightTruck = h.sim.vehicles.find((v) => v.archetype === 'truck')!;
