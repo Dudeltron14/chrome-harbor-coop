@@ -265,6 +265,40 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'contracts: replacing an active job needs a second press',
+    run: (h) => {
+      h.menu('accept_freight');
+      const first = h.sim.career.activeFreightJob!;
+      h.menu('accept_freight');
+      expect(h.sim.career.activeFreightJob === first, 'one press should not replace the active job');
+      expect(h.observe().events.some((e) => e.includes('Press Accept again')), `should ask to confirm: ${h.observe().events}`);
+      h.menu('accept_freight');
+      const second = h.sim.career.activeFreightJob!;
+      expect(second !== first, 'the confirming press should replace the job');
+      // The confirmation expires: a later single press asks again
+      h.wait(10);
+      h.menu('accept_freight');
+      expect(h.sim.career.activeFreightJob === second, 'an expired confirmation should not replace the job');
+    },
+  },
+  {
+    name: 'hand-off: never offered to a hostile driver',
+    run: (h) => {
+      h.press('enter_exit');
+      const gangCar = h.sim.vehicles.find((v) => v.driverId && h.sim.agents.find((a) => a.id === v.driverId && a.isBot && !a.isPolice))!;
+      const driver = h.sim.agents.find((a) => a.id === gangCar.driverId)!;
+      const handOffPrompt = () => {
+        h.cheatTeleport(gangCar.pos.x + 3, gangCar.pos.z);
+        return h.observe().prompt ?? '';
+      };
+      expect(handOffPrompt().includes(`Hand off`), `a friendly driver should be offered the hand-off, prompt "${handOffPrompt()}"`);
+      driver.botHostileToLocal = true;
+      expect(!handOffPrompt().includes('Hand off'), `hostile driver still offered a hand-off: "${handOffPrompt()}"`);
+      h.press('hand_off');
+      expect(h.observe().player.hands.some((s) => s.includes('Sidearm')), 'the pistol should not go to a hostile driver');
+    },
+  },
+  {
     name: 'racks: printers stop with the day clock in the Outskirts',
     run: (h) => {
       h.cheatCash(undefined, 20000);

@@ -100,6 +100,8 @@ const CHOP_SHOP_COOLDOWN_SEC = 90;
 /** Chop shop is a small side payout: stolen cars are easy to come by. */
 const CHOP_PAY_CLEAN = 150;
 const CHOP_PAY_DIRTY = 350;
+/** Seconds a second Accept press has to confirm replacing the active contract */
+const REPLACE_CONTRACT_CONFIRM_SEC = 8;
 /** Integrity (percentage points) a freight pallet loses per metre carried on foot, so a van or truck trunk always pays better. */
 const PALLET_HAND_CARRY_LOSS_PER_M = 0.12;
 /** Loose e-waste scattered around the city and Outskirts; scoop with a Community Service bag from City Hall. */
@@ -141,6 +143,8 @@ export class GameSimulation {
   private policeRespawnTimers: Map<string, number> = new Map();
   private raidHoldSec = 0;
   private chopShopCooldownSec = 0;
+  /** Sim time until which a second Accept replaces the active contract (asked to confirm first) */
+  private replaceContractUntil = 0;
   private freightJobIdx = 0;
 
   constructor(roomId = 'harbor-heat-01', wsUrl?: string) {
@@ -363,6 +367,17 @@ export class GameSimulation {
   }
 
   public hideoutAcceptFreightJob(): void {
+    const current = this.career.activeFreightJob;
+    if (current && this.elapsedSec > this.replaceContractUntil) {
+      this.replaceContractUntil = this.elapsedSec + REPLACE_CONTRACT_CONFIRM_SEC;
+      this.sandbox.pushEvent(
+        `Drop current job "${current.title}"? Press Accept again within ${REPLACE_CONTRACT_CONFIRM_SEC}s to replace it.`,
+        'alert'
+      );
+      return;
+    }
+    if (current) this.sandbox.pushEvent(`Dropped contract: ${current.title}`, 'info');
+    this.replaceContractUntil = 0;
     const res = startNextFreightJob(this.career, this.freightJobIdx++);
     this.sandbox.pushEvent(res.msg, 'success');
     const job = this.career.activeFreightJob;
@@ -1420,7 +1435,7 @@ export class GameSimulation {
     let nearest: AgentState | null = null;
     let bestD = 6.2;
     for (const a of this.agents) {
-      if (a.id === local.id || !a.alive || a.isPolice || a.isFleetDriver) continue;
+      if (a.id === local.id || !a.alive || a.isPolice || a.isFleetDriver || a.botHostileToLocal) continue;
       const d = distXZ(local.pos, a.pos);
       if (d < bestD && Math.abs(local.pos.y - a.pos.y) < 2.5) {
         bestD = d;
@@ -1619,7 +1634,7 @@ export class GameSimulation {
     }
 
     for (const a of this.agents) {
-      if (a.id === local.id || !a.alive || a.isPolice || a.isFleetDriver) continue;
+      if (a.id === local.id || !a.alive || a.isPolice || a.isFleetDriver || a.botHostileToLocal) continue;
       if (distXZ(local.pos, a.pos) < 6.0) {
         const held = getActiveItem(local, this.items);
         if (held) return `[T] Hand off ${held.label} to ${a.name}`;
