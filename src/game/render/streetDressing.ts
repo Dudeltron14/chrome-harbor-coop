@@ -89,7 +89,7 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
     sidewalk: mat(0x8c8a84, 0.93, 0.02),
     kerb: mat(0x6b6a66, 0.9, 0.04),
     edgeLine: mat(0xe8e4d8, 0.7, 0.02),
-    grass: mat(0x55663c, 0.97, 0),
+    grass: mat(0x6f8a4a, 0.97, 0), // light enough to stay green, not a black hole, under the night lamps
     dirt: mat(0x6f6252, 0.97, 0),
     gravel: mat(0x86817a, 0.96, 0.02),
     lotTar: mat(0x45454a, 0.9, 0.02),
