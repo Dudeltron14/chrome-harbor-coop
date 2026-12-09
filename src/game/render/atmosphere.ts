@@ -457,7 +457,9 @@ class AtmospherePass extends Pass {
   private mat: THREE.ShaderMaterial;
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, w: number, h: number) {
     super();
-    this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+    // No MSAA here: a multisampled target with a depth texture fails to resolve on real D3D11/ANGLE GPUs
+    // (the whole scene renders black), even though SwiftShader captures look fine.
+    this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 0 });
     this.target.depthTexture = new THREE.DepthTexture(w, h);
     this.target.depthTexture.type = THREE.UnsignedIntType;
     this.mat = new THREE.ShaderMaterial({
