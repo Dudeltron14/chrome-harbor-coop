@@ -289,7 +289,36 @@ async function vehicles(d: Driver): Promise<string[]> {
   return log;
 }
 
-const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles };
+async function streets(d: Driver): Promise<string[]> {
+  const log: string[] = [];
+  if ((await d.run({ cmd: 'observe' })).obs!.vehicle) {
+    await d.run({ cmd: 'press', button: 'enter_exit' });
+    await d.wait(0.6);
+  }
+  // each stop: get there (fast-forwarded in --clip mode), then a short recorded walk along the sidewalk
+  const stops: [string, string, string][] = [
+    ['11,-100', '11,-86', 'Chrome Blvd sidewalk: kerbs and street furniture'],
+    ['11,-74', '11,-60', 'Shopfronts: entrances, awnings, lit windows'],
+    ['-34,-33', '-20,-33', 'Midtown Cross St'],
+    ['-60,58', '-72,58', 'Waterfront Cargo Apron: pallets, drums, bollards'],
+  ];
+  for (const [i, [from, to, label]] of stops.entries()) {
+    d.rec(false);
+    const st = await d.goto(from, { radius: 1.5, maxSec: 60, fast: true });
+    log.push(`${from}: ${st}`);
+    await d.caption(label);
+    d.rec(true);
+    await d.wait(0.5);
+    const walk = await d.goto(to, { radius: 1.2, maxSec: 9, fast: true });
+    log.push(`${to}: ${walk}`);
+    await d.still(`street_${i + 1}`);
+    await d.wait(0.4);
+  }
+  d.rec(false);
+  return log;
+}
+
+const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets };
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
