@@ -782,6 +782,35 @@ export class CameraRig {
           .applyEuler(this.driverBodyRotation)
           .applyAxisAngle(THREE.Object3D.DEFAULT_UP, localVehicle.yaw)
           .add(localVehicle.pos);
+        // Nosed into a wall or tailgating another car: the lens would sit inside it. Pull it back toward a
+        // pivot over the hood (behind the bumper by more than the probe radius, so a wall touching the bumper
+        // still registers) until it is clear.
+        const world = this.collisionWorld;
+        if (world) {
+          const pivot = this.pivot
+            .set(0, 1.38, length * 0.5 - 0.6)
+            .applyEuler(this.driverBodyRotation)
+            .applyAxisAngle(THREE.Object3D.DEFAULT_UP, localVehicle.yaw)
+            .add(localVehicle.pos);
+          const hit = castCameraBoom(world, pivot, targetPos);
+          let frac = hit.len > 1e-3 ? Math.min(1, hit.dist / hit.len) : 1;
+          const at = (f: number) => this.scratch.copy(pivot).lerp(targetPos, f);
+          const insideCar = (f: number) => {
+            const p = at(f);
+            return vehicleClearanceY(world, p, localVehicle.id) > p.y;
+          };
+          if (frac > 0 && insideCar(frac)) {
+            let lo = 0;
+            let hi = frac;
+            for (let i = 0; i < 10; i++) {
+              const mid = (lo + hi) * 0.5;
+              if (insideCar(mid)) hi = mid;
+              else lo = mid;
+            }
+            frac = lo;
+          }
+          targetPos.copy(at(frac));
+        }
         targetLook.set(targetPos.x + vFwdX * 16, targetPos.y - 0.28, targetPos.z + vFwdZ * 16);
         this.currentPos.copy(targetPos);
         this.currentLook.copy(targetLook);
