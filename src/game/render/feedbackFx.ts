@@ -303,16 +303,17 @@ const SpeedBlurShader = {
         float lanes = 180.0;
         float lane = floor(a * lanes);
         float fa = fract(a * lanes);
-        float density = 0.06 + 0.26 * streak;
+        float density = 0.04 + 0.2 * streak;
         float on = step(1.0 - density, h11(lane));
         float dirY = da.y / max(r, 0.001);
-        float ground = smoothstep(0.3, -0.45, dirY);
+        float ground = smoothstep(0.05, -0.55, dirY);
         float w = pow(max(0.0, 1.0 - abs(fa - 0.5) * 2.4), 2.0);
         float phase = fract(h11(lane + 17.0) + time * (0.5 + h11(lane + 5.0) * 0.7) * (0.6 + streak));
         float head = 0.3 + phase * 0.9;
         float len = (0.04 + 0.12 * h11(lane + 3.0)) * (0.5 + streak);
         float seg = smoothstep(head - len, head, r) * (1.0 - smoothstep(head, head + 0.012, r));
-        vec3 tint = mix(col * 2.2 + 0.12, vec3(1.0, 0.96, 0.88), 0.55);
+        // streaks take the colour of what they smear (kerb paint, lamps, neon), so they read as motion, not rain
+        vec3 tint = col * 2.4 + vec3(0.06, 0.04, 0.02);
         float k = on * w * seg * streak * ground * smoothstep(0.3, 0.75, r) * 0.95;
         col = mix(col, tint, clamp(k, 0.0, 1.0));
       }
@@ -454,6 +455,19 @@ export class FeedbackFx {
     container.appendChild(this.layer);
   }
 
+  /**
+   * Cash the wallet should not show yet: a payout lands in the wallet when its bills arrive (then ticks up
+   * over 0.5 s), not the instant the sim credits it, so the money has a moment of landing.
+   */
+  public pendingCash(simSec: number): { clean: number; dirty: number } {
+    const p = this.payout;
+    if (!p) return { clean: 0, dirty: 0 };
+    const land = simSec - p.t0 - 0.85; // burst + fly time of the bills (see updatePayout)
+    const left = land <= 0 ? 1 : land >= 0.5 ? 0 : 1 - easeOutCubic(land / 0.5);
+    const pending = Math.round(p.amount * left);
+    return p.dirty ? { clean: 0, dirty: pending } : { clean: pending, dirty: 0 };
+  }
+
   public setVisible(visible: boolean): void {
     this.layer.style.display = visible ? '' : 'none';
   }
@@ -501,7 +515,7 @@ export class FeedbackFx {
     const k = this.speedK;
     const u = this.speedPass.uniforms;
     const blur = Math.max(0, k - 0.3) / 0.7;
-    u.strength.value = 0.11 * blur * blur + 0.05 * this.speedBoost;
+    u.strength.value = 0.085 * blur * Math.sqrt(blur) + 0.05 * this.speedBoost;
     u.streak.value = Math.min(1, Math.max(0, (k - 0.3) / 0.55)) + 0.4 * this.speedBoost;
     u.time.value = simSec * 1.4;
     u.aspect.value = aspect;
@@ -845,8 +859,8 @@ export class FeedbackFx {
           const sf = this.slotFlash ? (simSec - this.slotFlash.t0) / SLOT_FLASH_SEC : 1;
           flare = sf >= 0 && sf < 1 ? (1 - sf) * (1 - sf) : 0;
           L.color.setHex(0xffd9a0);
-          L.distance = 3.5;
-          L.intensity = 2 + 6 * flare;
+          L.distance = 4.5;
+          L.intensity = 5 + 8 * flare;
         }
       }
     }
@@ -1091,7 +1105,7 @@ export class FeedbackFx {
     if (amt) {
       const r = amt.getBoundingClientRect();
       srcX = r.left - layerRect.left + r.width * 0.5;
-      srcY = r.top - layerRect.top + r.height * 0.5;
+      srcY = r.top - layerRect.top + r.height * 0.5; // bursts out from behind the figure (bills sit under the toast)
     }
     let dstX = W - 90;
     let dstY = 75;
@@ -1311,7 +1325,7 @@ function injectStyles(): void {
     .hh-fx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4;
       --fx-display: 'Arial Black', 'Helvetica Neue', Impact, sans-serif;
       --fx-label: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', 'Roboto Condensed', sans-serif; }
-    .hh-toast { position: absolute; left: 50%; top: 15%; display: none; flex-direction: column; align-items: center;
+    .hh-toast { position: absolute; z-index: 3; left: 50%; top: 15%; display: none; flex-direction: column; align-items: center;
       transform-origin: 50% 40%; --acc: #4ff0b0; --acc-deep: #0f7a55; --acc-glow: rgba(79, 240, 176, 0.45); }
     .hh-toast-load, .hh-toast-dirty { --acc: #ffd23f; --acc-deep: #9a5a00; --acc-glow: rgba(255, 210, 63, 0.45); }
     .hh-toast-kicker { display: flex; align-items: stretch; background: #160b24; box-shadow: 3px 3px 0 rgba(5, 2, 10, 0.55); }
@@ -1332,7 +1346,7 @@ function injectStyles(): void {
     .hh-pips { display: inline-flex; gap: 3px; }
     .hh-pips i { width: 9px; height: 9px; border: 1.5px solid var(--acc); box-sizing: border-box; }
     .hh-pips i.on { background: var(--acc); }
-    .hh-bill { position: absolute; left: 0; top: 0; width: 30px; height: 15px; display: none;
+    .hh-bill { position: absolute; z-index: 2; left: 0; top: 0; width: 30px; height: 15px; display: none;
       background: linear-gradient(180deg, #8dffcf 0%, #34c98e 45%, #1b8a5e 100%); border: 1.5px solid #0b4a33;
       box-shadow: 2px 2px 0 rgba(22, 11, 36, 0.5); }
     .hh-bill span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -52%); width: 11px; height: 11px;

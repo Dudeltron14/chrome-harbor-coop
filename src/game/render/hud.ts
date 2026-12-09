@@ -131,6 +131,8 @@ const promptHtml = (text: string): string =>
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export class GameHUD {
+  /** Cash already credited but not shown yet (the payout bills are still flying in); set each frame by the renderer. */
+  public cashDisplayHold = { clean: 0, dirty: 0 };
   public readonly root: HTMLDivElement;
   private city: CityConfig;
   private callbacks: HudCallbacks;
@@ -752,8 +754,8 @@ export class GameHUD {
 
     const fundsEl = this.topRight.querySelector('#sr-funds') as HTMLDivElement;
     const debt = snap.career.loanSharkDebt;
-    const clean = `$${snap.career.cleanCash.toLocaleString()}`;
-    const dirty = `$${snap.career.dirtyCash.toLocaleString()}`;
+    const clean = `$${(snap.career.cleanCash - this.cashDisplayHold.clean).toLocaleString()}`;
+    const dirty = `$${(snap.career.dirtyCash - this.cashDisplayHold.dirty).toLocaleString()}`;
     const foot: string[] = [`<span>RENT $${snap.career.dailyRent.toLocaleString()}/DAY</span>`];
     if (debt > 0) foot.push(`<span class="sr-debt">OWED $${debt.toLocaleString()}</span>`);
     if (snap.peerCount > 1) foot.push(`<span>${snap.peerCount} CREW</span>`);

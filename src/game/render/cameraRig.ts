@@ -390,17 +390,17 @@ export class CameraRig {
     // Over the player's shoulder: the lens goes behind the side the player stands on, so the open door on
     // that side is behind the lens line, not between the lens and the player.
     const prefer = Math.abs(lat) > 0.15 ? (lat > 0 ? 1 : -1) : this.trunkSide;
-    const camY = v.pos.y + h + 2.4;
+    const camY = v.pos.y + h + 3.2; // high enough to look down past the player's head into the bay
     const sticky = v.id === this.trunkShotId ? this.trunkSide : 0;
     const place = (s: number, swing: number, dist: number) => {
       const dx = -fx * Math.cos(swing) + rx * s * Math.sin(swing);
       const dz = -fz * Math.cos(swing) + rz * s * Math.sin(swing);
       return outPos.set(outLook.x + dx * dist, camY, outLook.z + dz * dist);
     };
-    let best = { s: prefer, swing: 0.42, dist: 5.0 };
+    let best = { s: prefer, swing: 0.6, dist: 5.2 };
     let bestScore = -Infinity;
     for (const s of [1, -1]) {
-      for (const [swing, dist] of [[0.42, 5.0], [0.3, 5.1], [0.6, 4.9]] as const) {
+      for (const [swing, dist] of [[0.6, 5.2], [0.75, 5.0], [0.45, 5.3]] as const) {
         place(s, swing, dist);
         if (sightBlockedByCity(world, outLook, outPos) || sightBlockedByCity(world, head, outPos)) continue;
         if (sightBlockedByVehicle(world, outPos, head)) continue;
@@ -414,7 +414,7 @@ export class CameraRig {
         const sightY = camY + (bay.y - camY) * Math.min(1, Math.max(0, along / al));
         const miss = Math.abs(px * az - pz * ax) / al;
         const blocks = sightY < agent.pos.y + 1.95 ? Math.max(0, 0.7 - miss) : 0;
-        const score = -blocks * 1.5 + (s === prefer ? 0.5 : 0) + (s === sticky ? 0.6 : 0) - Math.abs(swing - 0.42) * 2;
+        const score = -blocks * 3 + (s === prefer ? 0.5 : 0) + (s === sticky ? 0.6 : 0) - Math.abs(swing - 0.6) * 2;
         if (score > bestScore) {
           bestScore = score;
           best = { s, swing, dist };

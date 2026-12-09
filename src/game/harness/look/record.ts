@@ -1,4 +1,6 @@
-import { mkdirSync, renameSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
@@ -10,13 +12,15 @@ import type { CommandResponse, HarnessCommand } from '../commands';
  *   npm run record -- freight           # -> agent-captures/video/freight.webm
  *   npm run record -- freight --headed
  *   npm run record -- freight --stills=agent-captures/stills   # also save PNG frames at the key beats
+ *   npm run record -- freight --fps60      # true 60 fps: one rendered frame per 1/60 s of sim time
+ *                                          #   -> agent-captures/review-videos/freight-60fps.webm (needs ffmpeg)
  *
  * The page runs paused (`?paused=1`); this script advances the sim in small slices through the
  * harness `runCommand` API and lets the browser render between slices, so the video shows the
  * same autopilot the scenario tests use. Video is paced by render speed, not wall-clock time.
  */
 
-const SLICE_SEC = 0.15; // sim seconds per rendered slice
+let SLICE_SEC = 0.15; // sim seconds per rendered slice (1/60 in --fps60 mode)
 const W = 960;
 const H = 540;
 
@@ -34,7 +38,15 @@ async function launch(headed: boolean): Promise<Browser> {
 
 class Driver {
   private stillN = 0;
-  constructor(private page: Page, private stillsDir: string | null = null) {}
+  private frameN = 0;
+  constructor(private page: Page, private stillsDir: string | null = null, private framesDir: string | null = null) {}
+
+  /** Wait for the browser to render the current sim state; in --fps60 mode also save it as the next video frame. */
+  async frame(): Promise<void> {
+    await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+    if (!this.framesDir) return;
+    await this.page.screenshot({ path: path.join(this.framesDir, `f${String(this.frameN++).padStart(6, '0')}.png`) });
+  }
 
   /** Save the current rendered frame as a PNG (only with --stills=<dir>). */
   async still(name: string): Promise<void> {
@@ -76,7 +88,7 @@ class Driver {
       const status = (res.result as { status: string }).status;
       elapsed += SLICE_SEC;
       if (status !== 'timeout') return status;
-      await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+      await this.frame();
       if (opts.onSlice && res.obs) await opts.onSlice(elapsed, res.obs);
     }
     return 'timeout';
@@ -85,7 +97,7 @@ class Driver {
   async wait(seconds: number): Promise<void> {
     for (let t = 0; t < seconds; t += SLICE_SEC) {
       await this.run({ cmd: 'wait', seconds: SLICE_SEC });
-      await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+      await this.frame();
     }
   }
 }
@@ -173,6 +185,28 @@ async function freight(d: Driver): Promise<string[]> {
   return log;
 }
 
+/** Playwright's bundled ffmpeg (png in, VP9 out) or one on PATH. */
+function findFfmpeg(): string {
+  const root = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
+  try {
+    for (const d of readdirSync(root)) {
+      if (!d.startsWith('ffmpeg')) continue;
+      for (const exe of ['ffmpeg-win64.exe', 'ffmpeg-linux', 'ffmpeg-mac']) {
+        const f = path.join(root, d, exe);
+        try {
+          execFileSync(f, ['-version'], { stdio: 'ignore' });
+          return f;
+        } catch {
+          /* next */
+        }
+      }
+    }
+  } catch {
+    /* no playwright cache */
+  }
+  return 'ffmpeg';
+}
+
 const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight };
 
 async function main(): Promise<void> {
@@ -181,6 +215,13 @@ async function main(): Promise<void> {
   const headed = argv.includes('--headed');
   const stillsArg = argv.find((a) => a.startsWith('--stills='));
   const stillsDir = stillsArg ? path.resolve(stillsArg.slice('--stills='.length)) : null;
+  const fps60 = argv.includes('--fps60');
+  const framesDir = fps60 ? path.join(os.tmpdir(), `hh-frames-${name}-${process.pid}`) : null;
+  if (framesDir) {
+    SLICE_SEC = 1 / 60;
+    rmSync(framesDir, { recursive: true, force: true });
+    mkdirSync(framesDir, { recursive: true });
+  }
   if (stillsDir) mkdirSync(stillsDir, { recursive: true });
   const loop = LOOPS[name];
   if (!loop) throw new Error(`unknown loop "${name}". Available: ${Object.keys(LOOPS).join(', ')}`);
@@ -192,22 +233,34 @@ async function main(): Promise<void> {
   const base = (server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5290/').replace(/\/$/, '');
   const browser = await launch(headed);
   try {
-    const ctx = await browser.newContext({ viewport: { width: W, height: H }, recordVideo: { dir: outDir, size: { width: W, height: H } } });
+    const ctx = await browser.newContext(
+      fps60 ? { viewport: { width: W, height: H } } : { viewport: { width: W, height: H }, recordVideo: { dir: outDir, size: { width: W, height: H } } }
+    );
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.error('pageerror:', e.message));
     await page.goto(`${base}/?paused=1&room=rec-${Date.now()}`);
     await page.waitForFunction(() => Boolean(window.__HARBOR_HEAT_DEBUG__), null, { timeout: 60_000 });
     await page.evaluate(() => window.__HARBOR_HEAT_DEBUG__!.renderNow());
-    const d = new Driver(page, stillsDir);
+    const d = new Driver(page, stillsDir, framesDir);
     await d.caption(`AI agent plays: ${name}`);
     await d.wait(1.5);
     const log = await loop(d);
     const video = page.video();
     await ctx.close();
-    const file = path.join(outDir, `${name}.webm`);
-    if (video) renameSync(await video.path(), file);
     console.log(log.join('\n'));
-    console.log(`video: ${file}`);
+    if (framesDir) {
+      const reviewDir = path.resolve('agent-captures', 'review-videos');
+      mkdirSync(reviewDir, { recursive: true });
+      const file = path.join(reviewDir, `${name}-60fps.webm`);
+      const n = readdirSync(framesDir).length;
+      execFileSync(findFfmpeg(), ['-y', '-loglevel', 'error', '-framerate', '60', '-i', path.join(framesDir, 'f%06d.png'), '-c:v', 'libvpx-vp9', '-b:v', '4M', '-deadline', 'realtime', '-cpu-used', '6', '-pix_fmt', 'yuv420p', file]);
+      rmSync(framesDir, { recursive: true, force: true });
+      console.log(`video (60 fps, ${n} frames, ${(n / 60).toFixed(1)} s): ${file}`);
+    } else {
+      const file = path.join(outDir, `${name}.webm`);
+      if (video) renameSync(await video.path(), file);
+      console.log(`video: ${file}`);
+    }
   } finally {
     await browser.close();
     await server.close();
