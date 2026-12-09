@@ -60,14 +60,16 @@ export const RACK_CATALOG = {
     label: 'Counterfeit Credit Printer',
     costDirty: 4500,
     powerDraw: 2,
-    cycleSec: 28,
-    yieldDirty: 3500,
+    /** Seconds of running day clock per batch: 3 batches of $1,500 per 360 s day pay the $4,500 price back in one day */
+    cycleSec: 120,
+    yieldDirty: 1500,
   },
   cyber_bench: {
     label: 'Black-Market Cyber Bench',
     costDirty: 5200,
     powerDraw: 2,
-    cycleSec: 32,
+    /** One $9,500 crate per 600 s of running day clock (~$5,700 per day): pays back in about one day */
+    cycleSec: 600,
     yieldLabel: 'Cyber-Tech Stash Crate',
   },
   power_cooler: {
