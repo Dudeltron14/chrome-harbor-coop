@@ -813,7 +813,8 @@ export class GameSimulation {
             victim.botHostileToLocal = true;
           }
         }
-        if (hit.impactSpeed > 10.0) {
+        // A hard ram shakes loot loose from bot drivers only; players never lose what's in their hands to a ram
+        if (hit.impactSpeed > 10.0 && victim.isBot) {
           const spilled = spillOneItemOnImpact(victim, this.items);
           if (spilled) this.sandbox.pushEvent(`RAM IMPACT! ${victim.name} dropped ${spilled.label}!`, 'gold');
         }
