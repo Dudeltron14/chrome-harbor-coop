@@ -13,7 +13,6 @@ import * as THREE from 'three';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
 import { loadCareerFromStorage, payClean } from '../modes/economy';
-import { resolveCityPlacementVec3 } from '../data/sites';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
