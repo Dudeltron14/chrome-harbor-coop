@@ -311,7 +311,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         vehicleRigs.set(v.id, rig);
       }
       syncVehicleRig(rig, v, sim.elapsedSec);
-      easeObjectFade(rig.root, cameraRig.occludingVehicleIds.has(v.id) ? OCCLUDER_ALPHA : 1);
+      const ghost = cameraRig.occludingVehicleIds.has(v.id) && v.id !== cameraRig.trunkShotVehicleId;
+      easeObjectFade(rig.root, ghost ? OCCLUDER_ALPHA : 1);
     }
 
     // Sync agents
@@ -334,7 +335,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       const held = a.slots[a.activeSlot];
       syncAgentRig(rig, a, cameraRig.hidesLocalBody, held !== null && bulkIds.has(held), gunFx.gunPose(a, snap, sim.elapsedSec));
       // In the loading shot the player stands between the lens and the hold: thin them so the cargo reads.
-      if (a.isLocal) easeObjectFade(rig.root, cameraRig.isTrunkShot && !held ? 0.08 : 1);
+      // In the loading shot, once the load is in, the player steps out of the picture so the hold reads clearly.
+      if (a.isLocal && cameraRig.isTrunkShot && !held) rig.root.visible = false;
     }
 
     // Sync physical items

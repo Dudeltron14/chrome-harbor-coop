@@ -24,7 +24,7 @@ import type { ItemRig, VehicleRig } from './entityMeshes';
 
 const MAX_PUFFS = 420;
 const PUFF_RANGE_SQ = 80 * 80;
-const PAYOUT_SHOW_SEC = 4.2;
+const PAYOUT_SHOW_SEC = 2.8; // the headline clears soon after the money reaches the wallet
 const PAYOUT_COUNT_SEC = 0.8;
 const TOAST_SEC = 1.9;
 const LOAD_TWEEN_SEC = 0.5;
@@ -37,7 +37,7 @@ const DROP_SEC = 1.0;
 const DROP_STAY_SEC = 6;
 /** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
 const BULK_CARRY_FWD = 0.54;
-const BULK_CARRY_UP = 0.87; // held low against the thighs, not up at the chest
+const BULK_CARRY_UP = 0.8; // held low against the thighs, not up at the chest
 
 interface Tween {
   from: THREE.Vector3;
@@ -519,7 +519,7 @@ export class FeedbackFx {
     const k = this.speedK;
     const u = this.speedPass.uniforms;
     const blur = Math.max(0, k - 0.3) / 0.7;
-    u.strength.value = 0.035 * blur * Math.sqrt(blur) + 0.025 * this.speedBoost;
+    u.strength.value = 0; // no smear on the buildings: the colour-matched streaks carry the speed
     u.streak.value = Math.min(1, Math.max(0, (k - 0.3) / 0.55)) + 0.4 * this.speedBoost;
     u.time.value = simSec * 1.4;
     u.aspect.value = aspect;
@@ -663,7 +663,7 @@ export class FeedbackFx {
       }
       if (this.slotFlash && this.slotFlash.itemId === item.id) {
         const ft = (simSec - this.slotFlash.t0) / SLOT_FLASH_SEC;
-        if (ft >= 0 && ft < 1) glow = Math.max(glow, 0.22 * (1 - ft)); // a warm lift, never blown out to white
+        if (ft >= 0 && ft < 1) glow = Math.max(glow, 0.12 * (1 - ft)); // a warm lift, never blown out to white
       }
       this.setGlow(item.id, rig, glow);
       if (!placed) {
@@ -771,7 +771,8 @@ export class FeedbackFx {
     if (vrig.cargoStyle === 'doors') {
       const row = Math.floor(i / 2);
       const half = (b.max.x - b.min.x) * 0.5;
-      const x = (i % 2 === 0 ? -1 : 1) * (half + 0.02);
+      // a lone load sits centred on the hold floor (framed square in the doorway); two-abreast once there are more
+      const x = n === 1 ? 0 : (i % 2 === 0 ? -1 : 1) * (half + 0.02);
       out.set(x, -b.min.y, -b.min.z + row * (b.max.z - b.min.z + 0.05));
     } else {
       out.set((i - (n - 1) / 2) * 0.42, 0.04 - b.max.y, -b.min.z);
@@ -868,7 +869,7 @@ export class FeedbackFx {
           flare = sf >= 0 && sf < 1 ? (1 - sf) * (1 - sf) : 0;
           L.color.setHex(0xffd9a0);
           L.distance = 4.5;
-          L.intensity = 2 + 3 * flare;
+          L.intensity = 1.1 + 1.6 * flare; // enough to lift the hold, not bleach the kraft cartons
         }
       }
     }
@@ -981,9 +982,9 @@ export class FeedbackFx {
       if (d.zone && lt < 1.6) {
         const zt = lt / 1.6;
         this.zoneMesh.visible = true;
-        this.zoneMesh.position.set(d.zone.x, d.zone.y + 0.02, d.zone.z);
+        this.zoneMesh.position.set(d.to.x, d.zone.y + 0.02, d.to.z); // a landing ring round the delivered load itself
         // flashes the zone's own painted ring (same outer radius), not a second ring inside it
-        this.zoneMesh.scale.setScalar((Math.min(d.zone.r, 3.4) / 0.9) * (1 + 0.04 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
+        this.zoneMesh.scale.setScalar(1.6 * (1 + 0.06 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
         (this.zoneMesh.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.pow(1 - zt, 1.5);
       }
       return true;
@@ -1154,17 +1155,17 @@ export class FeedbackFx {
     // Wallet row pulse once the first bills land, and the amount pinned beside the figure it went into
     const landT = age - (PAYOUT_COUNT_SEC + BURST + FLY);
     if (walletRow && landT > 0) {
-      const pulse = landT < 1.6 ? Math.sin(Math.min(1, landT / 1.6) * Math.PI) : 0;
+      const pulse = landT < 1.0 ? Math.sin(Math.min(1, landT / 1.0) * Math.PI) : 0;
       const tint = p.dirty ? '255, 210, 63' : '79, 240, 176';
       walletRow.style.transition = 'none';
       walletRow.style.background = `rgba(${tint}, ${(0.28 * pulse).toFixed(3)})`;
       walletRow.style.boxShadow = `0 0 ${(14 * pulse).toFixed(1)}px rgba(${tint}, ${(0.85 * pulse).toFixed(3)})`;
-      walletRow.style.transform = `scale(${(1 + 0.16 * pulse).toFixed(3)})`;
+      walletRow.style.transform = 'none'; // glow, not scale: scaling clipped the label against the panel edge
       walletRow.style.transformOrigin = '100% 50%';
       const r = walletRow.getBoundingClientRect();
       const chipT = landT - (BILL_COUNT - 1) * 0.02; // after the last bill is in
       const op = Math.max(0, Math.min(1, chipT / 0.15)) * Math.min(1, (PAYOUT_SHOW_SEC - age) / 0.5);
-      this.walletDeltaEl.style.display = 'block';
+      this.walletDeltaEl.style.display = 'none'; // the headline already shows the amount once; no duplicate chip
       this.walletDeltaEl.style.opacity = op.toFixed(2);
       // Pin the chip just under the wallet panel, right-aligned with the figure, so it never covers a label.
       const panel = (walletRow.closest('.sr-panel') as HTMLElement | null) ?? walletRow;

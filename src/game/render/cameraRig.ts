@@ -101,6 +101,10 @@ export class CameraRig {
   public get isTrunkShot(): boolean {
     return this.frameKind === 'trunk';
   }
+  /** The car framed by the loading shot: it (and the cargo in it) must stay solid, never ghosted. */
+  public get trunkShotVehicleId(): string | null {
+    return this.frameKind === 'trunk' ? this.trunkShotId : null;
+  }
   /** On-foot framing state: smoothed orbit around the player, its target, near-car rise and wall-squeeze climb. */
   private footYawOffset = 0;
   private footOrbitTarget = 0;
