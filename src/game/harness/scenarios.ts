@@ -48,6 +48,7 @@ interface Scenario {
   name: string;
   /** World seed; defaults to 1337. Use the seed from an issue's repro to replay it. */
   seed?: number;
+  city?: typeof createNorthExchange;
   run: (h: AgentHarness) => void;
 }
 
@@ -146,6 +147,32 @@ const scenarios: Scenario[] = [
       drive(Math.PI, () => car.pos.z <= northStreet.z);
       expect(car.grounded && car.pos.y < 0.15, 'short jump recovery should lead back to the street');
 
+    },
+  },
+  {
+    name: 'north exchange: a live lockdown reroutes the pinned hideout across an open bridge',
+    city: createNorthExchange,
+    run: (h) => {
+      const { sim } = h;
+      const garage = sim.city.decks.find(({ id }) => id === 'exchange_garage_deck')!;
+      const from = { x: garage.x, y: garage.topY, z: garage.z };
+      const hideout = resolveCityPlacementVec3(sim.city, 'hideout');
+      sim.setPinnedWaypoint({ ...hideout, label: 'Your Hideout' });
+      const waypoint = sim.career.pinnedWaypoint!;
+      const route = () => gpsRoute(sim.city, from, waypoint, sim.career.blockedBridgeIds);
+      const preferred = route().find((node) => node.bridgeId)?.bridgeId;
+      expect(preferred, 'the initial route from the garage should cross a bridge');
+
+      const exits = sim.city.bridges.filter((bridge) => bridge.kind === 'city_exit');
+      const alternate = exits.findIndex((bridge) => bridge.id !== preferred);
+      sim.career.dayTimeSec = ((alternate - sim.career.day % exits.length + exits.length) % exits.length) * 35;
+      sim.addHeat(3);
+
+      expect(sim.career.blockedBridgeIds.includes(preferred), 'the live lockdown should close the preferred bridge');
+      const detour = route();
+      expect(detour.some((node) => node.bridgeId === exits[alternate].id), 'GPS should route over the open bridge');
+      expect(detour.every((node) => !node.bridgeId || !sim.career.blockedBridgeIds.includes(node.bridgeId)), 'the detour should avoid all locked bridges');
+      expect(detour[3]?.id === 'exchange_terrace_road', 'rerouting should keep the rooftop exit');
     },
   },
   {
@@ -295,42 +322,12 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'freight: van + trunk loading, drive the pallet to the docks, get paid',
-    run: (h) => {
-      // Sedans can't carry bulk freight; a new career has to get a van (cheat = stand-in for buying/borrowing one)
-      h.press('enter_exit');
-      const vanId = h.cheatGiveVehicle('van');
-      arrived(h, vanId, { radius: 3 });
-      h.press('enter_exit');
-      expect(h.observe().vehicle?.id === vanId, 'did not get into the van');
-      h.sim.career.exposure = 3; // the police have something on you (#45)
-      h.menu('accept_freight');
-      let o = h.observe();
-      expect(o.job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(o.job)}`);
-      arrived(h, 'job', { fast: true }); // drive to pickup
-      h.press('enter_exit');
-      o = h.observe();
-      const pallet = nearestItem(o, 'freight_pallet');
-      expect(pallet, 'pallet not spawned at pickup');
-      arrived(h, pallet.id, { radius: 2 });
-      h.press('interact');
-      expect(h.observe().player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
-      arrived(h, `rear:${vanId}`, { radius: 1.2 });
-      h.press('interact'); // opens the trunk
-      h.press('interact'); // loads the held pallet
-      expect(h.sim.vehicles.find((v) => v.id === vanId)!.trunkSlots.length === 1, `pallet not loaded in trunk: ${h.observe().events}`);
-      arrived(h, vanId, { radius: 2.5 });
-      h.press('enter_exit');
-      h.wait(0.2);
-      expect(h.observe().job?.pickedUp, `pallet not registered as picked up: ${h.observe().events}`);
-      const before = h.sim.career.cleanCash;
-      arrived(h, 'job', { fast: true, timeoutSec: 240 }); // drive to the dropoff
-      h.wait(3); // the load comes out once the van has stopped
-      expect(h.sim.vehicles.find((v) => v.id === vanId)!.trunkOpen, 'rear doors should open to unload');
-      expect(h.sim.career.cleanCash > before, 'no freight payout');
-      expect(h.sim.career.bankCash === 0, 'a job pays into the Wallet, not the Bank');
-      expect(h.sim.career.activeFreightJob === null, 'job should be complete');
-      expect(h.sim.career.exposure === 2, `legit work should lower Exposure by 1: ${h.sim.career.exposure}`);
-    },
+    run: (h) => checkFreightDelivery(h, 'van'),
+  },
+  {
+    name: 'north exchange: box truck hauls a pallet from the freight depot to the docks',
+    city: createNorthExchange,
+    run: (h) => checkFreightDelivery(h, 'truck'),
   },
   {
     name: 'freight (#72): park short of the dock and walk over: hint when too far, unload when the van is in reach',
@@ -723,62 +720,12 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'impound (#44): busted in your car, it waits in the precinct lot as it was until you pay the fee',
-    run: (h) => {
-      const c = h.sim.career;
-      const me = () => h.sim.getLocalAgent();
-      const car = h.sim.getLocalVehicle()!;
-      expect(car?.isPersonalOwned, 'should start in the crew sedan');
-      car.health = Math.round(car.maxHealth * 0.6);
-      const dented = car.health;
-      h.cheatCash(0, 0);
-      c.bankCash = 0;
-      c.heat = 1;
-      (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
-
-      const lot = resolveCityPlacementVec3(h.sim.city, 'impound_lot');
-      const desk = resolveCityPlacementVec3(h.sim.city, 'impound_counter');
-      expect(car.impounded && Math.hypot(car.pos.x - lot.x, car.pos.z - lot.z) < 0.5, `the car should be in the impound lot, at ${car.pos.x},${car.pos.z}`);
-      expect(car.health === dented, `no free repair: ${car.health} of ${car.maxHealth}`);
-      expect(!me().vehicleId && car.driverId === null && Math.hypot(me().pos.x - desk.x, me().pos.z - desk.z) < 1, 'you should be walked out at the front desk');
-      expect(h.observe().events.at(-1)?.includes('impounded'), `the bust message should mention the impound: ${h.observe().events.at(-1)}`);
-
-      // the car won't open while it's impounded
-      arrived(h, car.id, { radius: 2.5 });
-      h.press('enter_exit');
-      expect(!me().vehicleId && h.observe().events.at(-1)?.includes('impounded'), 'an impounded car should not open');
-
-      // the fee is clean cash at the desk; with none, nothing happens
-      h.cheatTeleport(desk.x, desk.z);
-      expect(h.observe().prompt?.includes('impound fee'), `desk prompt: ${h.observe().prompt}`);
-      h.press('interact');
-      expect(car.impounded, 'no money, no release');
-      c.bankCash = IMPOUND_FEE + 100;
-      h.press('interact');
-      expect(!car.impounded && c.bankCash === 100, `fee paid from the Bank: bank ${c.bankCash}`);
-
-      arrived(h, car.id, { radius: 2.5 });
-      h.press('enter_exit');
-      expect(h.sim.getLocalVehicle()?.id === car.id, 'a released car can be driven away');
-
-      // #78 review: a second impounded car never lands on a car already standing in the lot
-      const gap = (a: { pos: { x: number; z: number } }, b: { pos: { x: number; z: number } }) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
-      const bust = () => (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
-      h.press('enter_exit'); // the released sedan stays in its bay, uncollected
-      const vanId = h.cheatGiveVehicle('van');
-      const van = h.sim.vehicles.find((v) => v.id === vanId)!;
-      arrived(h, van.id, { radius: 2.5 });
-      h.press('enter_exit');
-      c.heat = 1;
-      bust();
-      expect(van.impounded && gap(van, car) > 5, `the van should take a free bay, ${gap(van, car).toFixed(1)} m from the sedan`);
-      // drive the sedan off, get busted in it again: it must not land on the van
-      arrived(h, car.id, { radius: 2.5 });
-      h.press('enter_exit');
-      h.cheatTeleport(desk.x + 40, desk.z);
-      c.heat = 1;
-      bust();
-      expect(car.impounded && van.impounded && gap(car, van) > 5, `two impounded cars should not share a bay: ${gap(car, van).toFixed(1)} m apart`);
-    },
+    run: checkImpound,
+  },
+  {
+    name: 'north exchange: impound (#44) uses the precinct desk and free lot bays on the preview',
+    city: createNorthExchange,
+    run: checkImpound,
   },
   {
     name: 'impound (#82): a car in the impound lot is still there after a reload, until you pay the fee',
@@ -1325,10 +1272,113 @@ const scenarios: Scenario[] = [
   },
 ];
 
+function checkFreightDelivery(h: AgentHarness, archetype: 'van' | 'truck'): void {
+  // Sedans can't carry bulk freight; a new career has to get a freight vehicle (cheat = stand-in for buying/borrowing one)
+  h.press('enter_exit');
+  const vehicleId = h.cheatGiveVehicle(archetype);
+  arrived(h, vehicleId, { radius: 3 });
+  h.press('enter_exit');
+  expect(h.observe().vehicle?.id === vehicleId, 'did not get into the freight vehicle');
+  h.sim.career.exposure = 3;
+  h.menu('accept_freight');
+  let o = h.observe();
+  expect(o.job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(o.job)}`);
+  arrived(h, 'job', { fast: true }); // drive to pickup
+  h.press('enter_exit');
+  o = h.observe();
+  const pallet = nearestItem(o, 'freight_pallet');
+  expect(pallet, 'pallet not spawned at pickup');
+  arrived(h, pallet.id, { radius: 2 });
+  h.press('interact');
+  expect(h.observe().player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
+  arrived(h, `rear:${vehicleId}`, { radius: 1.2 });
+  h.press('interact'); // opens the trunk
+  h.press('interact'); // loads the held pallet
+  expect(h.sim.vehicles.find((v) => v.id === vehicleId)!.trunkSlots.length === 1, `pallet not loaded in trunk: ${h.observe().events}`);
+  arrived(h, vehicleId, { radius: 2.5 });
+  h.press('enter_exit');
+  h.wait(0.2);
+  expect(h.observe().job?.pickedUp, `pallet not registered as picked up: ${h.observe().events}`);
+  const before = h.sim.career.cleanCash;
+  if (archetype === 'truck') {
+    const apron = resolveCityPlacementVec3(h.sim.city, 'freight_dock_bay');
+    arrived(h, `${apron.x}, ${apron.z - 18}`, { radius: 3, timeoutSec: 240 });
+  }
+  arrived(h, 'job', { radius: 3, timeoutSec: 240 });
+  // Stop polling at delivery so subsequent traffic does not hide the unload state.
+  for (let i = 0; i < 30 && h.sim.career.activeFreightJob; i++) {
+    h.hold({ handbrake: true }, 0.1);
+  }
+  expect(h.sim.vehicles.find((v) => v.id === vehicleId)!.trunkOpen, 'rear doors should open to unload');
+  expect(h.sim.career.cleanCash > before, 'no freight payout');
+  expect(h.sim.career.bankCash === 0, 'a job pays into the Wallet, not the Bank');
+  expect(h.sim.career.activeFreightJob === null, 'job should be complete');
+  expect(h.sim.career.exposure === 2, `legit work should lower Exposure by 1: ${h.sim.career.exposure}`);
+}
+
+function checkImpound(h: AgentHarness): void {
+  const c = h.sim.career;
+  const me = () => h.sim.getLocalAgent();
+  const car = h.sim.getLocalVehicle()!;
+  expect(car?.isPersonalOwned, 'should start in the crew sedan');
+  car.health = Math.round(car.maxHealth * 0.6);
+  const dented = car.health;
+  h.cheatCash(0, 0);
+  c.bankCash = 0;
+  c.heat = 1;
+  (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
+
+  const lot = resolveCityPlacementVec3(h.sim.city, 'impound_lot');
+  const desk = resolveCityPlacementVec3(h.sim.city, 'impound_counter');
+  expect(car.impounded && Math.hypot(car.pos.x - lot.x, car.pos.z - lot.z) < 0.5, `the car should be in the impound lot, at ${car.pos.x},${car.pos.z}`);
+  expect(car.health === dented, `no free repair: ${car.health} of ${car.maxHealth}`);
+  expect(!me().vehicleId && car.driverId === null && Math.hypot(me().pos.x - desk.x, me().pos.z - desk.z) < 1, 'you should be walked out at the front desk');
+  expect(h.observe().events.at(-1)?.includes('impounded'), `the bust message should mention the impound: ${h.observe().events.at(-1)}`);
+
+  // the car won't open while it's impounded
+  arrived(h, car.id, { radius: 2.5 });
+  h.press('enter_exit');
+  expect(!me().vehicleId && h.observe().events.at(-1)?.includes('impounded'), 'an impounded car should not open');
+
+  // the fee is clean cash at the desk; with none, nothing happens
+  h.cheatTeleport(desk.x, desk.z);
+  expect(h.observe().prompt?.includes('impound fee'), `desk prompt: ${h.observe().prompt}`);
+  h.press('interact');
+  expect(car.impounded, 'no money, no release');
+  c.bankCash = IMPOUND_FEE + 100;
+  h.press('interact');
+  expect(!car.impounded && c.bankCash === 100, `fee paid from the Bank: bank ${c.bankCash}`);
+
+  arrived(h, car.id, { radius: 2.5 });
+  h.press('enter_exit');
+  expect(h.sim.getLocalVehicle()?.id === car.id, 'a released car can be driven away');
+
+  // #78 review: a second impounded car never lands on a car already standing in the lot
+  const gap = (a: { pos: { x: number; z: number } }, b: { pos: { x: number; z: number } }) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
+  const bust = () => (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
+  h.press('enter_exit'); // the released sedan stays in its bay, uncollected
+  const vanId = h.cheatGiveVehicle('van');
+  const van = h.sim.vehicles.find((v) => v.id === vanId)!;
+  arrived(h, van.id, { radius: 2.5 });
+  h.press('enter_exit');
+  c.heat = 1;
+  bust();
+  expect(van.impounded && gap(van, car) > 5, `the van should take a free bay, ${gap(van, car).toFixed(1)} m from the sedan`);
+  // drive the sedan off, get busted in it again: it must not land on the van
+  arrived(h, car.id, { radius: 2.5 });
+  h.press('enter_exit');
+  h.cheatTeleport(desk.x + 40, desk.z);
+  c.heat = 1;
+  bust();
+  expect(car.impounded && van.impounded && gap(car, van) > 5, `two impounded cars should not share a bay: ${gap(car, van).toFixed(1)} m apart`);
+}
+
 const filter = process.argv.slice(2).join(' ').toLowerCase();
 let failed = 0;
 for (const sc of scenarios.filter((s) => !filter || s.name.toLowerCase().includes(filter))) {
-  const h = new AgentHarness({ seed: sc.seed ?? 1337, roomId: `scenario-${sc.name.length}` });
+  const roomId = `scenario-${sc.name.length}`;
+  const sim = sc.city ? new GameSimulation(roomId, undefined, sc.city()) : undefined;
+  const h = new AgentHarness({ seed: sc.seed ?? 1337, roomId, sim });
   const t0 = Date.now();
   try {
     sc.run(h);
