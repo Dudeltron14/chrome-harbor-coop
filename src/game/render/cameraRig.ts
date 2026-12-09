@@ -401,7 +401,7 @@ export class CameraRig {
     // Hands full: high and wide, over the shoulder at the free slots. Load in: drop in almost straight behind the
     // doors and look into the hold (the renderer thins the player), so the cargo reads as sitting in the van.
     const loaded = agent.slots[agent.activeSlot] === null;
-    const camY = v.pos.y + h + (loaded ? 1.6 : 3.2);
+    const camY = v.pos.y + h + (loaded ? 2.5 : 3.2); // loaded: high enough to see the load over the door sill
     const sticky = v.id === this.trunkShotId ? this.trunkSide : 0;
     const place = (s: number, swing: number, dist: number) => {
       const dx = -fx * Math.cos(swing) + rx * s * Math.sin(swing);

@@ -932,7 +932,10 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
 
   const updateWaypoint = (wp: { label: string; x: number; z: number } | null, from: { x: number; z: number }, t: number) => {
     // The waypoint pad replaces the static ground ring of the node it marks, so the target never shows two rings.
-    for (const ring of nodeRings) ring.visible = !wp || Math.hypot(ring.position.x - wp.x, ring.position.z - wp.z) > 1.5;
+    // ...and a ring you are standing or parked on steps aside, so it never runs under your van or crosses a load.
+    for (const ring of nodeRings)
+      ring.visible =
+        (!wp || Math.hypot(ring.position.x - wp.x, ring.position.z - wp.z) > 1.5) && Math.hypot(ring.position.x - from.x, ring.position.z - from.z) > 4.5;
     if (!wp) {
       waypointBeacon.visible = false;
       return;

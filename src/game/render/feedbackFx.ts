@@ -311,7 +311,8 @@ const SpeedBlurShader = {
         float density = 0.08 + 0.3 * streak;
         float on = step(1.0 - density, h11(lane));
         float dirY = da.y / max(r, 0.001);
-        float ground = smoothstep(0.45, -0.35, dirY); // road and both side edges; never the sky
+        float ground = smoothstep(0.2, -0.25, dirY); // road and the lower side edges; never the sky
+        float rim = smoothstep(0.5, 0.85, max(abs(vUv.x - 0.5) * 2.0, (0.5 - vUv.y) * 2.0)); // screen edges only, clear of the car and road centre
         float w = pow(max(0.0, 1.0 - abs(fa - 0.5) * 2.4), 2.0);
         float phase = fract(h11(lane + 17.0) + time * (0.5 + h11(lane + 5.0) * 0.7) * (0.6 + streak));
         float head = 0.3 + phase * 0.9;
@@ -319,7 +320,7 @@ const SpeedBlurShader = {
         float seg = smoothstep(head - len, head, r) * (1.0 - smoothstep(head, head + 0.012, r));
         // streaks take the colour of what they smear (kerb paint, lamps, neon), so they read as motion, not rain
         vec3 tint = col * 2.8 + vec3(0.12, 0.1, 0.08);
-        float k = on * w * seg * streak * ground * smoothstep(0.3, 0.75, r) * 1.7;
+        float k = on * w * seg * streak * ground * rim * smoothstep(0.3, 0.75, r) * 1.8;
         col = mix(col, tint, clamp(k, 0.0, 1.0));
       }
       gl_FragColor = vec4(col, 1.0);
@@ -982,10 +983,10 @@ export class FeedbackFx {
       // the drop zone's own ring lights up gold and fades back
       if (d.zone && lt < 1.6) {
         const zt = lt / 1.6;
-        this.zoneMesh.visible = false; // the zone's own painted ring marks the spot; a second ring only crossed it
+        this.zoneMesh.visible = true; // a landing ring round the delivered load (the zone's painted ring hides once you are on it)
         this.zoneMesh.position.set(d.to.x, d.zone.y + 0.02, d.to.z); // a landing ring round the delivered load itself
         // flashes the zone's own painted ring (same outer radius), not a second ring inside it
-        this.zoneMesh.scale.setScalar(1.6 * (1 + 0.06 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
+        this.zoneMesh.scale.setScalar(1.5 * (1 + 0.06 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
         (this.zoneMesh.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.pow(1 - zt, 1.5);
       }
       return true;
@@ -1159,8 +1160,8 @@ export class FeedbackFx {
       const pulse = landT < 1.0 ? Math.sin(Math.min(1, landT / 1.0) * Math.PI) : 0;
       const tint = p.dirty ? '255, 210, 63' : '79, 240, 176';
       walletRow.style.transition = 'none';
-      walletRow.style.background = `rgba(${tint}, ${(0.16 * pulse).toFixed(3)})`; // a frame and glow; the figure stays readable
-      walletRow.style.boxShadow = `inset 0 0 0 2px rgba(${tint}, ${pulse.toFixed(3)}), 0 0 ${(18 * pulse).toFixed(1)}px rgba(${tint}, ${(0.9 * pulse).toFixed(3)})`;
+      walletRow.style.background = 'transparent'; // nothing over the digits: the new total must stay the clearest thing
+      walletRow.style.boxShadow = `0 0 ${(16 * pulse).toFixed(1)}px rgba(${tint}, ${(0.7 * pulse).toFixed(3)})`;
       walletRow.style.transform = 'none'; // glow, not scale: scaling clipped the label against the panel edge
       walletRow.style.transformOrigin = '100% 50%';
       const r = walletRow.getBoundingClientRect();
