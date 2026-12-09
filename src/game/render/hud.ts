@@ -16,19 +16,18 @@ export interface HudCallbacks {
   onToggleCamera: () => void;
   onProvokeChase: () => void;
   onSetDebugCamera: (target: DebugTargetId | null, angle: DebugAngleId) => void;
-  onPhoneWash: () => void;
   onAcceptFreight: () => void;
   onBuyTool: (tool: UtilityToolId) => void;
   onBuySidearm: () => void;
   onBuyRack: (kind: 'money_printer' | 'cyber_bench' | 'power_cooler') => void;
   onBuyFront: (frontId: string) => void;
-  onLaunderFront: () => void;
   onUpgradeEstate: () => void;
   onHireAiFleet: () => void;
   onToggleSmuggling: () => void;
   onRepairRespray: () => void;
   onEquipRamBumper: () => void;
   onPayDebt: () => void;
+  onTakeStash: () => void;
   onEndDay: () => void;
 }
 
@@ -388,18 +387,16 @@ export class GameHUD {
     this.phoneModal.innerHTML = `
       <div class="sr-modal-head"><span>HARBOR HEAT '86 BURNER PHONE // ENCRYPTED LINE</span><button class="sr-btn sr-btn-sm" id="sr-p-close">CLOSE [P]</button></div>
       <div class="sr-phone-screen">
-        <div>BAY ${c.bayIndex} · CLEAN <b>$${c.cleanCash.toLocaleString()}</b> · DIRTY <b>$${c.dirtyCash.toLocaleString()}</b> · HEAT <b>${c.heat}/5</b></div>
+        <div>BAY ${c.bayIndex} · WALLET <b>$${c.cleanCash.toLocaleString()}</b> · BANK <b>$${c.bankCash.toLocaleString()}</b> · DIRTY <b>$${c.dirtyCash.toLocaleString()}</b> · STASH <b>$${c.hideoutDirtyCash.toLocaleString()}</b> · HEAT <b>${c.heat}/5</b></div>
         ${c.activeRaid ? `<div class="sr-tone-alert" style="margin-top:6px">RAID ALERT: ${c.activeRaid.frontName} (${Math.ceil(c.activeRaid.timeRemainingSec)}s)!</div>` : ''}
       </div>
       <div class="sr-phone-actions">
         <button class="sr-btn sr-btn-gold" id="sr-p-freight">HARBOR DISPATCH: ACCEPT FREIGHT / NIGHT-CAB JOB</button>
-        <button class="sr-btn" id="sr-p-wash">STREET WASH: $5,000 Dirty -> $2,500 Clean (50%)</button>
         ${c.loanSharkDebt > 0 ? `<button class="sr-btn sr-btn-gold" id="sr-p-debt">PAY LOAN SHARK DEBT ($${c.loanSharkDebt.toLocaleString()} Clean)</button>` : ''}
       </div>
     `;
     this.phoneModal.querySelector('#sr-p-close')?.addEventListener('click', () => this.togglePhone(false));
     this.phoneModal.querySelector('#sr-p-freight')?.addEventListener('click', () => { this.callbacks.onAcceptFreight(); this.togglePhone(false); });
-    this.phoneModal.querySelector('#sr-p-wash')?.addEventListener('click', () => { this.callbacks.onPhoneWash(); });
     this.phoneModal.querySelector('#sr-p-debt')?.addEventListener('click', () => { this.callbacks.onPayDebt(); });
   }
 
@@ -419,15 +416,15 @@ export class GameHUD {
     const frontsHtml = this.city.frontBusinesses
       .map((fb) => {
         const owned = c.ownedFrontIds.includes(fb.id);
-        return `<button class="sr-btn sr-btn-sm ${owned ? 'sr-btn-active' : ''}" data-front="${fb.id}">${fb.name} ${owned ? `OWNED (${Math.round(fb.launderRate * 100)}%)` : `($${fb.costClean.toLocaleString()}C)`}</button>`;
+        return `<button class="sr-btn sr-btn-sm ${owned ? 'sr-btn-active' : ''}" data-front="${fb.id}">${fb.name} ${owned ? `OWNED · ${Math.round(fb.launderRate * 100)}% BACK · RAID RISK ${Math.round(fb.raidRiskPerDrop * 100)}%` : `${Math.round(fb.launderRate * 100)}% BACK · RAID RISK ${Math.round(fb.raidRiskPerDrop * 100)}% · $${fb.costClean.toLocaleString()} CLEAN${c.ownedFrontIds.length === 0 ? ` or $${(fb.costClean * 3).toLocaleString()} DIRTY (3x, first front)` : ''}`}</button>`;
       })
       .join('');
 
     this.hideoutModal.innerHTML = `
       <div class="sr-modal-head"><span>OUTSKIRTS HIDEOUT TERMINAL — BAY ${c.bayIndex} (${estate.name})</span><button class="sr-btn sr-btn-sm" id="sr-hq-close">CLOSE [U]</button></div>
       <div class="sr-hq-stats">
-        <span>CLEAN: <b style="color:#34d399">$${c.cleanCash.toLocaleString()}</b></span>
-        <span>DIRTY: <b style="color:#f5b700">$${c.dirtyCash.toLocaleString()}</b></span>
+        <span>WALLET: <b style="color:#34d399">$${c.cleanCash.toLocaleString()}</b> · BANK: <b style="color:#34d399">$${c.bankCash.toLocaleString()}</b></span>
+        <span>DIRTY: <b style="color:#f5b700">$${c.dirtyCash.toLocaleString()}</b> · STASH: <b style="color:#f5b700">$${c.hideoutDirtyCash.toLocaleString()}</b></span>
         <span>DEBT: <b style="color:#f87171">$${c.loanSharkDebt.toLocaleString()}</b></span>
         <span>POWER: <b>${c.powerUsed}/${c.powerCapacity}</b></span>
         <span>RACKS: <b>${c.racks.filter((r) => r.kind !== 'power_cooler').length}/${estate.maxRacks}</b></span>
@@ -447,9 +444,8 @@ export class GameHUD {
         <button class="sr-btn sr-btn-sm" id="sr-rk-cool">+ Power Cooler ($${RACK_CATALOG.power_cooler.costClean}C · +4 PWR)</button>
       </div>
 
-      <div class="sr-hq-sec">CHROME ALLEY FRONTS (LAUNDER DIRTY -> CLEAN CASH)</div>
+      <div class="sr-hq-sec">CHROME ALLEY FRONTS · LAUNDER IN PERSON AT THE COUNTER ($10,000 A DAY EACH)</div>
       <div class="sr-action-row">${frontsHtml}
-        <button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-launder">LAUNDER $5,000 VIA OWNED FRONT</button>
       </div>
 
       <div class="sr-hq-sec">MOTOR TOWN FREIGHT EMPIRE, FLEET &amp; REAL ESTATE</div>
@@ -459,6 +455,7 @@ export class GameHUD {
         <button class="sr-btn sr-btn-sm" id="sr-hq-respray">Repair &amp; Respray (up to $800C)</button>
         <button class="sr-btn sr-btn-sm" id="sr-hq-bumper">Van Ram Bumper ($2,500C)</button>
         ${nextEstate ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-estate">Upgrade -> ${nextEstate.name} ($${nextEstate.costClean.toLocaleString()}C)</button>` : ''}
+        ${c.hideoutDirtyCash > 0 ? `<button class="sr-btn sr-btn-sm" id="sr-hq-stash">Take $${c.hideoutDirtyCash.toLocaleString()} Dirty Cash from the stash</button>` : ''}
         ${c.loanSharkDebt > 0 ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-debt">Pay Loan Shark Debt ($${c.loanSharkDebt.toLocaleString()}C)</button>` : ''}
         <button class="sr-btn sr-btn-sm" id="sr-hq-day">SLEEP / PAY DAY ${c.day} RENT ($${c.dailyRent.toLocaleString()}C)</button>
       </div>
@@ -475,13 +472,13 @@ export class GameHUD {
     this.hideoutModal.querySelector('#sr-rk-print')?.addEventListener('click', () => this.callbacks.onBuyRack('money_printer'));
     this.hideoutModal.querySelector('#sr-rk-clone')?.addEventListener('click', () => this.callbacks.onBuyRack('cyber_bench'));
     this.hideoutModal.querySelector('#sr-rk-cool')?.addEventListener('click', () => this.callbacks.onBuyRack('power_cooler'));
-    this.hideoutModal.querySelector('#sr-hq-launder')?.addEventListener('click', this.callbacks.onLaunderFront);
     this.hideoutModal.querySelector('#sr-hq-job')?.addEventListener('click', () => { this.callbacks.onAcceptFreight(); this.toggleHideout(false); });
     this.hideoutModal.querySelector('#sr-hq-fleet')?.addEventListener('click', this.callbacks.onHireAiFleet);
     this.hideoutModal.querySelector('#sr-hq-respray')?.addEventListener('click', this.callbacks.onRepairRespray);
     this.hideoutModal.querySelector('#sr-hq-bumper')?.addEventListener('click', this.callbacks.onEquipRamBumper);
     this.hideoutModal.querySelector('#sr-hq-estate')?.addEventListener('click', this.callbacks.onUpgradeEstate);
     this.hideoutModal.querySelector('#sr-hq-debt')?.addEventListener('click', this.callbacks.onPayDebt);
+    this.hideoutModal.querySelector('#sr-hq-stash')?.addEventListener('click', this.callbacks.onTakeStash);
     this.hideoutModal.querySelector('#sr-hq-day')?.addEventListener('click', this.callbacks.onEndDay);
   }
 
@@ -619,17 +616,22 @@ export class GameHUD {
 
     const fundsEl = this.topRight.querySelector('#sr-funds') as HTMLDivElement;
     const debt = snap.career.loanSharkDebt;
-    const clean = `$${(snap.career.cleanCash - this.cashDisplayHold.clean).toLocaleString()}`;
-    const dirty = `$${(snap.career.dirtyCash - this.cashDisplayHold.dirty).toLocaleString()}`;
+    const clean = `$${(snap.career.cleanCash - this.cashDisplayHold.clean).toLocaleString()}`;
+    const dirty = `$${(snap.career.dirtyCash - this.cashDisplayHold.dirty).toLocaleString()}`;
     const foot: string[] = [`<span>RENT $${snap.career.dailyRent.toLocaleString()}/DAY</span>`];
+    // what's safe from robbery and busts, under the cash you're carrying
+    const safe = [`<span class="sr-safe-clean">BANK $${snap.career.bankCash.toLocaleString()}</span>`];
+    if (snap.career.hideoutDirtyCash > 0) safe.push(`<span class="sr-safe-dirty">STASH $${snap.career.hideoutDirtyCash.toLocaleString()}</span>`);
     if (debt > 0) foot.push(`<span class="sr-debt">OWED $${debt.toLocaleString()}</span>`);
     if (snap.peerCount > 1) foot.push(`<span>${snap.peerCount} CREW</span>`);
     setHtml(fundsEl, `
       <div class="sr-lcd">
         <div class="sr-lcd-row"><span class="sr-lcd-lbl">TIME</span><span class="sr-clock ${paused ? 'sr-clock-held' : ''}" id="sr-clock">${sevenSeg(clock, 17)}<span class="sr-vh">${clock}</span></span></div>
+        <div class="sr-lcd-sub">ON YOU</div>
         <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-clean">CLEAN</span><span class="sr-cash sr-cash-clean">${cashLed(clean, 13)}<span class="sr-vh">${clean}</span></span></div>
         <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-dirty">DIRTY</span><span class="sr-cash sr-cash-dirty">${cashLed(dirty, 13)}<span class="sr-vh">${dirty}</span></span></div>
       </div>
+      <div class="sr-fund-safe" title="Kept safe: Bank (clean) and hideout stash (dirty)"><span class="sr-safe-lbl">SAFE</span>${safe.join('')}</div>
       ${paused ? '<div class="sr-clk-stop" title="The work-day clock only runs in the City">CLOCK STOPPED · SAFE ZONE</div>' : ''}
       <div class="sr-fund-foot">${foot.join('')}</div>
     `);
@@ -700,7 +702,7 @@ export class GameHUD {
       const c = snap.career;
       const beltSig = Object.values(snap.localAgent.utilityBelt).join('');
       const raidSec = c.activeRaid ? Math.ceil(c.activeRaid.timeRemainingSec) : 0;
-      const sig = `${c.cleanCash}|${c.dirtyCash}|${c.loanSharkDebt}|${c.day}|${c.powerUsed}/${c.powerCapacity}|${c.racks.length}|${c.ownedFrontIds.length}|${c.aiFleetCount}|${c.aiFleetSmuggling}|${c.realEstateTier}|${beltSig}|${raidSec}`;
+      const sig = `${c.cleanCash}|${c.bankCash}|${c.dirtyCash}|${c.hideoutDirtyCash}|${c.loanSharkDebt}|${c.day}|${c.powerUsed}/${c.powerCapacity}|${c.racks.length}|${c.ownedFrontIds.length}|${c.aiFleetCount}|${c.aiFleetSmuggling}|${c.realEstateTier}|${beltSig}|${raidSec}`;
       if (sig !== this.lastModalSig) {
         this.lastModalSig = sig;
         if (this.hideoutOpen) this.renderHideoutModal(snap);
@@ -908,7 +910,11 @@ export class GameHUD {
       .sr-clock-held { color: #c46a4c; }
       .sr-clock-held .sr-seg { filter: none; }
       .sr-funds { display: flex; flex-direction: column; }
-      .sr-lbl-clean { color: var(--hh-mint); } .sr-lbl-dirty { color: var(--hh-gold); }
+      .sr-lbl-clean { color: var(--hh-mint); } .sr-lbl-dirty { color: var(--hh-gold); }
+      .sr-fund-safe { margin-top: 5px; display: flex; justify-content: flex-end; gap: 8px; font: 700 12px/1.2 var(--hh-label); letter-spacing: 0.06em; }
+      .sr-safe-lbl { color: var(--hh-ink); background: rgba(255,255,255,0.12); padding: 0 4px; margin-right: auto; }
+      .sr-safe-clean { color: var(--hh-mint); } .sr-safe-dirty { color: var(--hh-gold); }
+      .sr-lcd-sub { font: 700 9px/1 var(--hh-label); letter-spacing: 0.16em; color: var(--hh-dim); margin: 3px 0 1px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 3px; }
       .sr-cash { display: inline-flex; }
       .sr-cash-clean { color: var(--hh-mint); } .sr-cash-dirty { color: var(--hh-gold); }
       .sr-fund-foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; font: 700 11px/1 var(--hh-label); letter-spacing: 0.08em; color: #e2d6f0; white-space: nowrap; }
