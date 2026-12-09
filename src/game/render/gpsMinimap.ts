@@ -61,11 +61,11 @@ export function pickGpsPin(city: CityConfig, places: GpsPlace[], x: number, z: n
 type Rect = { left: number; right: number; top: number; bottom: number };
 const overlaps = (taken: Rect[], r: Rect) => taken.some((t) => r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top);
 
-const PLACE_STYLE: Record<GpsPlaceKind, { color: string; shape: 'circle' | 'square' | 'diamond' | 'triangle' }> = {
+const PLACE_STYLE: Record<GpsPlaceKind, { color: string; shape: 'circle' | 'square' | 'diamond' | 'triangle' | 'star' }> = {
   heist: { color: '#f08a3c', shape: 'triangle' },
   front: { color: '#5ec8e5', shape: 'square' },
   freight: { color: '#8fd0a8', shape: 'diamond' },
-  stunt: { color: '#7be07b', shape: 'diamond' },
+  stunt: { color: '#ff4f9a', shape: 'star' },
   hideout: { color: '#ffd15b', shape: 'circle' },
 };
 
@@ -160,7 +160,7 @@ export class GpsMinimap {
       ['#f08a3c', '▲', 'Heist target'],
       ['#5ec8e5', '■', 'Front business'],
       ['#8fd0a8', '◆', 'Freight · chop shop · recycling'],
-      ['#7be07b', '◆', 'Stunt jump'],
+      ['#ff4f9a', '★', 'Stunt jump'],
       ['#ffd15b', '●', 'Your hideout'],
       ['#8fbfaa', '▬', 'Open bridge'],
       ['#ef705d', '▬', 'Barricaded bridge'],
@@ -277,7 +277,7 @@ export class GpsMinimap {
     const box = (x: number, z: number, w: number, d: number) => ctx.fillRect(mapX(x - w / 2), mapZ(z - d / 2), w * scale, d * scale);
 
     // water everywhere, then the two shores either side of the canal
-    ctx.fillStyle = '#14283a';
+    ctx.fillStyle = '#1d4f78';
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#343631';
     box(0, (city.canalMinZ - city.worldHalfZ) / 2, city.worldHalfX * 2, city.canalMinZ + city.worldHalfZ);
@@ -411,7 +411,15 @@ export class GpsMinimap {
       ctx.beginPath();
       if (shape === 'circle') ctx.arc(x, y, 5.5, 0, Math.PI * 2);
       else if (shape === 'square') ctx.rect(x - 4.5, y - 4.5, 9, 9);
-      else if (shape === 'triangle') {
+      else if (shape === 'star') {
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 ? 3 : 7.5;
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          if (i === 0) ctx.moveTo(x + r * Math.cos(a), y + r * Math.sin(a));
+          else ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+        }
+        ctx.closePath();
+      } else if (shape === 'triangle') {
         ctx.moveTo(x, y - 6);
         ctx.lineTo(x - 5.5, y + 4.5);
         ctx.lineTo(x + 5.5, y + 4.5);
