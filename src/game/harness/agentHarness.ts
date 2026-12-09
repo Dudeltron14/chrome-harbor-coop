@@ -650,8 +650,10 @@ export class AgentHarness {
       },
       vehicle: v ? this.describeVehicle(v) : null,
       wallet: {
-        clean: c.cleanCash,
-        dirty: c.dirtyCash,
+        clean: c.cleanCash, // Wallet: on you
+        bank: c.bankCash,
+        dirty: c.dirtyCash, // on you
+        stash: c.hideoutDirtyCash, // at your hideout
         debt: c.loanSharkDebt,
         rent: c.dailyRent,
         week: c.week,

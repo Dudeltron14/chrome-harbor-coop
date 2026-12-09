@@ -26,12 +26,15 @@ import {
   hireAiFleetTruck,
   launderDirtyCash,
   loadCareerFromStorage,
+  payClean,
   payLoanSharkDebt,
   saveCareerToStorage,
   startNextFreightJob,
   tickCareerEconomy,
   updateBridgeRoadblocks,
   upgradeRealEstate,
+  useBankCounter,
+  useHideoutStash,
 } from '../modes/economy';
 import { recordStuntJump, SandboxSession } from '../modes/sandbox';
 import { RoomSyncAdapter, type PeerStatePacket } from '../net/roomSync';
@@ -268,8 +271,7 @@ export class GameSimulation {
       }
       const refillCost = 350;
       if (this.career.dirtyCash >= refillCost) this.career.dirtyCash -= refillCost;
-      else if (this.career.cleanCash >= refillCost) this.career.cleanCash -= refillCost;
-      else {
+      else if (!payClean(this.career, refillCost)) {
         this.sandbox.pushEvent(`Need $${refillCost} Cash to refill 9mm magazine.`, 'info');
         return;
       }
@@ -413,15 +415,15 @@ export class GameSimulation {
       return;
     }
     const cost = repairCost(v);
-    if (this.career.cleanCash < cost) {
+    const paid = payClean(this.career, cost);
+    if (!paid) {
       this.sandbox.pushEvent(`Need $${cost} Clean Cash to repair & respray ${v.label}.`, 'info');
       return;
     }
-    this.career.cleanCash -= cost;
     v.health = v.maxHealth;
     v.disabled = false;
     saveCareerToStorage(this.career);
-    this.sandbox.pushEvent(`${v.label} repaired & resprayed for $${cost}!`, 'success');
+    this.sandbox.pushEvent(`${v.label} repaired & resprayed for $${cost} (${paid})!`, 'success');
   }
 
   public payDebt(): void {
@@ -439,11 +441,10 @@ export class GameSimulation {
       this.sandbox.pushEvent(`Armored Ram Bumper already installed on ${van.label}!`, 'info');
       return;
     }
-    if (this.career.cleanCash < 2500) {
+    if (!payClean(this.career, 2500)) {
       this.sandbox.pushEvent('Need $2,500 Clean Cash for Armored Ram Bumper.', 'info');
       return;
     }
-    this.career.cleanCash -= 2500;
     van.hasRamBumper = true;
     saveCareerToStorage(this.career);
     this.sandbox.pushEvent(`Armored Ram Bumper installed on ${van.label}—can smash 1 Bridge Roadblock!`, 'gold');
@@ -1284,11 +1285,23 @@ export class GameSimulation {
     if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
       const res = cashInCarriedItems(local, this.items, ['cash_dirty']);
       if (res.total > 0) {
-        this.career.dirtyCash += res.total;
+        this.career.hideoutDirtyCash += res.total;
         saveCareerToStorage(this.career);
-        this.sandbox.pushEvent(`CASH BANKED AT HIDEOUT: +$${res.total.toLocaleString()} Dirty Cash`, 'success');
+        this.sandbox.pushEvent(`CASH STASHED AT HIDEOUT: +$${res.total.toLocaleString()} Dirty Cash`, 'success');
         return;
       }
+      if (this.career.dirtyCash > 0 || this.career.hideoutDirtyCash > 0) {
+        const stash = useHideoutStash(this.career);
+        this.sandbox.pushEvent(stash.msg, stash.ok ? 'success' : 'info');
+        return;
+      }
+    }
+
+    // 6c. Bank counter: deposit the Wallet, or withdraw when it's empty
+    if (this.atBankCounter(local)) {
+      const bank = useBankCounter(this.career);
+      this.sandbox.pushEvent(bank.msg, bank.ok ? 'success' : 'info');
+      return;
     }
 
     // 6b. Sell goods to the Chrome Alley Fence
@@ -1419,13 +1432,15 @@ export class GameSimulation {
       local.pos = resolveCityPlacementVec3(this.city, 'hideout_agent_return');
     }
 
+    const seizedDirty = this.career.dirtyCash;
+    this.career.dirtyCash = 0;
     this.career.heat = 0;
     this.career.bustedTimer = 0;
     this.career.blockedBridgeIds = [];
     local.masked = false;
     saveCareerToStorage(this.career);
     this.sandbox.pushEvent(
-      `BUSTED BY METRO POLICE! Hand${searchedNearbyCount > 0 ? ' & nearby car trunk' : lv ? ' & trunk' : ''} loot confiscated—respawned at Outskirts Hideout.`,
+      `BUSTED BY METRO POLICE! Hand${searchedNearbyCount > 0 ? ' & nearby car trunk' : lv ? ' & trunk' : ''} loot${seizedDirty > 0 ? ` and $${seizedDirty.toLocaleString()} Dirty Cash on you` : ''} confiscated—respawned at Outskirts Hideout.`,
       'alert'
     );
   }
@@ -1572,6 +1587,12 @@ export class GameSimulation {
     }
   }
 
+  /** On foot at the Clearing House Bank's front door */
+  private atBankCounter(local: AgentState): boolean {
+    if (local.vehicleId || !this.city.placements.bank_counter) return false;
+    return distXZ(local.pos, resolveCityPlacementVec3(this.city, 'bank_counter')) < 3.5;
+  }
+
   private computeContextPrompt(local: AgentState): string | null {
     if (this.activeHeist) {
       return `EXECUTING ${this.activeHeist.label}: ${Math.round(this.activeHeist.progress * 100)}%${this.activeHeist.jammed ? ' [JAMMED]' : ''}`;
@@ -1580,8 +1601,15 @@ export class GameSimulation {
     if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
       const ready = this.career.racks.reduce((acc, r) => acc + r.outputReady, 0);
       if (ready > 0) return `[E] Collect ${ready} ready Rack Output(s) · [U] Hideout Terminal`;
-      if (this.isHoldingKind(local, 'cash_dirty')) return '[E] Bank held Dirty Cash · [U] Hideout Terminal';
+      if (this.isHoldingKind(local, 'cash_dirty')) return '[E] Stash held Dirty Cash · [U] Hideout Terminal';
+      if (this.career.dirtyCash > 0) return `[E] Stash $${this.career.dirtyCash.toLocaleString()} Dirty Cash · [U] Hideout Terminal`;
+      if (this.career.hideoutDirtyCash > 0) return `[E] Take $${this.career.hideoutDirtyCash.toLocaleString()} Dirty Cash from the stash · [U] Hideout Terminal`;
       return '[U] Open Hideout Shop, Racks & Freight Dispatch Terminal';
+    }
+
+    if (this.atBankCounter(local)) {
+      if (this.career.cleanCash > 0) return `[E] Deposit $${this.career.cleanCash.toLocaleString()} into the Bank (Bank $${this.career.bankCash.toLocaleString()})`;
+      return this.career.bankCash > 0 ? `[E] Withdraw $${Math.min(1000, this.career.bankCash).toLocaleString()} to your Wallet (Bank $${this.career.bankCash.toLocaleString()})` : 'BANK: your account is empty';
     }
 
     if (local.insideBuildingId === this.city.placements.fence?.siteId) {

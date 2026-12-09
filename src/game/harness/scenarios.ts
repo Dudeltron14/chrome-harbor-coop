@@ -9,6 +9,8 @@ import { RACK_CATALOG } from '../data/itemConfig';
 import * as THREE from 'three';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
+import { loadCareerFromStorage, payClean } from '../modes/economy';
+import { resolveCityPlacementVec3 } from '../data/sites';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -168,6 +170,7 @@ const scenarios: Scenario[] = [
       arrived(h, 'job', { fast: true, timeoutSec: 240 }); // drive to the dropoff
       h.wait(0.2);
       expect(h.sim.career.cleanCash > before, 'no freight payout');
+      expect(h.sim.career.bankCash === 0, 'a job pays into the Wallet, not the Bank');
       expect(h.sim.career.activeFreightJob === null, 'job should be complete');
     },
   },
@@ -345,14 +348,81 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'hideout: dirty cash stacks bank inside Bay 1',
+    name: 'cash: deposit the Wallet at the bank, withdraw $1,000, and pay from the Bank first',
+    run: (h) => {
+      const c = h.sim.career;
+      // read through functions: expect() narrows plain property reads to the value it just checked
+      const W = () => c.cleanCash;
+      const B = () => c.bankCash;
+      const wallet = W();
+      expect(wallet > 1000 && B() === 0, `new career should carry its cash: wallet ${wallet}, bank ${B()}`);
+      const door = resolveCityPlacementVec3(h.sim.city, 'bank_counter');
+      h.press('enter_exit');
+      h.cheatTeleport(door.x, door.z + 1.5);
+      expect(h.observe().prompt?.includes('Deposit'), `bank door should offer a deposit: ${h.observe().prompt}`);
+      h.press('interact');
+      expect(W() === 0 && B() === wallet, `deposit: wallet ${W()}, bank ${B()}`);
+      h.press('interact');
+      expect(W() === 1000 && B() === wallet - 1000, `withdraw: wallet ${W()}, bank ${B()}`);
+      // clean payments come out of the Bank first, then the Wallet, and say so
+      const bank = B();
+      expect(payClean(c, 500) === 'Bank' && B() === bank - 500 && W() === 1000, 'a small payment should come from the Bank');
+      expect(payClean(c, B() + 400) === 'Bank + Wallet' && B() === 0 && W() === 600, 'the rest should come from the Wallet');
+      expect(payClean(c, 5000) === null && W() === 600, 'a payment you cannot cover changes nothing');
+    },
+  },
+  {
+    name: 'cash: dirty cash stashed at the hideout survives a bust; dirty cash on you does not',
+    run: (h) => {
+      const c = h.sim.career;
+      h.press('enter_exit');
+      arrived(h, 'hideout');
+      const carried = c.dirtyCash;
+      expect(h.observe().prompt?.includes('Stash'), `hideout should offer to stash: ${h.observe().prompt}`);
+      h.press('interact');
+      expect(c.dirtyCash === 0 && c.hideoutDirtyCash === carried, `stash: on you ${c.dirtyCash}, stashed ${c.hideoutDirtyCash}`);
+      h.cheatCash(undefined, 700); // fresh dirty cash on you, e.g. from a heist
+      const cop = h.sim.agents.find((a) => a.isPolice && a.alive);
+      expect(cop, 'no police on patrol');
+      h.cheatHeat(1);
+      for (let i = 0; i < 12 && c.dirtyCash > 0; i++) {
+        h.cheatTeleport(cop.pos.x + 2, cop.pos.z); // stand beside the cop until the box-in completes
+        h.wait(0.5);
+      }
+      expect(h.observe().events.some((e) => e.includes('BUSTED')), `expected a bust: ${h.observe().events}`);
+      expect(c.dirtyCash === 0, `dirty cash on you should be seized, ${c.dirtyCash} left`);
+      expect(c.hideoutDirtyCash === carried, `the stash should survive the bust: ${c.hideoutDirtyCash} of ${carried}`);
+    },
+  },
+  {
+    name: 'cash: an old save loads with its cash on you and an empty Bank and stash',
+    run: () => {
+      const g = globalThis as { localStorage?: unknown };
+      const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: { getItem: (k: string) => (k.includes('legacy') ? null : JSON.stringify({ cleanCash: 9000, dirtyCash: 1200, week: 2 })), setItem: () => {} },
+      });
+      try {
+        const loaded = loadCareerFromStorage(1);
+        expect(loaded.cleanCash === 9000 && loaded.dirtyCash === 1200 && loaded.week === 2, `old balances should carry over: ${JSON.stringify(loaded).slice(0, 120)}`);
+        expect(loaded.bankCash === 0 && loaded.hideoutDirtyCash === 0, `new pockets should start empty: bank ${loaded.bankCash}, stash ${loaded.hideoutDirtyCash}`);
+      } finally {
+        if (real) Object.defineProperty(globalThis, 'localStorage', real);
+        else delete g.localStorage;
+      }
+    },
+  },
+  {
+    name: 'hideout: dirty cash stacks carried into Bay 1 go into the stash',
     run: (h) => {
       h.press('enter_exit');
       h.cheatGiveItem('cash_dirty');
       arrived(h, 'hideout');
-      const before = h.sim.career.dirtyCash;
+      const onYou = h.sim.career.dirtyCash;
+      const stash = h.sim.career.hideoutDirtyCash;
       h.press('interact');
-      expect(h.sim.career.dirtyCash === before + 5000, `hideout banked ${h.sim.career.dirtyCash - before}`);
+      expect(h.sim.career.hideoutDirtyCash === stash + 5000 && h.sim.career.dirtyCash === onYou, `stash +${h.sim.career.hideoutDirtyCash - stash}, on you +${h.sim.career.dirtyCash - onYou}`);
     },
   },
   {
