@@ -614,10 +614,11 @@ export class FeedbackFx {
       if (tween) {
         const t = (simSec - tween.t0) / tween.dur;
         const hiddenHeldPistol = item.kind === 'sidearm' && !!holder && !visible;
-        if (t >= 1 || t < 0 || hiddenHeldPistol || (tween.fromRotation && (!inHand || holder.aiming))) {
+        if (t >= 1 || t < 0 || hiddenHeldPistol || (tween.fromRotation && !inHand)) {
           this.tweens.delete(item.id);
           rig.root.scale.set(1, 1, 1);
         } else if (tween.fromRotation) {
+          // Follow the live hand pose so raising the pistol during retrieval keeps the same transfer.
           const k = t * t * (3 - 2 * t);
           rig.root.position.lerpVectors(tween.from, rig.root.position, k).addScaledVector(this.up, Math.sin(k * Math.PI) * tween.arc);
           rig.root.quaternion.slerp(tween.fromRotation, 1 - k);
