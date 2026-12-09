@@ -34,7 +34,7 @@ const RING_LIFE_SEC = 0.55;
 const SLOT_FLASH_SEC = 1.8;
 const BILL_COUNT = 14;
 const WORLD_BILLS = 8;
-const DROP_SEC = 1.0;
+const DROP_SEC = 1.6; // a beat in the hold as the doors open, then out and round onto the bay
 const DROP_STAY_SEC = 6;
 /** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
 const BULK_CARRY_FWD = 0.54;
@@ -784,9 +784,9 @@ export class FeedbackFx {
     n = Math.max(1, n);
     if (vrig.cargoStyle === 'doors') {
       const row = Math.floor(i / 2);
-      const half = (b.max.x - b.min.x) * 0.5;
       // a lone load sits centred on the hold floor (framed square in the doorway); two-abreast once there are more
-      const x = n === 1 ? 0 : (i % 2 === 0 ? -1 : 1) * (half + 0.02);
+      // snapped to its painted bay: slots fill left then right, row by row from the doors
+      const x = (i % 2 === 0 ? -1 : 1) * 0.47;
       out.set(x, -b.min.y, -b.min.z + row * (b.max.z - b.min.z + 0.05));
     } else {
       out.set((i - (n - 1) / 2) * 0.42, 0.04 - b.max.y, -b.min.z);
@@ -969,8 +969,9 @@ export class FeedbackFx {
       }
       const t = age / DROP_SEC;
       if (t < 1) {
-        // swing out of the doorway and round the rear corner (quadratic curve through a point behind the corner)
-        const e = easeInOut(t);
+        // sit in its slot for a beat while the doors swing open, then swing out of the doorway and round the
+        // rear corner onto the bay (quadratic curve through a point behind the corner)
+        const e = easeInOut(Math.max(0, (t - 0.25) / 0.75));
         const fx = d.from.x - d.base.x;
         const fz = d.from.z - d.base.z;
         const tx = d.to.x - d.base.x;
@@ -1004,7 +1005,7 @@ export class FeedbackFx {
       const out = lt > DROP_STAY_SEC ? Math.max(0.01, 1 - (lt - DROP_STAY_SEC) / 0.4) : 1;
       d.obj.scale.set(out / Math.sqrt(sq), sq * out, out / Math.sqrt(sq));
       // a brief green "done" ring round the delivered load, gone within a second so it never reads as a new pickup
-      if (d.zone && lt < 1.0) {
+      if (d.zone && !d.vehId && lt < 1.0) { // a van's load already has its bay outline: one marker at a time
         const zt = lt / 1.0;
         this.zoneMesh.visible = true;
         this.zoneMesh.position.set(d.to.x, d.zone.y + 0.02, d.to.z);

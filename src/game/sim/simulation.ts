@@ -1562,6 +1562,9 @@ export class GameSimulation {
             : trunkCar.trunkSlots.length > 0
               ? 'Unload'
               : `Close ${trunkCar.label} Trunk`;
+        // loaded and hands free: the next step is the driver's seat; taking the load back out is the side option
+        if (!inHand && trunkCar.trunkOpen && trunkCar.trunkSlots.length > 0 && !trunkCar.driverId)
+          return `[F] Get in and drive · [E] Unload (${trunkCar.trunkSlots.length}/${spec.trunkCapacity})`;
         return `[E] ${action} (${trunkCar.trunkSlots.length}/${spec.trunkCapacity})`;
       }
       for (const hn of this.city.heistNodes) {

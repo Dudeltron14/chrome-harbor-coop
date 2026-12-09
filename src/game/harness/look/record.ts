@@ -174,9 +174,9 @@ async function freight(d: Driver): Promise<string[]> {
   // the load comes out once the van has stopped in the bay
   for (let i = 0; i < 60 && (await obs()).wallet.clean <= before; i++) await d.wait(0.1);
   await d.caption('Delivered at the docks');
-  await d.wait(0.35);
+  await d.wait(0.8);
   await d.still('unloading'); // the load comes out of the hold; the payout fires as it touches down
-  await d.wait(0.85);
+  await d.wait(1.15);
   await d.still('payout_burst');
   await d.wait(0.6);
   await d.still('payout');
