@@ -1,4 +1,6 @@
+import { resolveCityPlacementVec3 } from '../data/sites';
 import { CITY_CONFIG } from '../data/cityConfig';
+import { LITTER_PLACEMENTS } from '../data/placements';
 import { GANGS, PLAYER_CREW_COLORS, RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
 import type {
   ActiveHeistProgress,
@@ -90,7 +92,6 @@ export interface SimSnapshot {
 }
 
 const HIDEOUT_BAY_ID = 'bldg_hideout_bay1';
-const FENCE_ID = 'bldg_fence';
 const LOCAL_AGENT_ID = 'local_runner';
 /** 9mm sidearm: seconds between shots, damage per hit (bots have 100 HP), max range in metres */
 const SIDEARM_COOLDOWN_SEC = 0.3;
@@ -101,19 +102,9 @@ const CHOP_SHOP_COOLDOWN_SEC = 90;
 const CHOP_PAY_CLEAN = 150;
 const CHOP_PAY_DIRTY = 350;
 /** Loose e-waste scattered around the city and Outskirts; scoop with a Community Service bag from City Hall. */
-const LITTER_SPOTS = [
-  { x: -16, z: 42 },
-  { x: -42, z: 18 },
-  { x: 18, z: -38 },
-  { x: -64, z: 116 },
-  { x: 34, z: 118 },
-  { x: -11, z: -76 },
-  { x: -11, z: 6 },
-  { x: 27, z: 62 },
-];
 
 export class GameSimulation {
-  public readonly city: CityConfig = CITY_CONFIG;
+  public readonly city: CityConfig;
   public readonly staticColliders: SolidBox[];
   /** Static colliders plus deck and bridge floor slabs: everything a bullet can hit that never moves */
   private readonly shotColliders: SolidBox[];
@@ -141,7 +132,8 @@ export class GameSimulation {
   private chopShopCooldownSec = 0;
   private freightJobIdx = 0;
 
-  constructor(roomId = 'harbor-heat-01', wsUrl?: string) {
+  constructor(roomId = 'harbor-heat-01', wsUrl?: string, city = CITY_CONFIG) {
+    this.city = city;
     this.staticColliders = buildSolidColliders(this.city);
     this.shotColliders = [...this.staticColliders, ...buildShotFloorBoxes(this.city)];
     this.spatialReport = validateCitySpatialInvariants(this.city);
@@ -420,7 +412,7 @@ export class GameSimulation {
       trunkSlots: [],
       color: 0xe2e8f0,
       accentColor: 0x22c55e,
-      pos: { x: 120, y: 0, z: 124 },
+      pos: resolveCityPlacementVec3(this.city, 'fleet_outskirts'),
       vel: { x: 0, y: 0, z: 0 },
       yaw: Math.PI,
       pitch: 0,
@@ -441,7 +433,7 @@ export class GameSimulation {
       sirenActive: false,
       airTime: 0,
       lastLaunchPos: null,
-      lastSafePos: { x: 120, y: 0, z: 124 },
+      lastSafePos: resolveCityPlacementVec3(this.city, 'fleet_outskirts'),
       lastSafeYaw: Math.PI,
       impactFlash: 0,
     };
@@ -639,9 +631,8 @@ export class GameSimulation {
     giveItemToAgent(localAgent, pistol);
 
     // World E-Waste Scrap Bags around City & Outskirts
-    const litterCoords = LITTER_SPOTS;
-    for (const lc of litterCoords) {
-      const bag = createItem('garbage_bag', { x: lc.x, y: 0.2, z: lc.z });
+    for (const feature of LITTER_PLACEMENTS) {
+      const bag = createItem('garbage_bag', resolveCityPlacementVec3(this.city, feature));
       bag.trashCount = 1;
       this.items.push(bag);
     }
@@ -852,13 +843,13 @@ export class GameSimulation {
         if (cop) {
           cop.alive = true;
           cop.health = 100;
-          cop.pos = { x: -120, y: 0, z: -6 };
+          cop.pos = resolveCityPlacementVec3(this.city, 'precinct_return');
           const cruiser = this.vehicles.find((v) => v.archetype === 'police' && !v.driverId);
           if (cruiser) {
             cruiser.driverId = cop.id;
             cruiser.health = cruiser.maxHealth;
             cruiser.disabled = false;
-            cruiser.pos = { x: -120, y: 0, z: -6 };
+            cruiser.pos = resolveCityPlacementVec3(this.city, 'precinct_return');
             cop.vehicleId = cruiser.id;
           }
         }
@@ -884,9 +875,8 @@ export class GameSimulation {
       (it) => it.kind === 'garbage_bag' && !it.holderId && !it.consumed && (it.trashCount ?? 0) > 0
     ).length;
     if (activeLitter < 3) {
-      const spots = LITTER_SPOTS;
-      const pick = spots[Math.floor(this.elapsedSec) % spots.length];
-      const bag = createItem('garbage_bag', { x: pick.x, y: 0.2, z: pick.z });
+      const feature = LITTER_PLACEMENTS[Math.floor(this.elapsedSec) % LITTER_PLACEMENTS.length];
+      const bag = createItem('garbage_bag', resolveCityPlacementVec3(this.city, feature));
       bag.trashCount = 1;
       this.items.push(bag);
     }
@@ -1059,7 +1049,7 @@ export class GameSimulation {
         // Eject player right here at Outskirts Chop Shop FIRST
         tryToggleEnterExitVehicle(local, this.vehicles);
         // Recycle stolen burner back to city & keep isStolen=true (repeatable, gated by CHOP_SHOP_COOLDOWN_SEC)
-        lv.pos = { x: -14, y: 0, z: -102 };
+        lv.pos = resolveCityPlacementVec3(this.city, 'spawn_burner_1');
         lv.vel = { x: 0, y: 0, z: 0 };
         lv.health = lv.maxHealth;
         lv.disabled = false;
@@ -1226,7 +1216,7 @@ export class GameSimulation {
     }
 
     // 6b. Sell goods to the Chrome Alley Fence
-    if (local.insideBuildingId === FENCE_ID) {
+    if (local.insideBuildingId === this.city.placements.fence?.siteId) {
       const res = cashInCarriedItems(local, this.items, ['cyber_stash']);
       if (res.total > 0) {
         this.career.dirtyCash += res.total;
@@ -1332,7 +1322,7 @@ export class GameSimulation {
         if (it) it.consumed = true;
       }
       lv.trunkSlots = [];
-      lv.pos = { x: -54, y: 0, z: 134 };
+      lv.pos = resolveCityPlacementVec3(this.city, 'hideout_vehicle_return');
       lv.vel = { x: 0, y: 0, z: 0 };
       lv.yaw = Math.PI;
       lv.health = lv.maxHealth;
@@ -1350,7 +1340,7 @@ export class GameSimulation {
           searchedNearbyCount++;
         }
       }
-      local.pos = { x: -54, y: 0, z: 146 };
+      local.pos = resolveCityPlacementVec3(this.city, 'hideout_agent_return');
     }
 
     this.career.heat = 0;
@@ -1513,7 +1503,7 @@ export class GameSimulation {
       return '[U] Open Hideout Shop, Racks & Freight Dispatch Terminal';
     }
 
-    if (local.insideBuildingId === FENCE_ID) {
+    if (local.insideBuildingId === this.city.placements.fence?.siteId) {
       return this.isHoldingKind(local, 'cyber_stash') ? '[E] Sell goods to the Fence (Dirty Cash)' : 'FENCE: bring Cyber-Tech Stash Crates to sell';
     }
 

@@ -1,3 +1,4 @@
+import { resolveCityPlacementVec3 } from '../data/sites';
 import type {
   ActiveRaidState,
   AgentState,
@@ -89,7 +90,7 @@ export function computeBotVehicleInput(
   if (bot.isFleetDriver) {
     bot.botState = 'freight_route';
     const goingNorth = Math.floor(elapsedSec / 28) % 2 === 0;
-    const goal = goingNorth ? { x: 120, y: 0, z: 12 } : { x: 120, y: 0, z: 124 };
+    const goal = resolveCityPlacementVec3(city, goingNorth ? 'fleet_city' : 'fleet_outskirts');
     return followRoadGraphToward(city, vehicle, goal, 16.5, false, blockedBridgeIds);
   }
 

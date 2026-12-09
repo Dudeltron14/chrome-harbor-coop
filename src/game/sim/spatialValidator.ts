@@ -1,4 +1,6 @@
 import type { CityConfig, SpatialIssue, SpatialValidationReport } from '../data/types';
+import { findPlacement } from '../data/sites';
+import { findConnectedRoadPath } from './pathfinding';
 import { buildSolidColliders, querySupportSurface, sampleRampSurface } from './math';
 
 const TOLERANCE = 0.025;
@@ -33,6 +35,17 @@ function boxesOverlapXZ(
 export function validateCitySpatialInvariants(city: CityConfig): SpatialValidationReport {
   const issues: SpatialIssue[] = [];
   let checkedInteriors = 0;
+
+  for (const [feature, placement] of Object.entries(city.placements)) {
+    if (!findPlacement(city.sites, placement)) {
+      issues.push({
+        severity: 'error',
+        code: 'INVALID_PLACEMENT',
+        entityId: feature,
+        message: `Placement ${feature} references missing Site/node ${placement.siteId}/${placement.nodeId}`,
+      });
+    }
+  }
 
   // 1. Buildings flush at baseY=0, non-overlapping, clear of roads & canal
   for (let i = 0; i < city.buildings.length; i++) {
@@ -104,6 +117,38 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
 
   // 4. Ramps
   const colliders = buildSolidColliders(city);
+  const roadOrigin = city.roadGraph[0];
+  for (const site of city.sites) {
+    for (const [nodeId, node] of Object.entries(site.nodes)) {
+      if (!node.approach) continue;
+      const road = city.roadGraph.find(({ id }) => id === node.approach?.roadNodeId);
+      const roadPoint = road && { x: road.x, y: 0, z: road.z };
+      if (!roadPoint || !roadOrigin || !findConnectedRoadPath(city, { ...roadOrigin, y: 0 }, roadPoint)) {
+        issues.push({ severity: 'error', code: 'SITE_ENTRY_UNREACHABLE', entityId: site.id, message: `${nodeId} has no connected road approach` });
+        continue;
+      }
+      const points = [roadPoint, ...node.approach.via, { x: node.x, y: node.baseY, z: node.z }];
+      let blocked = false;
+      for (let i = 1; i < points.length && !blocked; i++) {
+        const start = points[i - 1];
+        const end = points[i];
+        const samples = Math.max(1, Math.ceil(Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) / 0.25));
+        for (let step = 0; step <= samples && !blocked; step++) {
+          const t = step / samples;
+          const x = start.x + (end.x - start.x) * t;
+          const y = start.y + (end.y - start.y) * t;
+          const z = start.z + (end.z - start.z) * t;
+          const support = querySupportSurface(city, x, z, y + 0.2);
+          blocked = support.isWater || Math.abs(support.y - y) > 0.25 ||
+            colliders.some((box) => y + 1.8 > box.minY && y + 0.05 < box.maxY &&
+              x >= box.minX - 0.3 && x <= box.maxX + 0.3 && z >= box.minZ - 0.3 && z <= box.maxZ + 0.3);
+        }
+      }
+      if (blocked) {
+        issues.push({ severity: 'error', code: 'SITE_ENTRY_BLOCKED', entityId: site.id, message: `${nodeId} approach lacks clearance or support` });
+      }
+    }
+  }
   for (const r of city.ramps) {
     const entryX = r.x - r.dirX * (r.length * 0.5 + 0.1);
     const entryZ = r.z - r.dirZ * (r.length * 0.5 + 0.1);

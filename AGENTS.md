@@ -38,6 +38,8 @@
    - `main` is branch-protected. Always work on a feature branch (e.g., `feat/m1-cyberpunk-retheme`, `fix/plane-cargo-balance`) and open a Pull Request.
 5. **No Secrets or Local Machine Paths:**
    - Never commit `.env` files, tokens, or `file:///C:/Users/...` paths.
+6. **Place Gameplay Features by Site ID:**
+   - Resolve gameplay locations through explicit Placements that reference a Site ID and a named Site node. Keep authored world positions in map data. Apply this to new placements and migrate existing positions as part of issue #40. See `docs/MAP_SPEC.md`.
 
 ---
 
@@ -101,7 +103,7 @@ src/
 These rules override generic agent skills (e.g. `domain-modeling`, `grill-with-docs`) that default to a `docs/adr/NNNN-slug.md` layout.
 
 - **ADRs live in ONE file:** `docs/DESIGN_DECISIONS.md`. Do **not** create a `docs/adr/` directory or per-decision ADR files.
-- **Numbering:** Append new decisions at the end as `## ADR-0NN: <Title>`, incrementing from the highest existing number (next is **ADR-014**). Never renumber existing ADRs.
+- **Numbering:** Append new decisions at the end as `## ADR-0NN: <Title>`, incrementing from the highest existing number (next is **ADR-017**). Never renumber existing ADRs.
 - **Format:** Match existing entries — `- **Status:**` (`Proposed` until the crew agrees, then `Locked`), `- **Decision:**`, and `- **Rationale:**`; add `- **Considered Options:**` only when rejected alternatives are worth remembering. Separate entries with `---`.
 - **Changing a Locked ADR:** Do not delete or silently rewrite it. Add a new ADR that supersedes it, and mark the old one `- **Status:** Superseded by ADR-0NN`.
 - **Glossary:** Domain terms (e.g. Clean vs. Dirty Cash, Front Shop, Hideout Bay, Gantry, Dead-Drop) go in a single root `GLOSSARY.md`, created lazily when the first term is resolved. Definitions only — no implementation details.
