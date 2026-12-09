@@ -602,7 +602,6 @@ export class FeedbackFx {
       let glow = 0;
       const holder = item.holderId ? agents.get(item.holderId) : undefined;
       const inHand = item.kind === 'sidearm' && holder?.slots[holder.activeSlot] === item.id && !holder.vehicleId && visible;
-      if (!item.inVehicleTrunkId) setDrawOnTop(rig.root, false);
       if (item.inVehicleTrunkId) {
         const vrig = vehicleRigs.get(item.inVehicleTrunkId);
         const veh = vehicles.get(item.inVehicleTrunkId);
@@ -614,9 +613,6 @@ export class FeedbackFx {
           const open = trunkIsOpen(vrig);
           visible = vrig.root.visible && open;
           placed = true;
-          // The hold is a painted interior on a solid body, so a load sitting "inside" is hidden by the body.
-          // While the doors are open, draw it over the body so it reads in the doorway (closed doors hide it).
-          setDrawOnTop(rig.root, open);
           // under the cargo lamp the load stays a touch lit while the doors are open
           if (open) glow = 0.05;
         }
@@ -1303,18 +1299,6 @@ export class FeedbackFx {
 }
 
 /** The freight / job pad a load was set down on (its ring flares gold), if any. */
-/** Draws an object over everything (no depth test) while `on`; restores normal depth testing when off. */
-function setDrawOnTop(root: THREE.Object3D, on: boolean): void {
-  if (!!root.userData.onTop === on) return;
-  root.userData.onTop = on;
-  root.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    mesh.renderOrder = on ? 8 : 0;
-    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.depthTest = !on;
-  });
-}
-
 function dropZoneNear(p: THREE.Vector3): Drop['zone'] {
   let zone: Drop['zone'] = null;
   let best = Infinity;
