@@ -352,7 +352,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'camera: on-foot and aim lens ride the right shoulder',
+    name: 'camera: walking stays near center and aiming rides the right shoulder',
     run: (h) => {
       const rig = new CameraRig(16 / 9);
       const me = { ...h.sim.getLocalAgent(), pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, vehicleId: null, insideBuildingId: null, pitch: 0 };
@@ -362,7 +362,7 @@ const scenarios: Scenario[] = [
           for (let i = 0; i < 120; i++) rig.update(agent, null, h.sim.vehicles[0], 1 / 60);
           const c = rig.camera.position;
           const right = -c.x * Math.cos(yaw) + c.z * Math.sin(yaw); // lens offset along the player's right-hand side
-          expect(right > 0.5, `yaw ${yaw.toFixed(1)} aiming=${aiming}: lens should be over the right shoulder (offset ${right.toFixed(2)} m)`);
+          expect(aiming ? right > 0.5 : right > 0 && right < 0.5, `yaw ${yaw.toFixed(1)} aiming=${aiming}: unexpected lens offset ${right.toFixed(2)} m`);
         }
       }
     },
@@ -444,14 +444,21 @@ const scenarios: Scenario[] = [
 
       const free = new CameraRig(16 / 9);
       free.setCollisionWorld(world);
-      vehicles.push({ ...car, pos: { x: 0, y: 0, z: -4.5 } });
       settle(free, { ...me, aiming: false }, 60);
-      expect(Math.abs(lensRight(free) - 0.75) < 0.2, `a car straight ahead should preserve the walking view (x ${lensRight(free).toFixed(2)})`);
-      expect(!free.occludingVehicleIds.has(car.id), 'the car ahead should stay visible');
+      const normalPosition = free.camera.position.clone();
+      const normalRotation = free.camera.quaternion.clone();
+      const truck = { ...car, archetype: 'truck' as const, ownerId: me.id, yaw: Math.PI };
+      vehicles.push({ ...truck, trunkOpen: true, pos: { x: 0, y: 0, z: -7 } });
+      settle(free, { ...me, aiming: false }, 120);
+      expect(free.camera.position.distanceTo(normalPosition) < 0.2 && free.camera.quaternion.angleTo(normalRotation) < 0.03, 'an open truck ahead should preserve the walking view until the player reaches it');
+      vehicles[0] = { ...truck, trunkOpen: false, pos: { x: 0, y: 0, z: -4.45 } };
+      settle(free, { ...me, aiming: false }, 120);
+      expect(free.camera.position.distanceTo(normalPosition) < 0.2, 'a closed truck should preserve the walking view up close');
+      expect(!free.occludingVehicleIds.has(car.id), 'the truck ahead should stay visible');
 
       vehicles[0] = car;
       settle(free, { ...me, aiming: false }, 120);
-      expect(lensRight(free) < 0, `a car on the right should move the free lens left (x ${lensRight(free).toFixed(2)})`);
+      expect(lensRight(free) >= 0 && lensRight(free) < 0.5, `walking beside a car should stay near center (x ${lensRight(free).toFixed(2)})`);
       settle(free, { ...me, aiming: true }, 120);
       expect(lensRight(free) > 0.5, `aiming should move the lens back over the right shoulder (x ${lensRight(free).toFixed(2)})`);
 
