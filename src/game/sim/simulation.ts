@@ -1505,7 +1505,7 @@ export class GameSimulation {
             (it.holderId === local.id || (lv && it.inVehicleTrunkId === lv.id))
         );
         // #72: on foot at the drop-off, a pallet left in a stopped van parked close by still unloads
-        const parked = !pallet && !lv && fj.pickedUp && dropoff ? this.parkedFreightNearDropoff(dropoff) : null;
+        const parked = !pallet && !lv && fj.pickedUp && dropoff ? this.parkedFreightNearDropoff(local, dropoff) : null;
         if (!fj.pickedUp && pallet) {
           fj.pickedUp = true;
           if (dropoff) this.career.pinnedWaypoint = { label: `DELIVER: ${dropoff.name}`, x: dropoff.x, z: dropoff.z };
@@ -1618,15 +1618,21 @@ export class GameSimulation {
   /** How far from the drop-off ring a parked van can stand and still be unloaded on foot (#72) */
   private static readonly UNLOAD_REACH = 8;
 
-  /** The job's pallet in the hold of a stopped vehicle parked within reach of the drop-off (#72) */
-  private parkedFreightNearDropoff(dropoff: { x: number; z: number; radius: number }): { pallet: ItemEntity; vehicle: VehicleState } | null {
+  /** This job's pallet (bound for this drop-off) in the hold of your own vehicle, stopped within reach of it (#72) */
+  private parkedFreightNearDropoff(local: AgentState, dropoff: { id: string; x: number; z: number; radius: number }): { pallet: ItemEntity; vehicle: VehicleState } | null {
     for (const it of this.items) {
-      if (it.kind !== 'freight_pallet' || it.consumed || !it.inVehicleTrunkId) continue;
+      if (!this.isJobPalletInVan(it, dropoff.id)) continue;
       const v = this.vehicles.find((veh) => veh.id === it.inVehicleTrunkId);
-      if (!v || v.driverId || Math.abs(v.speed) >= 1.2) continue;
+      // only your own van: a crewmate's parked van never unloads into your payout
+      if (!v || v.ownerId !== local.id || v.driverId || Math.abs(v.speed) >= 1.2) continue;
       if (distXZ(v.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + GameSimulation.UNLOAD_REACH) return { pallet: it, vehicle: v };
     }
     return null;
+  }
+
+  /** A live freight pallet in a vehicle hold, bound for this drop-off (not one left over from a dropped contract) */
+  private isJobPalletInVan(it: ItemEntity, dropoffId: string): boolean {
+    return it.kind === 'freight_pallet' && !it.consumed && !!it.inVehicleTrunkId && it.freightTargetNodeId === dropoffId;
   }
 
   /** On foot at the drop-off while the job's pallet is still in a van too far away to unload (#72) */
@@ -1636,7 +1642,8 @@ export class GameSimulation {
     const dropoff = this.city.freightNodes.find((n) => n.id === fj.dropoffNodeId);
     if (!dropoff || distXZ(local.pos, { x: dropoff.x, y: 0, z: dropoff.z }) >= dropoff.radius + 2.5) return null;
     if (this.items.some((it) => it.kind === 'freight_pallet' && !it.consumed && it.holderId === local.id)) return null;
-    if (!this.items.some((it) => it.kind === 'freight_pallet' && !it.consumed && it.inVehicleTrunkId)) return null;
+    const mine = (it: ItemEntity) => this.vehicles.some((v) => v.id === it.inVehicleTrunkId && v.ownerId === local.id);
+    if (!this.items.some((it) => this.isJobPalletInVan(it, dropoff.id) && mine(it))) return null;
     return 'The pallet is still in your van · drive it onto the dock, or carry it here from the rear doors [E]';
   }
 

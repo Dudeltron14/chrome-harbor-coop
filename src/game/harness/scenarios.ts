@@ -255,7 +255,13 @@ const scenarios: Scenario[] = [
       h.wait(2);
       expect(Math.hypot(van().pos.x - dropoff.x, van().pos.z - dropoff.z) > dropoff.radius + 2.5, 'the van should be parked outside the ring');
       h.press('enter_exit');
+      // 3. someone else's van never unloads into your payout
+      const me = h.sim.getLocalAgent().id;
+      van().ownerId = 'crew_someone_else';
       arrived(h, 'job', { radius: 1 });
+      h.wait(3);
+      expect(h.sim.career.cleanCash === before && van().trunkSlots.length === 1, "someone else's parked van must not unload into your payout");
+      van().ownerId = me; // your own van again: now it unloads
       h.wait(3);
       expect(van().trunkOpen && van().trunkSlots.length === 0, 'the parked van should open its doors and unload');
       expect(h.sim.career.cleanCash > before, 'no freight payout from the parked van');
