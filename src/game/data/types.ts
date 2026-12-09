@@ -447,8 +447,14 @@ export interface CareerEconomyState {
   dayTimeSec: number;
   dayLengthSec: number;
   clockPausedInOutskirts: boolean;
+  /** Wallet: clean cash on you (can be robbed) */
   cleanCash: number;
+  /** Bank: clean cash kept safe from robbery, busts and raids */
+  bankCash: number;
+  /** Dirty cash on you (seized in a bust) */
   dirtyCash: number;
+  /** Dirty cash left at your hideout */
+  hideoutDirtyCash: number;
   loanSharkDebt: number;
   dailyRent: number;
   realEstateTier: 1 | 2 | 3; // 1=Outskirts Garage, 2=Waterfront Depot, 3=Hillside Estate

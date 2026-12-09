@@ -167,6 +167,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       onRepairRespray: () => sim.hideoutRepairAndRespray(),
       onEquipRamBumper: () => sim.hideoutEquipRamBumper(),
       onPayDebt: () => sim.payDebt(),
+      onTakeStash: () => sim.hideoutTakeStash(),
       onEndDay: () => sim.hideoutEndDayAndPayRent(),
     },
     showDebug
