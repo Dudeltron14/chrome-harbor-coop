@@ -34,6 +34,9 @@ const FOCUS_SHIFT = 1.0;
 const FOCUS_RAISE = 0.7;
 const FOCUS_BACK = 0.9;
 const FOCUS_AIM = 0.6;
+/** Carry framing (metres): sideways slide and extra boom length while the player carries a pallet. */
+const CARRY_SHIFT = 2.2;
+const CARRY_BACK = 0.5;
 /**
  * A wall closer than this (metres) beside the player puts the lens on the open-side shoulder, tucked in close
  * behind the player (WALL_TUCK metres less shoulder offset), with the aim turned ~12 degrees away from the
@@ -141,6 +144,10 @@ export class CameraRig {
   private footProbe = new THREE.Vector3();
   /** Smoothed 0..1 weight of the over-the-shoulder interest framing and its smoothed target point. */
   private focusK = 0;
+  /** Set per frame by the game: the local player is carrying bulk cargo (a pallet) in front of them. */
+  public carryingBulk = false;
+  /** Smoothed 0..1 weight of the carry framing: the lens swings out to a three-quarter view of the load. */
+  private carryK = 0;
   private focusPos = new THREE.Vector3();
   /** World-space interest point the on-foot lens frames beside the player (set per frame by the game, or null). */
   public focusPoint: THREE.Vector3 | null = null;
@@ -472,8 +479,10 @@ export class CameraRig {
     // The player's right-hand side (see stepAgentOnFoot): shoulder +1 is the right shoulder.
     const rx = -Math.cos(yaw);
     const rz = Math.sin(yaw);
-    const freeRight = (FOOT_BOOM_RIGHT + this.focusK * FOCUS_SHIFT - this.wallK * WALL_TUCK) * this.footShoulderK + this.nearCarShift;
-    const freeBack = FOOT_BOOM_BACK + this.focusK * FOCUS_BACK + (this.nearCarRaise / NEAR_CAR_RAISE) * NEAR_CAR_BACK;
+    // Carrying a pallet: from straight behind, the body hides the load, so the lens swings out to the shoulder side
+    // for a three-quarter view of the load and the braced stance.
+    const freeRight = (FOOT_BOOM_RIGHT + this.focusK * FOCUS_SHIFT + this.carryK * CARRY_SHIFT - this.wallK * WALL_TUCK) * this.footShoulderK + this.nearCarShift;
+    const freeBack = FOOT_BOOM_BACK + this.focusK * FOCUS_BACK + this.carryK * CARRY_BACK + (this.nearCarRaise / NEAR_CAR_RAISE) * NEAR_CAR_BACK;
     const right = freeRight + (AIM_BOOM_RIGHT - freeRight) * this.aimK;
     const back = freeBack + (AIM_BOOM_BACK - freeBack) * this.aimK;
     return out.set(agent.pos.x - fx * back + rx * right, agent.pos.y + height, agent.pos.z - fz * back + rz * right);
@@ -546,6 +555,7 @@ export class CameraRig {
     const ease = (rate: number, continuous: boolean) => (continuous ? 1 - Math.exp(-rate * dt) : 1);
     const targetPos = this.footTargetPos;
     const targetLook = this.footTargetLook;
+    this.carryK += ((this.carryingBulk ? 1 : 0) - this.carryK) * (1 - Math.exp(-6 * dt));
 
     // 1. Trunk loading shot
     const aimWanted = Boolean(agent.aiming);

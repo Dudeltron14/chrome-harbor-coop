@@ -333,6 +333,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         agentRigs.set(a.id, rig);
       }
       const held = a.slots[a.activeSlot];
+      if (a.isLocal) cameraRig.carryingBulk = held !== null && bulkIds.has(held);
       syncAgentRig(rig, a, cameraRig.hidesLocalBody, held !== null && bulkIds.has(held), gunFx.gunPose(a, snap, sim.elapsedSec));
       // In the loading shot the player stands between the lens and the hold: thin them so the cargo reads.
       // In the loading shot, once the load is in, the player steps out of the picture so the hold reads clearly.
