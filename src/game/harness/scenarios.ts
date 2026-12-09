@@ -2,6 +2,10 @@ import { CameraRig } from '../render/cameraRig';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
 import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
+import { CITY_CONFIG } from '../data/cityConfig';
+import { GameSimulation } from '../sim/simulation';
+import { validateCitySpatialInvariants } from '../sim/spatialValidator';
+import { RACK_CATALOG } from '../data/itemConfig';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -29,10 +33,66 @@ const nearestItem = (o: Obs, kind: string) => o.nearby.items.find((i) => i.kind 
 
 interface Scenario {
   name: string;
+  /** World seed; defaults to 1337. Use the seed from an issue's repro to replay it. */
+  seed?: number;
   run: (h: AgentHarness) => void;
 }
 
 const scenarios: Scenario[] = [
+  {
+    name: 'placements: spatial validation rejects blocked and disconnected entries',
+    run: (h) => {
+      const city = h.sim.city;
+      const blocked = validateCitySpatialInvariants({
+        ...city,
+        props: [...city.props, {
+          id: 'fence_approach_obstruction', kind: 'crate', width: 2, depth: 2, height: 2, color: 0, solid: true,
+          ...city.sites.find((site) => site.id === city.placements.fence.siteId)!.nodes.front_entry,
+        }],
+      });
+      expect(blocked.issues.some(({ code }) => code === 'SITE_ENTRY_BLOCKED'), 'should reject a crate in the entrance');
+      const disconnected = validateCitySpatialInvariants({
+        ...city,
+        roadGraph: city.roadGraph.map((node) => ({ ...node, neighbors: [] })),
+      });
+      expect(disconnected.issues.some(({ code }) => code === 'SITE_ENTRY_UNREACHABLE'), 'should reject a disconnected entrance');
+    },
+  },
+  {
+    name: 'placements: spatial validation rejects missing Sites and nodes',
+    run: (h) => {
+      const city = h.sim.city;
+      const report = validateCitySpatialInvariants({
+        ...city,
+        placements: {
+          ...city.placements,
+          fence: { ...city.placements.fence, nodeId: 'missing_node' },
+          spawn_police_1: { ...city.placements.spawn_police_1, siteId: 'missing_site' },
+        },
+      });
+      expect(!report.passed, 'invalid placements should fail spatial validation');
+      const invalidFeatures = report.issues.filter((issue) => issue.code === 'INVALID_PLACEMENT').map((issue) => issue.entityId);
+      expect(invalidFeatures.includes('fence') && invalidFeatures.includes('spawn_police_1'), 'report should identify both invalid placements');
+    },
+  },
+  {
+    name: 'placements: the simulation resolves features against the running map',
+    run: () => {
+      const base = CITY_CONFIG;
+      const source = base.sites.find((site) => site.id === base.placements.litter_waterfront.siteId)!.nodes.pickup;
+      const moved = { ...source, x: source.x + 3, z: source.z - 2 };
+      const city = {
+        ...base,
+        sites: [...base.sites, { id: 'scenario_litter_site', district: 'Scenario', tierHint: 'exterior' as const, nodes: { pickup: moved } }],
+        placements: { ...base.placements, litter_waterfront: { siteId: 'scenario_litter_site', nodeId: 'pickup' } },
+      };
+      const sim = new GameSimulation('scenario-running-map', undefined, city);
+      const bags = sim.items.filter((item) => item.kind === 'garbage_bag');
+      const at = (p: { x: number; z: number }) => bags.some((bag) => Math.hypot(bag.pos.x - p.x, bag.pos.z - p.z) < 0.01);
+      expect(at(moved), 'litter should spawn at the running map\'s placement');
+      expect(!at(source), 'litter should not fall back to the default Site');
+    },
+  },
   {
     name: 'boot: fresh career, spatial OK, starter kit',
     run: (h) => {
@@ -109,6 +169,93 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'hideout services: refill, repair and ram bumper only charge for real work on your own vehicle',
+    run: (h) => {
+      const cash = () => h.sim.career.cleanCash + h.sim.career.dirtyCash;
+      const lastEvent = () => h.observe().events.at(-1) ?? '';
+      const sedan = h.sim.getLocalVehicle()!;
+      const pistol = h.sim.items.find((i) => i.kind === 'sidearm' && i.holderId === h.sim.getLocalAgent().id)!;
+
+      // Pistol refill: a full magazine costs nothing; a partly empty one costs $350
+      let before = cash();
+      h.menu('buy_sidearm');
+      expect(cash() === before && lastEvent().includes('already full'), `full magazine refill: charged $${before - cash()}, "${lastEvent()}"`);
+      pistol.ammo = 5;
+      h.menu('buy_sidearm');
+      expect(cash() === before - 350 && pistol.ammo === 12, `refill should cost $350 and fill to 12, charged $${before - cash()}, ammo ${pistol.ammo}`);
+
+      // Repair & Respray: free refusal at full health, $800 when damaged
+      before = cash();
+      h.menu('repair_respray');
+      expect(cash() === before && lastEvent().includes('perfect shape'), `repair at full health: charged $${before - cash()}, "${lastEvent()}"`);
+      sedan.health = 40;
+      h.menu('repair_respray');
+      expect(cash() === before - 800 && sedan.health === sedan.maxHealth, `repair should cost $800, charged $${before - cash()}`);
+
+      // Ram bumper: your fleet's box truck is parked across the Outskirts at the freight yard, so sitting in the sedan fits nothing
+      const freightTruck = h.sim.vehicles.find((v) => v.archetype === 'truck')!;
+      before = cash();
+      h.menu('ram_bumper');
+      expect(cash() === before && !freightTruck.hasRamBumper, `ram bumper went to someone else's truck (charged $${before - cash()})`);
+      h.press('enter_exit');
+      const vanId = h.cheatGiveVehicle('van');
+      const van = h.sim.vehicles.find((v) => v.id === vanId)!;
+      h.menu('ram_bumper');
+      expect(van.hasRamBumper && cash() === before - 2500 && lastEvent().includes(van.label), `bumper should go on your parked ${van.label}: "${lastEvent()}"`);
+
+      // On foot, far from every vehicle you own: nothing to repair, nothing charged
+      sedan.health = 40;
+      const me = h.sim.getLocalAgent();
+      h.cheatTeleport(me.pos.x + 60, me.pos.z);
+      before = cash();
+      h.menu('repair_respray');
+      expect(cash() === before && sedan.health === 40, `repaired a car ${Math.round(Math.hypot(sedan.pos.x - me.pos.x, sedan.pos.z - me.pos.z))} m away`);
+    },
+  },
+  {
+    name: 'freight: a pallet in hand cannot ride in the sedan cabin',
+    run: (h) => {
+      h.menu('accept_freight');
+      expect(h.observe().job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(h.observe().job)}`);
+      arrived(h, 'job', { fast: true }); // drive the starter sedan to the pickup
+      const sedanId = h.observe().vehicle!.id;
+      h.press('enter_exit');
+      const pallet = nearestItem(h.observe(), 'freight_pallet');
+      expect(pallet, 'pallet not spawned at pickup');
+      arrived(h, pallet.id, { radius: 2 });
+      h.press('interact');
+      let o = h.observe();
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
+      expect(o.events.some((e) => e.includes('PALLET IN HAND')) && !o.events.some((e) => e.includes('PALLET LOADED')), `pickup should not claim the pallet is loaded: ${o.events}`);
+      arrived(h, sedanId, { radius: 2.5 });
+      h.press('enter_exit');
+      o = h.observe();
+      expect(o.player.mode === 'on_foot', 'should stay on foot while holding the pallet');
+      expect(o.events.some((e) => e.includes('Load it in the trunk first')), `refusal message missing: ${o.events}`);
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet should stay in hand');
+      // Walking it all the way still delivers, but for less than a trunk run would pay
+      const contract = h.sim.career.activeFreightJob!.payoutClean;
+      const before = h.sim.career.cleanCash;
+      arrived(h, 'job', { timeoutSec: 240 });
+      h.wait(0.2);
+      const paid = h.sim.career.cleanCash - before;
+      expect(paid > 0 && paid < contract * 0.8, `hand delivery should pay under 80% of $${contract}, paid $${paid}`);
+    },
+  },
+  {
+    name: 'ram: a hard crash never knocks the pistol out of the player\'s hands',
+    seed: 7, // issue #50 repro: a gang car rams the crew sedan on the way to the first freight pickup
+    run: (h) => {
+      expect(h.observe().player.hands.some((s) => s.includes('Sidearm')), 'should start holding the pistol');
+      h.menu('accept_freight');
+      arrived(h, 'job', { fast: true });
+      const o = h.observe();
+      expect((o.vehicle?.health ?? 100) < 80, `repro needs a hard crash on the way (sedan health ${o.vehicle?.health})`);
+      expect(o.player.hands.some((s) => s.includes('Sidearm')), `pistol should stay in hand: ${o.player.hands} ${o.events}`);
+      expect(!o.events.some((e) => e.includes('RAM IMPACT') && e.includes('Runner')), `player should not drop anything: ${o.events}`);
+    },
+  },
+  {
     name: 'chop shop: steal a burner, deliver it, cooldown blocks repeat',
     run: (h) => {
       h.press('enter_exit');
@@ -172,6 +319,68 @@ const scenarios: Scenario[] = [
       const before = h.sim.career.dirtyCash;
       h.press('interact');
       expect(h.sim.career.dirtyCash === before + 5000, `hideout banked ${h.sim.career.dirtyCash - before}`);
+    },
+  },
+  {
+    name: 'contracts: replacing an active job needs a second press',
+    run: (h) => {
+      h.menu('accept_freight');
+      const first = h.sim.career.activeFreightJob!;
+      h.menu('accept_freight');
+      expect(h.sim.career.activeFreightJob === first, 'one press should not replace the active job');
+      expect(h.observe().events.some((e) => e.includes('Press Accept again')), `should ask to confirm: ${h.observe().events}`);
+      h.menu('accept_freight');
+      const second = h.sim.career.activeFreightJob!;
+      expect(second !== first, 'the confirming press should replace the job');
+      // The confirmation expires: a later single press asks again
+      h.wait(10);
+      h.menu('accept_freight');
+      expect(h.sim.career.activeFreightJob === second, 'an expired confirmation should not replace the job');
+    },
+  },
+  {
+    name: 'hand-off: never offered to a hostile driver',
+    run: (h) => {
+      h.press('enter_exit');
+      const gangCar = h.sim.vehicles.find((v) => v.driverId && h.sim.agents.find((a) => a.id === v.driverId && a.isBot && !a.isPolice))!;
+      const driver = h.sim.agents.find((a) => a.id === gangCar.driverId)!;
+      const handOffPrompt = () => {
+        h.cheatTeleport(gangCar.pos.x + 3, gangCar.pos.z);
+        return h.observe().prompt ?? '';
+      };
+      expect(handOffPrompt().includes(`Hand off`), `a friendly driver should be offered the hand-off, prompt "${handOffPrompt()}"`);
+      driver.botHostileToLocal = true;
+      expect(!handOffPrompt().includes('Hand off'), `hostile driver still offered a hand-off: "${handOffPrompt()}"`);
+      h.press('hand_off');
+      expect(h.observe().player.hands.some((s) => s.includes('Sidearm')), 'the pistol should not go to a hostile driver');
+    },
+  },
+  {
+    name: 'racks: printers stop with the day clock in the Outskirts',
+    run: (h) => {
+      h.cheatCash(undefined, 20000);
+      h.menu('buy_rack:money_printer');
+      const printer = h.sim.career.racks.find((r) => r.kind === 'money_printer');
+      expect(printer, `printer not bought: ${h.observe().events}`);
+      const clockBefore = h.sim.career.dayTimeSec;
+      h.wait(145); // the issue's repro: parked at the hideout with the clock frozen
+      expect(h.sim.career.dayTimeSec === clockBefore, 'the day clock should stay paused in the Outskirts');
+      expect(printer!.outputReady === 0 && printer!.progress === 0, `printer produced while the clock was paused (ready ${printer!.outputReady}, progress ${printer!.progress.toFixed(2)})`);
+    },
+  },
+  {
+    name: 'racks: one printer over one in-game day returns roughly its price',
+    run: (h) => {
+      h.cheatCash(undefined, 20000);
+      h.menu('buy_rack:money_printer');
+      const printer = h.sim.career.racks.find((r) => r.kind === 'money_printer')!;
+      h.press('enter_exit');
+      const cityNode = h.sim.city.roadGraph.find((n) => n.zone === 'city')!;
+      h.cheatTeleport(cityNode.x, cityNode.z);
+      h.wait(h.sim.career.dayLengthSec + 1);
+      const earned = printer.outputReady * RACK_CATALOG.money_printer.yieldDirty;
+      const price = RACK_CATALOG.money_printer.costDirty;
+      expect(earned >= price * 0.8 && earned <= price * 1.2, `one day of printing made $${earned} on a $${price} printer`);
     },
   },
   {
@@ -352,7 +561,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'camera: on-foot and aim lens ride the right shoulder',
+    name: 'camera: walking stays near center and aiming rides the right shoulder',
     run: (h) => {
       const rig = new CameraRig(16 / 9);
       const me = { ...h.sim.getLocalAgent(), pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, vehicleId: null, insideBuildingId: null, pitch: 0 };
@@ -362,7 +571,7 @@ const scenarios: Scenario[] = [
           for (let i = 0; i < 120; i++) rig.update(agent, null, h.sim.vehicles[0], 1 / 60);
           const c = rig.camera.position;
           const right = -c.x * Math.cos(yaw) + c.z * Math.sin(yaw); // lens offset along the player's right-hand side
-          expect(right > 0.5, `yaw ${yaw.toFixed(1)} aiming=${aiming}: lens should be over the right shoulder (offset ${right.toFixed(2)} m)`);
+          expect(aiming ? right > 0.5 : right > 0 && right < 0.5, `yaw ${yaw.toFixed(1)} aiming=${aiming}: unexpected lens offset ${right.toFixed(2)} m`);
         }
       }
     },
@@ -370,16 +579,16 @@ const scenarios: Scenario[] = [
   {
     name: 'pistol: steep shots from above hit through the top of the head; straight-down shots too',
     run: (h) => {
-      const bot = { ...h.sim.agents.find((a) => a.isBot)!, id: 'cap_test_bot', alive: true, vehicleId: null, pos: { x: 2.5, y: 0, z: 0 } };
+      const bot = { ...h.sim.agents.find((a) => a.isBot)!, id: 'cap_test_bot', alive: true, vehicleId: null, pos: { x: 2.5, y: 0, z: 0 } }; // synthetic fixture
       const world = { colliders: [], vehicles: [], agents: [bot], ignoreAgentId: null };
       // From a deck 10 m up, 2.5 m out: the ray meets the body's side only above head height, so it must
       // enter through the top cap.
       const from = { x: 0, y: 10, z: 0 };
-      const d = { x: 2.5, y: 1.6 - 10, z: 0 };
+      const d = { x: 2.5, y: 1.6 - 10, z: 0 }; // synthetic fixture
       const n = Math.hypot(d.x, d.y, d.z);
       const hit = castRay(world, from, { x: d.x / n, y: d.y / n, z: d.z / n }, 50);
       expect(hit.kind === 'agent' && Math.abs(hit.point.y - 1.8) < 0.01, `steep shot should enter the top of the head (hit ${hit.kind} at y ${hit.point.y.toFixed(2)})`);
-      const down = castRay(world, { x: 2.5, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 50);
+      const down = castRay(world, { x: 2.5, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 50); // synthetic fixture
       expect(down.kind === 'agent', `straight-down shot onto the head should hit (hit ${down.kind})`);
     },
   },
@@ -429,26 +638,38 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'camera: aiming beside a parked car keeps the lens on the same shoulder',
+    name: 'camera: approaching a parked car stays behind the player and aiming returns to the right shoulder',
     run: (h) => {
       const base = h.sim.vehicles[0];
       const vehicles: typeof h.sim.vehicles = [];
       const world = { getColliders: () => [], getVehicles: () => vehicles, groundAt: () => 0 };
       const me = { ...h.sim.getLocalAgent(), pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, vehicleId: null, insideBuildingId: null, pitch: 0, yaw: Math.PI };
       // Facing -Z, the right-hand side is +X. A sedan parks 1.9 m to the right, alongside.
-      const car = { ...base, id: 'cam_test_car', driverId: null, pos: { x: 1.9, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0 };
+      const car = { ...base, id: 'cam_test_car', driverId: null, pos: { x: 1.9, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0 }; // synthetic fixture
       const settle = (rig: CameraRig, agent: typeof me, frames: number) => {
         for (let i = 0; i < frames; i++) rig.update(agent, null, base, 1 / 60);
       };
       const lensRight = (rig: CameraRig) => rig.camera.position.x; // +X is the player's right here
 
-      // Control: walking (not aiming) next to the car swaps the lens to the far (left) shoulder.
       const free = new CameraRig(16 / 9);
       free.setCollisionWorld(world);
       settle(free, { ...me, aiming: false }, 60);
-      vehicles.push(car);
+      const normalPosition = free.camera.position.clone();
+      const normalRotation = free.camera.quaternion.clone();
+      const truck = { ...car, archetype: 'truck' as const, ownerId: me.id, yaw: Math.PI };
+      vehicles.push({ ...truck, trunkOpen: true, pos: { x: 0, y: 0, z: -7 } }); // synthetic fixture
       settle(free, { ...me, aiming: false }, 120);
-      expect(lensRight(free) < 0, `control: a car on the right should move the free lens left (x ${lensRight(free).toFixed(2)})`);
+      expect(free.camera.position.distanceTo(normalPosition) < 0.2 && free.camera.quaternion.angleTo(normalRotation) < 0.03, 'an open truck ahead should preserve the walking view until the player reaches it');
+      vehicles[0] = { ...truck, trunkOpen: false, pos: { x: 0, y: 0, z: -4.45 } }; // synthetic fixture
+      settle(free, { ...me, aiming: false }, 120);
+      expect(free.camera.position.distanceTo(normalPosition) < 0.2, 'a closed truck should preserve the walking view up close');
+      expect(!free.occludingVehicleIds.has(car.id), 'the truck ahead should stay visible');
+
+      vehicles[0] = car;
+      settle(free, { ...me, aiming: false }, 120);
+      expect(lensRight(free) >= 0 && lensRight(free) < 0.5, `walking beside a car should stay near center (x ${lensRight(free).toFixed(2)})`);
+      settle(free, { ...me, aiming: true }, 120);
+      expect(lensRight(free) > 0.5, `aiming should move the lens back over the right shoulder (x ${lensRight(free).toFixed(2)})`);
 
       // Aiming: start aiming in the open over the right shoulder, then the car is there; the lens stays right.
       vehicles.length = 0;
@@ -466,7 +687,7 @@ const scenarios: Scenario[] = [
 const filter = process.argv.slice(2).join(' ').toLowerCase();
 let failed = 0;
 for (const sc of scenarios.filter((s) => !filter || s.name.toLowerCase().includes(filter))) {
-  const h = new AgentHarness({ seed: 1337, roomId: `scenario-${sc.name.length}` });
+  const h = new AgentHarness({ seed: sc.seed ?? 1337, roomId: `scenario-${sc.name.length}` });
   const t0 = Date.now();
   try {
     sc.run(h);

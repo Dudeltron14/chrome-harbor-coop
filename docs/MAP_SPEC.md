@@ -1,0 +1,37 @@
+# Harbor City Map Spec
+
+Proposed for [issue #40](https://github.com/Dudeltron14/harbor-heat-86/issues/40).
+
+## Current-map migration
+
+- Give buildings, lots and authored public spaces such as roadside spawn locations stable Site IDs, districts and tier hints. Add named front, side, back and roof entries, back rooms, counters, loading docks and parking nodes wherever the geometry supports them.
+- Bind the fence, heists, front shops, stashes, City Hall recycling and spawns to explicit Site and node IDs in a separate placements file. Inventory other coordinate consumers in simulation, modes and the harness. Preserve existing feature IDs, positions, elevations, headings and behavior during migration.
+- Make spatial verification fail on unresolved references, blocked entries or unreachable approaches. Describe each approach by travel mode, connected surfaces and elevations. Give validation and GPS an explicit unreachable result and preserve the current AI fallback. Make the location check fail on hard-coded world locations in simulation, modes and the harness while permitting physics vectors, local offsets and synthetic fixtures.
+- Before the new-map cutover, verify that saves still resolve owned fronts by stable ID and that active raids resolve to their Site on the new map. Supply an explicit migration wherever a saved ID or coordinate needs to change.
+
+## World layout
+
+Target roughly 1 × 0.75 km of land within a roughly 1.6 × 1.2 km world including sea. Share one terrain heightfield across rendering, physics and spatial validation. Keep downtown, boardwalk and docks flat and shape the residential hills, marsh channels and coastal cliffs.
+
+Define how physics distinguishes terrain support, raised structures and water. Replace the fixed canal-shore recovery with a rule that returns players and vehicles to a verified safe point on the landmass they departed. Test recovery at the canal, coast and island shores, including a bridge over water.
+
+| Area | Authored features |
+| --- | --- |
+| Downtown financial core | Harbor bank, jewelry exchange and a garage-to-rooftop route. |
+| Boardwalk and resort waterfront | Casino-hotel, art gallery and a garage-to-rooftop route. |
+| Docks and container port | Armored-car depot, freighter buyer berth with space for guards, and a crane/container route. |
+| Old town and residential hills | Police evidence lockup, pawn shop and a garage-to-rooftop route. |
+| Marsh and coastal highway | Dirt escape track, public airstrip and buyable private hangar lots. |
+| Offshore | Causeway to lighthouse island and its landing strip, smugglers' cay with dirt strip and dock, and a rocky island with a tight landing strip. Each island gets a hideout area. |
+
+Connect the city with three lockdown bridges and the secret canal stunt jump. Distribute about 16 quick stops across the districts, including convenience stores, gas stations, ATMs, diners, liquor stores, pawn, video rental and record shops. Quick stops get front and back doors, a counter and back room. Big scores get full interiors with side, rear and roof access and a locked or hidden room. Filler buildings get exterior shells.
+
+Put eight individual starter garages on one row. Provide three to four neighbouring upgrade units at each of the motel annex, marsh boathouse, salvage shed, rooftop loft and three islands. Include gates, chokepoints, cover and rooftop overwatch. Reserve parking for the roaming fence van, room around the freighter berth for patrol boats and searchlights, and airstrip access for future off-map flights. Radar coverage, pop-up hotspots, off-map flight, raid behavior and fence behavior are outside this issue's implementation scope.
+
+Author districts, road graphs, blocks and landmarks by hand. Generate meshes, colliders, Sites and validator input deterministically from parameterized building archetypes and authored lots. Give each elevated network a distinct destination and every jump a drop-down recovery.
+
+## Navigation and acceptance
+
+Ship the corner GPS with the new map. Use the authored map data and road graph for waypoint pinning and route drawing. Carry over Clutch Up's legible road hierarchy and zoom-dependent detail. Keep the compass, skyline gantries and neon landmarks. Retire the folded-paper Scouting Map and waypoint beam in the same PR under ADR-011.
+
+Before each PR, pass typecheck, build, all gameplay scenarios and spatial validation with zero errors. Cover terrain contact, entry reachability, neighbouring hideouts, crossings, runway and landing-strip clearance, and jump recovery. For final review, have a builder and a separate blind critic inspect each district, landmark, island and vertical route from approach/chase, side profile, low ground-contact and elevated overview. Iterate to the issue's 95% handcrafted-quality target.

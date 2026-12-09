@@ -84,3 +84,29 @@ _Avoid_: Drop point, mailbox
 
 **Well Rested**:
 A bonus a player gets from sleeping in a good bed at their **Hideout**.
+
+## Map
+
+**Site**:
+A building, lot or public space in Harbor City with a stable identity, a district and an interior tier.
+_Avoid_: Location, POI, spot
+
+**Site Node**:
+A named point on a **Site**, such as a door, counter, loading dock or parking space.
+_Avoid_: Anchor, marker
+
+**Placement**:
+The hand-made assignment of a gameplay feature to a **Site Node**.
+_Avoid_: Spawn point (for anything that isn't a spawn), tag
+
+**Hideout Area**:
+A cluster of neighbouring, individually owned **Hideout** units, so friends can buy next door.
+_Avoid_: Hideout district, compound
+
+**Cash-Out Ladder**:
+The near, mid-range and far places where crews can sell goods, each a longer and riskier trip.
+_Avoid_: Sell points
+
+**Drop-Down Recovery**:
+A lower route that lets a player rejoin the street after falling short of a jump.
+_Avoid_: Fail path, safety net
