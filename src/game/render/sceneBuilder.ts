@@ -12,7 +12,12 @@ export interface BuiltCityScene {
   secretBeacons: THREE.Mesh[];
   waypointBeacon: THREE.Group;
   /** Places/animates the objective beacon and refreshes its name + distance plate (null hides it). */
-  updateWaypoint: (wp: { label: string; x: number; z: number } | null, from: { x: number; z: number }, t: number) => void;
+  updateWaypoint: (
+    wp: { label: string; x: number; z: number } | null,
+    from: { x: number; z: number },
+    t: number,
+    vehicles?: readonly { pos: { x: number; z: number } }[]
+  ) => void;
   bridgeHandles: Map<string, BridgeVisualHandle>;
   rackGroup: THREE.Group;
   updateRacks: (racks: HideoutRackState[]) => void;
@@ -930,12 +935,20 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     plateTex.needsUpdate = true;
   };
 
-  const updateWaypoint = (wp: { label: string; x: number; z: number } | null, from: { x: number; z: number }, t: number) => {
+  const updateWaypoint = (
+    wp: { label: string; x: number; z: number } | null,
+    from: { x: number; z: number },
+    t: number,
+    vehicles: readonly { pos: { x: number; z: number } }[] = []
+  ) => {
     // The waypoint pad replaces the static ground ring of the node it marks, so the target never shows two rings.
-    // ...and a ring you are standing or parked on steps aside, so it never runs under your van or crosses a load.
+    // ...and a ring you are standing on, or one a vehicle is parked over, steps aside: a ring half-hidden under a
+    // car body reads as a rendering glitch, not a marker.
     for (const ring of nodeRings)
       ring.visible =
-        (!wp || Math.hypot(ring.position.x - wp.x, ring.position.z - wp.z) > 1.5) && Math.hypot(ring.position.x - from.x, ring.position.z - from.z) > 4.5;
+        (!wp || Math.hypot(ring.position.x - wp.x, ring.position.z - wp.z) > 1.5) &&
+        Math.hypot(ring.position.x - from.x, ring.position.z - from.z) > 4.5 &&
+        !vehicles.some((v) => Math.hypot(ring.position.x - v.pos.x, ring.position.z - v.pos.z) < 7);
     if (!wp) {
       waypointBeacon.visible = false;
       return;

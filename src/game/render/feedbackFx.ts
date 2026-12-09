@@ -37,6 +37,8 @@ const WORLD_BILLS = 8;
 const DROP_SEC = 1.0;
 const DROP_STAY_SEC = 6;
 /** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
+/** Most world-space speed lines alive at once. */
+const SPEED_LINE_MAX = 90;
 const BULK_CARRY_FWD = 0.54;
 const BULK_CARRY_UP = 0.6; // held low against the thighs, hanging from straight arms, not up at the chest
 
@@ -320,7 +322,8 @@ const SpeedBlurShader = {
         float seg = smoothstep(head - len, head, r) * (1.0 - smoothstep(head, head + 0.012, r));
         // streaks take the colour of what they smear (kerb paint, lamps, neon), so they read as motion, not rain
         vec3 tint = col * 2.8 + vec3(0.12, 0.1, 0.08);
-        float k = on * w * seg * streak * ground * rim * smoothstep(0.3, 0.75, r) * 1.8;
+        // (screen-space dashes read as sleet; world-space speed lines beside the road carry the speed now)
+        float k = on * w * seg * streak * ground * rim * smoothstep(0.3, 0.75, r) * 0.0;
         col = mix(col, tint, clamp(k, 0.0, 1.0));
       }
       gl_FragColor = vec4(col, 1.0);
@@ -402,6 +405,10 @@ export class FeedbackFx {
   private flash: { at: THREE.Vector3; t0: number } | null = null;
   private speedK = 0;
   private speedBoost = 0;
+  /** World-space speed lines: thin bright bars hung beside and along the road that the car rushes past. */
+  private speedLines!: THREE.InstancedMesh;
+  private speedLineState: { x: number; y: number; z: number; yaw: number; t: number; life: number; len: number }[] = [];
+  private speedLineSpawn = 0;
   private localCar: { pos: THREE.Vector3; yaw: number } | null = null;
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
@@ -411,6 +418,14 @@ export class FeedbackFx {
   constructor(scene: THREE.Scene, container: HTMLElement) {
     this.scene = scene;
     scene.add(this.puffs.mesh);
+    this.speedLines = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.04, 0.04, 1),
+      new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+      SPEED_LINE_MAX
+    );
+    this.speedLines.frustumCulled = false;
+    this.speedLines.count = 0;
+    scene.add(this.speedLines);
     const ringGeo = new THREE.RingGeometry(0.82, 1, 48);
     ringGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < 4; i++) {
@@ -497,10 +512,66 @@ export class FeedbackFx {
     this.speedK += (target - this.speedK) * k;
     this.speedBoost += ((car?.boosting ? 1 : 0) - this.speedBoost) * k;
     this.localCar = car ? { pos: new THREE.Vector3(car.pos.x, car.pos.y, car.pos.z), yaw: car.yaw } : null;
+    this.stepSpeedLines(car, dt);
     this.detectPayout(snap, simSec);
     this.updateDrops(snap, simSec);
     this.updateLight(snap, simSec, vehicleRigs);
   }
+
+  /**
+   * World-anchored speed lines. Above ~40 km/h thin bright bars appear ahead of the car, beside the road (kerb
+   * height up to lamp height) and low along the road edges, lie along the direction of travel and stay put in the
+   * world, so the car rushes past them and they converge on the vanishing point like real motion. Their number
+   * and length grow with speed.
+   */
+  private stepSpeedLines(car: VehicleState | undefined, dt: number): void {
+    const lines = this.speedLineState;
+    const v = car ? Math.abs(car.speed) : 0;
+    const k = Math.max(0, Math.min(1, (v - 11) / 14)); // 40 km/h .. 90 km/h
+    if (car && k > 0 && dt > 0) {
+      this.speedLineSpawn += dt * (14 + 70 * k);
+      const fx = Math.sin(car.yaw);
+      const fz = Math.cos(car.yaw);
+      while (this.speedLineSpawn >= 1 && lines.length < SPEED_LINE_MAX) {
+        this.speedLineSpawn -= 1;
+        const ahead = 8 + Math.random() * 26;
+        const side = (Math.random() < 0.5 ? -1 : 1) * (2.6 + Math.random() * 5.5);
+        const low = Math.random() < 0.4;
+        lines.push({
+          x: car.pos.x + fx * ahead + fz * side,
+          y: car.pos.y + (low ? 0.06 + Math.random() * 0.2 : 0.5 + Math.random() * 2.6),
+          z: car.pos.z + fz * ahead - fx * side,
+          yaw: car.yaw,
+          t: 0,
+          life: 0.45 + Math.random() * 0.3,
+          len: (1.2 + v * 0.14) * (0.7 + Math.random() * 0.6),
+        });
+      }
+      if (this.speedLineSpawn > 1) this.speedLineSpawn = 1;
+    }
+    const m = this.speedMat4;
+    let n = 0;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const l = lines[i];
+      l.t += dt;
+      if (l.t >= l.life) {
+        lines.splice(i, 1);
+        continue;
+      }
+      const f = Math.sin((l.t / l.life) * Math.PI); // grows in, then shrinks away
+      this.speedQuat.setFromAxisAngle(this.up, l.yaw);
+      this.speedScale.set(1, 1, Math.max(0.01, l.len * f));
+      this.speedPos.set(l.x, l.y, l.z);
+      m.compose(this.speedPos, this.speedQuat, this.speedScale);
+      this.speedLines.setMatrixAt(n++, m);
+    }
+    this.speedLines.count = n;
+    this.speedLines.instanceMatrix.needsUpdate = true;
+  }
+  private readonly speedMat4 = new THREE.Matrix4();
+  private readonly speedQuat = new THREE.Quaternion();
+  private readonly speedScale = new THREE.Vector3();
+  private readonly speedPos = new THREE.Vector3();
 
   /** Call after the camera has its final pose for the frame: puffs face the lens, toast/payout/speed pass. */
   public updateOverlay(camera: THREE.Camera, simSec: number): void {
@@ -1358,7 +1429,7 @@ function injectStyles(): void {
       --fx-label: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', 'Roboto Condensed', sans-serif; }
     .hh-toast { position: absolute; z-index: 3; left: 50%; top: 15%; display: none; flex-direction: column; align-items: center;
       transform-origin: 50% 40%; --acc: #4ff0b0; --acc-deep: #0f7a55; --acc-glow: rgba(79, 240, 176, 0.45);
-      padding: 14px 48px 16px; background: radial-gradient(ellipse at 50% 50%, rgba(14, 7, 26, 0.78) 0%, rgba(14, 7, 26, 0.55) 55%, rgba(14, 7, 26, 0) 80%); }
+      padding: 14px 48px 16px; background: linear-gradient(90deg, rgba(14, 7, 26, 0) 0%, rgba(14, 7, 26, 0.86) 14%, rgba(14, 7, 26, 0.86) 86%, rgba(14, 7, 26, 0) 100%); } /* a crisp band, not a smudge */
     .hh-toast-load, .hh-toast-dirty { --acc: #ffd23f; --acc-deep: #9a5a00; --acc-glow: rgba(255, 210, 63, 0.45); }
     .hh-toast-kicker { display: flex; align-items: stretch; background: #160b24; box-shadow: 3px 3px 0 rgba(5, 2, 10, 0.55); }
     .hh-toast-stripes { width: 12px; background: repeating-linear-gradient(-45deg, #160b24 0 4px, var(--acc) 4px 8px); }

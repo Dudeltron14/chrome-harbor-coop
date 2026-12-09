@@ -403,7 +403,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
     for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
 
-    cityScene.updateWaypoint(snap.career.pinnedWaypoint, snap.localAgent.pos, sim.elapsedSec);
+    cityScene.updateWaypoint(snap.career.pinnedWaypoint, snap.localAgent.pos, sim.elapsedSec, snap.vehicles);
 
     hud.cashDisplayHold = feedbackFx.pendingCash(sim.elapsedSec);
     hud.update(snap);
