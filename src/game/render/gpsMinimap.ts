@@ -1,0 +1,406 @@
+import type { CityConfig, RoadGraphNode, Vec3 } from '../data/types';
+import { resolveCityPlacementVec3 } from '../data/sites';
+import { findConnectedRoadPath, findNearestRoadNode } from '../sim/pathfinding';
+
+/**
+ * Corner GPS minimap (ADR-011). North-up, centred on the player, with the road route to the pinned waypoint.
+ * [M] expands it into a full-city map (pan, zoom, click to pin, right-click to clear); holding [M] while
+ * driving fast only widens the corner map, so steering is never taken away.
+ *
+ * The routing and place-picking helpers below touch no DOM, so headless scenarios can test them.
+ */
+
+export type Waypoint = { label: string; x: number; z: number };
+export type GpsPlaceKind = 'heist' | 'front' | 'freight' | 'stunt' | 'hideout';
+export interface GpsPlace extends Waypoint {
+  kind: GpsPlaceKind;
+}
+
+/** The road route from `from` to the waypoint, avoiding closed bridges; empty when no connected route exists. */
+export function gpsRoute(city: CityConfig, from: Vec3, waypoint: { x: number; z: number }, closedBridgeIds: string[]): RoadGraphNode[] {
+  const start = findNearestRoadNode(city, from);
+  return findConnectedRoadPath(city, { x: start.x, y: 0, z: start.z }, { x: waypoint.x, y: 0, z: waypoint.z }, closedBridgeIds) ?? [];
+}
+
+/** Named places the full map marks and lets you pin by name (what the old paper map showed). */
+export function gpsPlaces(city: CityConfig): GpsPlace[] {
+  const places: GpsPlace[] = [
+    ...city.heistNodes.map((n) => ({ kind: 'heist' as const, label: n.name, x: n.x, z: n.z })),
+    ...city.frontBusinesses.map((f) => ({ kind: 'front' as const, label: f.name, x: f.x, z: f.z })),
+    ...city.freightNodes.filter((n) => n.kind !== 'taxi_stand').map((n) => ({ kind: 'freight' as const, label: n.name, x: n.x, z: n.z })),
+    ...city.ramps.filter((r) => r.id === 'ramp_canal_stunt').map((r) => ({ kind: 'stunt' as const, label: r.name, x: r.x, z: r.z })),
+  ];
+  if (city.placements.hideout) {
+    const hideout = resolveCityPlacementVec3(city, 'hideout');
+    places.push({ kind: 'hideout', label: 'Your Hideout', x: hideout.x, z: hideout.z });
+  }
+  return places;
+}
+
+/**
+ * What a click at world (x, z) pins: the nearest named place within `placeRadius` metres, otherwise the nearest
+ * road node within `roadRadius` metres (labelled with its district), otherwise nothing.
+ */
+export function pickGpsPin(city: CityConfig, places: GpsPlace[], x: number, z: number, placeRadius: number, roadRadius: number): Waypoint | null {
+  let best: GpsPlace | null = null;
+  let bestDist = placeRadius;
+  for (const p of places) {
+    const d = Math.hypot(p.x - x, p.z - z);
+    if (d <= bestDist) {
+      best = p;
+      bestDist = d;
+    }
+  }
+  if (best) return { label: best.label, x: best.x, z: best.z };
+  const node = findNearestRoadNode(city, { x, y: 0, z });
+  if (!node || Math.hypot(node.x - x, node.z - z) > roadRadius) return null;
+  const district = city.districts.find((d) => node.x >= d.minX && node.x <= d.maxX && node.z >= d.minZ && node.z <= d.maxZ);
+  return { label: district ? `GPS PIN · ${district.name}` : 'GPS PIN', x: node.x, z: node.z };
+}
+
+type Rect = { left: number; right: number; top: number; bottom: number };
+const overlaps = (taken: Rect[], r: Rect) => taken.some((t) => r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top);
+
+const PLACE_STYLE: Record<GpsPlaceKind, { color: string; shape: 'circle' | 'square' | 'diamond' | 'triangle' }> = {
+  heist: { color: '#f08a3c', shape: 'triangle' },
+  front: { color: '#5ec8e5', shape: 'square' },
+  freight: { color: '#8fd0a8', shape: 'diamond' },
+  stunt: { color: '#7be07b', shape: 'diamond' },
+  hideout: { color: '#ffd15b', shape: 'circle' },
+};
+
+const CORNER_SIZE = { w: 256, h: 216 };
+const FULL_SIZE = { w: 960, h: 620 };
+
+export class GpsMinimap {
+  readonly canvas = document.createElement('canvas');
+  private readonly overlay = document.createElement('dialog');
+  private readonly context: CanvasRenderingContext2D;
+  private readonly places: GpsPlace[];
+  private zoom = 1;
+  private route: RoadGraphNode[] = [];
+  private routeKey = '';
+  private centerX = 0;
+  private centerZ = 0;
+  private scale = 1;
+  private panX = 0;
+  private panZ = 0;
+  private player?: Vec3;
+  private waypoint: Waypoint | null = null;
+  private drag?: { id: number; x: number; y: number; panX: number; panZ: number };
+  private dragged = false;
+  /** Hold-[M] glance while driving: the corner map shows the whole city instead of the streets around you. */
+  public wide = false;
+
+  constructor(container: HTMLElement, private readonly city: CityConfig, setWaypoint: (point: Waypoint | null) => void) {
+    this.places = gpsPlaces(city);
+    const canvas = this.canvas;
+    canvas.width = CORNER_SIZE.w;
+    canvas.height = CORNER_SIZE.h;
+    canvas.className = 'sr-gps';
+    Object.assign(canvas.style, {
+      position: 'absolute',
+      right: '16px',
+      bottom: '118px',
+      width: 'clamp(112px, 17vw, 230px)',
+      height: 'auto',
+      border: '1px solid #918470',
+      boxShadow: '0 4px 18px #0008',
+      zIndex: '2',
+      cursor: 'crosshair',
+    });
+    canvas.setAttribute('aria-label', 'GPS map. Click a road or place to route there. Scroll to zoom. Right click to clear.');
+    canvas.title = canvas.getAttribute('aria-label')!;
+    this.context = canvas.getContext('2d')!;
+    container.appendChild(canvas);
+
+    this.overlay.className = 'sr-gps-overlay';
+    this.overlay.setAttribute('aria-labelledby', 'sr-gps-title');
+    Object.assign(this.overlay.style, {
+      width: 'min(920px, 94vw, 120vh)',
+      maxWidth: 'none',
+      maxHeight: 'none',
+      padding: '12px',
+      boxSizing: 'border-box',
+      color: '#f9f3e6',
+      background: '#202524',
+      border: '1px solid #918470',
+      boxShadow: '0 0 0 100vmax #0008',
+      font: '14px system-ui, sans-serif',
+    });
+    const toolbar = document.createElement('header');
+    Object.assign(toolbar.style, { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' });
+    const title = document.createElement('strong');
+    title.id = 'sr-gps-title';
+    title.textContent = 'Harbor City';
+    title.style.marginRight = 'auto';
+    toolbar.append(title);
+    for (const [label, action] of [
+      ['Zoom out', () => this.zoomBy(-1)],
+      ['Zoom in', () => this.zoomBy(1)],
+      ['Close [M]', () => this.toggleOverlay(false)],
+    ] as const) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      Object.assign(button.style, { background: '#333b37', color: 'inherit', border: '1px solid #767f71', padding: '4px 8px', cursor: 'pointer' });
+      button.addEventListener('click', action);
+      toolbar.append(button);
+    }
+    const help = document.createElement('p');
+    help.textContent = 'Drag to pan · Scroll to zoom · Click a place or road to pin · Right-click to clear';
+    Object.assign(help.style, { margin: '0 0 8px', color: '#c7c4b8' });
+    const legend = document.createElement('p');
+    Object.assign(legend.style, { margin: '8px 0 0', color: '#c7c4b8', display: 'flex', gap: '14px', flexWrap: 'wrap', fontSize: '12.5px' });
+    legend.innerHTML = [
+      ['#f08a3c', '▲', 'Heist target'],
+      ['#5ec8e5', '■', 'Front business'],
+      ['#8fd0a8', '◆', 'Freight · chop shop · recycling'],
+      ['#7be07b', '◆', 'Stunt jump'],
+      ['#ffd15b', '●', 'Your hideout'],
+      ['#8fbfaa', '▬', 'Open bridge'],
+      ['#ef705d', '▬', 'Barricaded bridge'],
+    ].map(([c, s, t]) => `<span><b style="color:${c}">${s}</b> ${t}</span>`).join('');
+    this.overlay.append(toolbar, help, legend);
+    container.appendChild(this.overlay);
+    this.overlay.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      this.toggleOverlay(false);
+    });
+
+    canvas.addEventListener('click', (event) => {
+      if (this.dragged) return;
+      const bounds = canvas.getBoundingClientRect();
+      const x = this.centerX + ((event.clientX - bounds.left) * canvas.width / bounds.width - canvas.width / 2) / this.scale;
+      const z = this.centerZ + ((event.clientY - bounds.top) * canvas.height / bounds.height - canvas.height / 2) / this.scale;
+      const pin = pickGpsPin(city, this.places, x, z, 14 / this.scale, 24 / this.scale);
+      if (pin) setWaypoint(pin);
+    });
+    canvas.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      setWaypoint(null);
+    });
+    canvas.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      this.zoomBy(event.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+    canvas.addEventListener('pointerdown', (event) => {
+      this.dragged = false;
+      if (!this.open || event.button !== 0) return;
+      this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY, panX: this.panX, panZ: this.panZ };
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      const drag = this.drag;
+      if (!drag || drag.id !== event.pointerId) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!this.dragged && Math.hypot(dx, dy) < 4) return;
+      this.dragged = true;
+      const bounds = canvas.getBoundingClientRect();
+      this.panX = drag.panX - dx * canvas.width / bounds.width / this.scale;
+      this.panZ = drag.panZ - dy * canvas.height / bounds.height / this.scale;
+    });
+    canvas.addEventListener('lostpointercapture', () => {
+      this.drag = undefined;
+    });
+  }
+
+  get open(): boolean {
+    return this.overlay.open;
+  }
+
+  toggleOverlay(open = !this.open): void {
+    if (open === this.open) return;
+    this.zoom = 1;
+    this.panX = 0;
+    this.panZ = 0;
+    this.drag = undefined;
+    this.dragged = false;
+    this.wide = false;
+    const { canvas } = this;
+    if (open) {
+      canvas.width = FULL_SIZE.w;
+      canvas.height = FULL_SIZE.h;
+      Object.assign(canvas.style, { position: 'static', width: '100%', display: 'block', touchAction: 'none' });
+      this.overlay.insertBefore(canvas, this.overlay.lastChild);
+      this.overlay.showModal();
+    } else {
+      this.overlay.close();
+      canvas.width = CORNER_SIZE.w;
+      canvas.height = CORNER_SIZE.h;
+      Object.assign(canvas.style, { position: 'absolute', width: 'clamp(112px, 17vw, 230px)', display: '', touchAction: '' });
+      this.overlay.parentElement?.insertBefore(canvas, this.overlay);
+    }
+  }
+
+  private zoomBy(direction: number): void {
+    if (this.open && this.zoom === 1 && direction > 0 && this.player) {
+      // first zoom step frames you and your destination together
+      const focus = this.waypoint ?? this.player;
+      this.panX = (this.player.x + focus.x) / 2;
+      this.panZ = (this.player.z + focus.z) / 2;
+      const { width, height } = this.canvas;
+      const fit = Math.min(width / (2 * this.city.worldHalfX), height / (2 * this.city.worldHalfZ));
+      const maxScale = Math.min(
+        (width - 48) / Math.max(1, Math.abs(this.player.x - focus.x)),
+        (height - 48) / Math.max(1, Math.abs(this.player.z - focus.z)),
+      );
+      this.zoom = Math.max(1, Math.min(2, maxScale / fit));
+      return;
+    }
+    this.zoom = Math.max(1, Math.min(this.open ? 5 : 3, this.zoom + direction));
+    if (this.zoom === 1) {
+      this.panX = 0;
+      this.panZ = 0;
+    }
+  }
+
+  draw(player: Vec3, yaw: number, waypoint: Waypoint | null, closedBridges: string[]): void {
+    this.player = player;
+    this.waypoint = waypoint;
+    const { canvas, context: ctx, city } = this;
+    const width = canvas.width;
+    const height = canvas.height;
+    const overview = this.open || this.wide;
+    const overviewScale = Math.min(width / (2 * city.worldHalfX), height / (2 * city.worldHalfZ));
+    const scale = (overview ? overviewScale : 0.85) * (this.wide && !this.open ? 1 : this.zoom);
+    this.scale = scale;
+    this.centerX = this.open ? this.panX : this.wide ? 0 : player.x;
+    this.centerZ = this.open ? this.panZ : this.wide ? 0 : player.z;
+    const mapX = (x: number) => width / 2 + (x - this.centerX) * scale;
+    const mapZ = (z: number) => height / 2 + (z - this.centerZ) * scale;
+    const box = (x: number, z: number, w: number, d: number) => ctx.fillRect(mapX(x - w / 2), mapZ(z - d / 2), w * scale, d * scale);
+
+    // water everywhere, then the two shores either side of the canal
+    ctx.fillStyle = '#14283a';
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#343631';
+    box(0, (city.canalMinZ - city.worldHalfZ) / 2, city.worldHalfX * 2, city.canalMinZ + city.worldHalfZ);
+    box(0, (city.canalMaxZ + city.worldHalfZ) / 2, city.worldHalfX * 2, city.worldHalfZ - city.canalMaxZ);
+    ctx.fillStyle = '#a09e8c';
+    for (const road of city.roads) box(road.x, road.z, road.width, road.depth);
+    ctx.fillStyle = '#626057';
+    for (const building of city.buildings) box(building.x, building.z, building.width, building.depth);
+    for (const bridge of city.bridges) {
+      ctx.fillStyle = closedBridges.includes(bridge.id) ? '#ef705d' : '#8fbfaa';
+      box(bridge.x, bridge.z, bridge.lengthX, bridge.widthZ);
+    }
+
+    if (this.open) {
+      // district names first: they claim their space, and place names that would collide wait for a zoom-in
+      const taken: Rect[] = [];
+      ctx.textAlign = 'center';
+      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#202524';
+      ctx.fillStyle = '#f9f3e6';
+      for (const district of city.districts) {
+        const x = mapX((district.minX + district.maxX) / 2);
+        const z = mapZ(district.minZ) + 16;
+        const halfWidth = ctx.measureText(district.name).width / 2 + 3;
+        const label = { left: x - halfWidth, right: x + halfWidth, top: z - 12, bottom: z + 4 };
+        if (label.left < 0 || label.right > width || z < 14 || z > height || overlaps(taken, label)) continue;
+        taken.push(label);
+        ctx.strokeText(district.name, x, z);
+        ctx.fillText(district.name, x, z);
+      }
+      this.drawPlaces(mapX, mapZ, width, height, taken);
+    }
+
+    if (waypoint) {
+      const start = findNearestRoadNode(city, player);
+      const key = JSON.stringify([start?.id, waypoint.x, waypoint.z, closedBridges]);
+      if (key !== this.routeKey) {
+        this.route = gpsRoute(city, player, waypoint, closedBridges);
+        this.routeKey = key;
+      }
+      if (this.route.length) {
+        ctx.strokeStyle = '#ffd15b';
+        ctx.lineWidth = this.open ? 3 : 2.5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mapX(player.x), mapZ(player.z));
+        for (const node of this.route) ctx.lineTo(mapX(node.x), mapZ(node.z));
+        ctx.lineTo(mapX(waypoint.x), mapZ(waypoint.z));
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(mapX(waypoint.x), mapZ(waypoint.z), this.open ? 9 : 4.5, 0, Math.PI * 2);
+      if (this.open) {
+        // a ring, so the marker of the place you pinned still shows inside it
+        ctx.strokeStyle = '#202524';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffd15b';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffd15b';
+        ctx.strokeStyle = '#202524';
+        ctx.lineWidth = 2;
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // player arrow: points where you face. Forward is (sin yaw, cos yaw) in x/z, so yaw 0 faces +z (south, down
+    // the map); the arrow is drawn pointing down and turned by -yaw.
+    ctx.save();
+    ctx.translate(mapX(player.x), mapZ(player.z));
+    ctx.rotate(-yaw);
+    ctx.fillStyle = '#f9f3e6';
+    ctx.strokeStyle = '#202524';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 8);
+    ctx.lineTo(-5.5, -6);
+    ctx.lineTo(0, -3);
+    ctx.lineTo(5.5, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawPlaces(mapX: (x: number) => number, mapZ: (z: number) => number, width: number, height: number, taken: Rect[]): void {
+    const ctx = this.context;
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    for (const place of this.places) {
+      const x = mapX(place.x);
+      const y = mapZ(place.z);
+      if (x < -8 || y < -8 || x > width + 8 || y > height + 8) continue;
+      const { color, shape } = PLACE_STYLE[place.kind];
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#202524';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (shape === 'circle') ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+      else if (shape === 'square') ctx.rect(x - 4.5, y - 4.5, 9, 9);
+      else if (shape === 'triangle') {
+        ctx.moveTo(x, y - 6);
+        ctx.lineTo(x - 5.5, y + 4.5);
+        ctx.lineTo(x + 5.5, y + 4.5);
+        ctx.closePath();
+      } else {
+        ctx.moveTo(x, y - 6);
+        ctx.lineTo(x + 6, y);
+        ctx.lineTo(x, y + 6);
+        ctx.lineTo(x - 6, y);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.stroke();
+      // names only where they don't collide (zooming in reveals the rest)
+      const w = ctx.measureText(place.label).width;
+      const label = { left: x + 9, right: x + 9 + w, top: y - 6, bottom: y + 6 };
+      if (label.right > width || overlaps(taken, label)) continue;
+      taken.push(label);
+      ctx.lineWidth = 3;
+      ctx.strokeText(place.label, label.left, y + 4);
+      ctx.fillStyle = '#f9f3e6';
+      ctx.fillText(place.label, label.left, y + 4);
+    }
+  }
+}
