@@ -130,6 +130,7 @@ async function freight(d: Driver): Promise<string[]> {
   await d.wait(0.5);
   await d.still('load_preview');
   await press('interact');
+  await d.caption('Pallet loaded');
   await d.wait(0.6);
   await d.still('loading');
   await d.wait(0.2);

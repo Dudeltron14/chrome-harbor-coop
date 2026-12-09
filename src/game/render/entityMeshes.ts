@@ -675,7 +675,9 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
   rig.leftLeg.rotation.x = -swing;
   // bob twice per stride, lean slightly into the run
   rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving;
-  rig.body.rotation.x = bulkCarry ? -0.05 : 0.08 * moving * Math.min(1, speed / 6);
+  rig.body.rotation.x = bulkCarry ? -0.08 : 0.08 * moving * Math.min(1, speed / 6);
+  // Under a heavy load the walk turns into a side-to-side waddle, so the weight reads at a glance.
+  rig.body.rotation.z = bulkCarry ? Math.sin(a.walkPhase) * 0.07 * moving : 0;
   const holding = a.slots[a.activeSlot] !== null;
   // Arms hang along local -Y. rotation.x < 0 swings a hand forward; rotation.z spreads it outward, which is
   // +z for the left arm (local +X) and -z for the right arm (local -X).

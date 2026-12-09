@@ -278,20 +278,23 @@ const SpeedBlurShader = {
       vec2 d = vUv - center;
       vec2 da = d * vec2(aspect, 1.0);
       float r = length(da);
-      // outer band only: distance to the nearest frame edge (the lower edge counts a little less, the car is there)
-      vec2 e = abs(vUv - 0.5) * 2.0;
-      float edge = max(e.x, vUv.y > 0.5 ? e.y : e.y * 0.82);
-      float mask = smoothstep(0.66, 1.0, edge);
+      // zoom blur radiating from the vanishing point: sharp around it, growing toward the frame edges, so the
+      // world reads as rushing past rather than as a smeared low-res border. The car (lower centre) stays crisp.
+      float carMask = 1.0 - smoothstep(0.16, 0.34, length((vUv - vec2(0.5, 0.2)) * vec2(aspect * 0.55, 1.0)));
+      float mask = smoothstep(0.1, 0.75, r) * (1.0 - carMask);
       float amt = strength * mask;
       vec3 base = texture2D(tDiffuse, vUv).rgb;
       vec3 col = base;
       if (amt > 0.0005) {
         col = vec3(0.0);
-        for (int i = 0; i < 8; i++) {
-          float t = float(i) / 7.0;
-          col += texture2D(tDiffuse, vUv - d * amt * t).rgb;
+        float wsum = 0.0;
+        for (int i = 0; i < 12; i++) {
+          float t = float(i) / 11.0;
+          float w = 1.0 - 0.6 * t;
+          col += texture2D(tDiffuse, vUv - d * amt * t).rgb * w;
+          wsum += w;
         }
-        col /= 8.0;
+        col /= wsum;
       }
       // streaks: thin radial dashes in random angular lanes; more lanes light up, longer and faster, with speed.
       // Lanes pointing at the sky are suppressed so the streaks read as road and kerb rushing past.
@@ -300,7 +303,7 @@ const SpeedBlurShader = {
         float lanes = 180.0;
         float lane = floor(a * lanes);
         float fa = fract(a * lanes);
-        float density = 0.05 + 0.2 * streak;
+        float density = 0.06 + 0.26 * streak;
         float on = step(1.0 - density, h11(lane));
         float dirY = da.y / max(r, 0.001);
         float ground = smoothstep(0.3, -0.45, dirY);
@@ -309,8 +312,8 @@ const SpeedBlurShader = {
         float head = 0.3 + phase * 0.9;
         float len = (0.04 + 0.12 * h11(lane + 3.0)) * (0.5 + streak);
         float seg = smoothstep(head - len, head, r) * (1.0 - smoothstep(head, head + 0.012, r));
-        vec3 tint = mix(col * 1.7 + 0.06, vec3(1.0, 0.94, 0.82), 0.35);
-        float k = on * w * seg * streak * ground * smoothstep(0.38, 0.8, r) * 0.5;
+        vec3 tint = mix(col * 2.2 + 0.12, vec3(1.0, 0.96, 0.88), 0.55);
+        float k = on * w * seg * streak * ground * smoothstep(0.3, 0.75, r) * 0.95;
         col = mix(col, tint, clamp(k, 0.0, 1.0));
       }
       gl_FragColor = vec4(col, 1.0);
@@ -498,7 +501,7 @@ export class FeedbackFx {
     const k = this.speedK;
     const u = this.speedPass.uniforms;
     const blur = Math.max(0, k - 0.3) / 0.7;
-    u.strength.value = 0.05 * blur * blur + 0.025 * this.speedBoost;
+    u.strength.value = 0.11 * blur * blur + 0.05 * this.speedBoost;
     u.streak.value = Math.min(1, Math.max(0, (k - 0.3) / 0.55)) + 0.4 * this.speedBoost;
     u.time.value = simSec * 1.4;
     u.aspect.value = aspect;
@@ -533,6 +536,9 @@ export class FeedbackFx {
   private updateToast(simSec: number): void {
     const t = this.toast;
     const age = t ? simSec - t.t0 : -1;
+    // Key moments get the stage: the other HUD panels step back while a cue is up (the wallet stays, bills land there).
+    const moment = !!(t && age >= 0 && age <= t.dur) || !!(this.payout && simSec - this.payout.t0 < PAYOUT_SHOW_SEC);
+    document.body.classList.toggle('hh-moment', moment);
     if (!t || age > t.dur || age < -0.01) {
       this.toast = null;
       this.toastEl.style.display = 'none';
@@ -1091,7 +1097,7 @@ export class FeedbackFx {
     let dstY = 75;
     if (walletRow) {
       const r = walletRow.getBoundingClientRect();
-      dstX = r.left - layerRect.left + r.width * 0.62;
+      dstX = r.left - layerRect.left + 6; // land on the row's leading edge, never over the figure
       dstY = r.top - layerRect.top + r.height * 0.5;
     }
     const BURST = 0.3;
@@ -1114,9 +1120,11 @@ export class FeedbackFx {
         const f = easeInOut((t - BURST) / FLY);
         x = bx + (dstX - bx) * f;
         y = by + (dstY - by) * f - Math.sin(f * Math.PI) * 40;
-        scale = 1 - 0.55 * f;
+        scale = 1 - 0.75 * f;
       }
+      const fade = t > BURST ? 1 - Math.max(0, ((t - BURST) / FLY - 0.6) / 0.4) : 1;
       b.el.style.display = 'block';
+      b.el.style.opacity = fade.toFixed(2);
       b.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) rotate(${(b.spin * t).toFixed(0)}deg) scale(${scale.toFixed(2)})`;
     }
 
@@ -1294,6 +1302,9 @@ function injectStyles(): void {
   const style = document.createElement('style');
   style.id = 'hh-fx-styles';
   style.textContent = `
+    .sr-top-left, .sr-bottom-left, .sr-bottom-right, .sr-keyhints, .sr-compass { transition: opacity 0.25s ease; }
+    body.hh-moment .sr-top-left, body.hh-moment .sr-bottom-left, body.hh-moment .sr-bottom-right,
+    body.hh-moment .sr-keyhints, body.hh-moment .sr-compass { opacity: 0.35; }
     .hh-fx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4;
       --fx-display: 'Arial Black', 'Helvetica Neue', Impact, sans-serif;
       --fx-label: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', 'Roboto Condensed', sans-serif; }

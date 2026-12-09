@@ -713,15 +713,18 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   }
 
   // 9. Freight / Chop Shop / Recycling / Front Business Ground Pads
+  const nodeRings: THREE.Mesh[] = [];
   for (const fn of city.freightNodes) {
     const col = fn.kind === 'chop_shop' ? 0xf97316 : fn.kind === 'recycling' ? 0x22c55e : fn.kind === 'taxi_stand' ? 0xfacc15 : 0x38bdf8;
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(fn.radius * 0.72, fn.radius * 0.9, 24),
-      new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
+      // A thin painted kerb line rather than a big flat neon disc: it marks the spot without shouting over the scene.
+      new THREE.RingGeometry(fn.radius * 0.84, fn.radius * 0.9, 40),
+      new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.45, depthWrite: false })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(fn.x, fn.baseY + 0.04, fn.z);
     root.add(ring);
+    nodeRings.push(ring);
 
     if (fn.kind === 'recycling') {
       // City Hall community-service signboard on two posts
@@ -928,6 +931,8 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   };
 
   const updateWaypoint = (wp: { label: string; x: number; z: number } | null, from: { x: number; z: number }, t: number) => {
+    // The waypoint pad replaces the static ground ring of the node it marks, so the target never shows two rings.
+    for (const ring of nodeRings) ring.visible = !wp || Math.hypot(ring.position.x - wp.x, ring.position.z - wp.z) > 1.5;
     if (!wp) {
       waypointBeacon.visible = false;
       return;
