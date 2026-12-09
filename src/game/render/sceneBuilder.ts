@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { buildStreetDressing } from './streetDressing';
 import { PALETTE, applyWindowUVs, createDistantSkyline, createNeonSign, createStreetLighting, createWindowMaterial, neonMaterial, eraGrade } from './atmosphere';
 import type { BridgeDef, BuildingDef, CityConfig, HideoutRackState, RampDef, StreetGantryDef } from '../data/types';
 
@@ -981,6 +980,5 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     }
   };
 
-  root.add(buildStreetDressing(city)); // sidewalks, street furniture, entrances, lots, dock clutter (#33)
   return { root, secretBeacons, waypointBeacon, updateWaypoint, bridgeHandles, rackGroup, updateRacks };
 }
