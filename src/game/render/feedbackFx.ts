@@ -24,7 +24,8 @@ import type { ItemRig, VehicleRig } from './entityMeshes';
 
 const MAX_PUFFS = 420;
 const PUFF_RANGE_SQ = 80 * 80;
-const PAYOUT_SHOW_SEC = 2.8; // the headline clears soon after the money reaches the wallet
+const PAYOUT_SHOW_SEC = 3.2; // payout state (bills, wallet glow, arrival chip)
+const PAYOUT_HEADLINE_SEC = 2.0; // the centre headline hands over to the wallet as the bills land
 const PAYOUT_COUNT_SEC = 0.8;
 const TOAST_SEC = 1.9;
 const LOAD_TWEEN_SEC = 0.5;
@@ -307,18 +308,18 @@ const SpeedBlurShader = {
         float lanes = 180.0;
         float lane = floor(a * lanes);
         float fa = fract(a * lanes);
-        float density = 0.04 + 0.2 * streak;
+        float density = 0.08 + 0.3 * streak;
         float on = step(1.0 - density, h11(lane));
         float dirY = da.y / max(r, 0.001);
-        float ground = smoothstep(0.05, -0.55, dirY);
+        float ground = smoothstep(0.45, -0.35, dirY); // road and both side edges; never the sky
         float w = pow(max(0.0, 1.0 - abs(fa - 0.5) * 2.4), 2.0);
         float phase = fract(h11(lane + 17.0) + time * (0.5 + h11(lane + 5.0) * 0.7) * (0.6 + streak));
         float head = 0.3 + phase * 0.9;
         float len = (0.04 + 0.12 * h11(lane + 3.0)) * (0.5 + streak);
         float seg = smoothstep(head - len, head, r) * (1.0 - smoothstep(head, head + 0.012, r));
         // streaks take the colour of what they smear (kerb paint, lamps, neon), so they read as motion, not rain
-        vec3 tint = col * 2.4 + vec3(0.06, 0.04, 0.02);
-        float k = on * w * seg * streak * ground * smoothstep(0.3, 0.75, r) * 1.3;
+        vec3 tint = col * 2.8 + vec3(0.12, 0.1, 0.08);
+        float k = on * w * seg * streak * ground * smoothstep(0.3, 0.75, r) * 1.7;
         col = mix(col, tint, clamp(k, 0.0, 1.0));
       }
       gl_FragColor = vec4(col, 1.0);
@@ -861,7 +862,7 @@ export class FeedbackFx {
           if (d2 > best) continue;
           best = d2;
           vrig.cargoAnchor.updateWorldMatrix(true, false);
-          vrig.cargoAnchor.localToWorld(L.position.set(0, 1.35, 0.6)); // deep in the hold, so it lights the cargo, not the player's back
+          vrig.cargoAnchor.localToWorld(L.position.set(0, 1.25, -0.7)); // just inside the doors: lights the face the camera sees
           hold = vrig.holdMat;
         }
         if (best < 7 * 7) {
@@ -869,7 +870,7 @@ export class FeedbackFx {
           flare = sf >= 0 && sf < 1 ? (1 - sf) * (1 - sf) : 0;
           L.color.setHex(0xffd9a0);
           L.distance = 4.5;
-          L.intensity = 1.1 + 1.6 * flare; // enough to lift the hold, not bleach the kraft cartons
+          L.intensity = 1.6 + 2 * flare; // enough to light the load's face, not bleach the kraft cartons
         }
       }
     }
@@ -981,7 +982,7 @@ export class FeedbackFx {
       // the drop zone's own ring lights up gold and fades back
       if (d.zone && lt < 1.6) {
         const zt = lt / 1.6;
-        this.zoneMesh.visible = true;
+        this.zoneMesh.visible = false; // the zone's own painted ring marks the spot; a second ring only crossed it
         this.zoneMesh.position.set(d.to.x, d.zone.y + 0.02, d.to.z); // a landing ring round the delivered load itself
         // flashes the zone's own painted ring (same outer radius), not a second ring inside it
         this.zoneMesh.scale.setScalar(1.6 * (1 + 0.06 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
@@ -1068,7 +1069,7 @@ export class FeedbackFx {
     const live = this.payout && simSec - this.payout.t0 < PAYOUT_SHOW_SEC - 0.6 ? this.payout : null;
     const from = live ? live.amount : 0;
     this.payout = { amount: from + gain, from, t0: simSec, kicker: live ? live.kicker : kicker, sub, dirty: isDirty };
-    this.showToast({ tone: isDirty ? 'dirty' : 'cash', kicker: this.payout.kicker, main: `+$${from.toLocaleString()}`, sub: esc(sub), xl: true }, simSec, PAYOUT_SHOW_SEC);
+    this.showToast({ tone: isDirty ? 'dirty' : 'cash', kicker: this.payout.kicker, main: `+$${from.toLocaleString()}`, sub: esc(sub), xl: true }, simSec, PAYOUT_HEADLINE_SEC);
     this.walletDeltaEl.className = `hh-wallet-delta ${isDirty ? 'hh-wd-dirty' : ''}`;
     this.walletDeltaEl.textContent = `+$${(from + gain).toLocaleString()}`;
     // Bills burst out of the figure and stream into the wallet row
@@ -1158,14 +1159,15 @@ export class FeedbackFx {
       const pulse = landT < 1.0 ? Math.sin(Math.min(1, landT / 1.0) * Math.PI) : 0;
       const tint = p.dirty ? '255, 210, 63' : '79, 240, 176';
       walletRow.style.transition = 'none';
-      walletRow.style.background = `rgba(${tint}, ${(0.28 * pulse).toFixed(3)})`;
-      walletRow.style.boxShadow = `0 0 ${(14 * pulse).toFixed(1)}px rgba(${tint}, ${(0.85 * pulse).toFixed(3)})`;
+      walletRow.style.background = `rgba(${tint}, ${(0.16 * pulse).toFixed(3)})`; // a frame and glow; the figure stays readable
+      walletRow.style.boxShadow = `inset 0 0 0 2px rgba(${tint}, ${pulse.toFixed(3)}), 0 0 ${(18 * pulse).toFixed(1)}px rgba(${tint}, ${(0.9 * pulse).toFixed(3)})`;
       walletRow.style.transform = 'none'; // glow, not scale: scaling clipped the label against the panel edge
       walletRow.style.transformOrigin = '100% 50%';
       const r = walletRow.getBoundingClientRect();
       const chipT = landT - (BILL_COUNT - 1) * 0.02; // after the last bill is in
       const op = Math.max(0, Math.min(1, chipT / 0.15)) * Math.min(1, (PAYOUT_SHOW_SEC - age) / 0.5);
-      this.walletDeltaEl.style.display = 'none'; // the headline already shows the amount once; no duplicate chip
+      // the arrival marker: shown as the headline clears, so the amount is on screen once at a time
+      this.walletDeltaEl.style.display = 'block';
       this.walletDeltaEl.style.opacity = op.toFixed(2);
       // Pin the chip just under the wallet panel, right-aligned with the figure, so it never covers a label.
       const panel = (walletRow.closest('.sr-panel') as HTMLElement | null) ?? walletRow;
@@ -1333,6 +1335,9 @@ function injectStyles(): void {
     .sr-top-left, .sr-bottom-left, .sr-bottom-right, .sr-keyhints, .sr-compass { transition: opacity 0.25s ease; }
     body.hh-moment .sr-top-left, body.hh-moment .sr-bottom-left, body.hh-moment .sr-bottom-right,
     body.hh-moment .sr-keyhints, body.hh-moment .sr-compass { opacity: 0.35; }
+    .hh-fx-layer::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s ease;
+      background: radial-gradient(ellipse at 50% 30%, rgba(10, 5, 20, 0) 35%, rgba(10, 5, 20, 0.5) 100%); }
+    body.hh-moment .hh-fx-layer::before { opacity: 1; }
     .hh-fx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4;
       --fx-display: 'Arial Black', 'Helvetica Neue', Impact, sans-serif;
       --fx-label: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', 'Roboto Condensed', sans-serif; }
