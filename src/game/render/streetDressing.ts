@@ -385,6 +385,7 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
   /* ---------------- ground breakup: grass, dirt and gravel lots ---------------- */
   const CELL = 6;
   const kinds = [M.grass, M.dirt, M.gravel, M.lotTar, M.grass];
+  const cellKinds = new Map<string, THREE.Material>();
   for (let x = -city.worldHalfX + CELL; x < city.worldHalfX - CELL; x += CELL)
     for (let z = -city.worldHalfZ + CELL; z < city.worldHalfZ - CELL; z += CELL) {
       const cx = x + CELL / 2;
@@ -400,6 +401,7 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
       if (!free) continue;
       const k = (Math.abs(Math.floor(cx / 30) * 7 + Math.floor(cz / 30) * 13) >>> 0) % kinds.length;
       const m = kinds[k];
+      cellKinds.set(`${x},${z}`, m);
       b.box(CELL, 0.03, CELL, m, cx, 0.015, cz);
       if (m === M.lotTar) {
         for (let s = 0; s < 3; s++) b.box(0.12, 0.006, 4.2, M.lotLine, x + 1 + s * 2.2, 0.033, cz);
@@ -409,6 +411,19 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
         litter(cx, cz, rand() * 6);
       }
     }
+
+  // Grass beds and tarmac lots go near-black at night and read as holes in the ground: give each patch a pale
+  // concrete edge on its outer sides only (not between neighbouring cells of the same kind), so it has a rim.
+  const RIM = 0.18;
+  for (const [key, m] of cellKinds) {
+    if (m !== M.grass && m !== M.lotTar) continue;
+    const [x, z] = key.split(',').map(Number);
+    const same = (dx: number, dz: number) => cellKinds.get(`${x + dx * CELL},${z + dz * CELL}`) === m;
+    if (!same(0, -1)) b.box(CELL, 0.06, RIM, M.sidewalk, x + CELL / 2, 0.03, z + RIM / 2);
+    if (!same(0, 1)) b.box(CELL, 0.06, RIM, M.sidewalk, x + CELL / 2, 0.03, z + CELL - RIM / 2);
+    if (!same(-1, 0)) b.box(RIM, 0.06, CELL, M.sidewalk, x + RIM / 2, 0.03, z + CELL / 2);
+    if (!same(1, 0)) b.box(RIM, 0.06, CELL, M.sidewalk, x + CELL - RIM / 2, 0.03, z + CELL / 2);
+  }
 
   /* ---------------- dock clutter at freight drop-offs and pickups ---------------- */
   for (const n of city.freightNodes) {
