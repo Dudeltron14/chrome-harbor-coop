@@ -37,7 +37,7 @@ const DROP_SEC = 1.0;
 const DROP_STAY_SEC = 6;
 /** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
 const BULK_CARRY_FWD = 0.54;
-const BULK_CARRY_UP = 0.93; // held low against the thighs, not up at the chest
+const BULK_CARRY_UP = 0.87; // held low against the thighs, not up at the chest
 
 interface Tween {
   from: THREE.Vector3;
@@ -318,7 +318,7 @@ const SpeedBlurShader = {
         float seg = smoothstep(head - len, head, r) * (1.0 - smoothstep(head, head + 0.012, r));
         // streaks take the colour of what they smear (kerb paint, lamps, neon), so they read as motion, not rain
         vec3 tint = col * 2.4 + vec3(0.06, 0.04, 0.02);
-        float k = on * w * seg * streak * ground * smoothstep(0.3, 0.75, r) * 0.95;
+        float k = on * w * seg * streak * ground * smoothstep(0.3, 0.75, r) * 1.3;
         col = mix(col, tint, clamp(k, 0.0, 1.0));
       }
       gl_FragColor = vec4(col, 1.0);
@@ -421,7 +421,7 @@ export class FeedbackFx {
     // drop-zone flare: the pad's own ring lights up gold and fades back when a load is delivered
     const zoneGeo = new THREE.RingGeometry(0.72, 0.9, 48);
     zoneGeo.rotateX(-Math.PI / 2);
-    this.zoneMesh = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.zoneMesh = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
     this.zoneMesh.visible = false;
     this.zoneMesh.renderOrder = 6;
     scene.add(this.zoneMesh);
@@ -519,7 +519,7 @@ export class FeedbackFx {
     const k = this.speedK;
     const u = this.speedPass.uniforms;
     const blur = Math.max(0, k - 0.3) / 0.7;
-    u.strength.value = 0.055 * blur * Math.sqrt(blur) + 0.03 * this.speedBoost;
+    u.strength.value = 0.035 * blur * Math.sqrt(blur) + 0.025 * this.speedBoost;
     u.streak.value = Math.min(1, Math.max(0, (k - 0.3) / 0.55)) + 0.4 * this.speedBoost;
     u.time.value = simSec * 1.4;
     u.aspect.value = aspect;
@@ -663,7 +663,7 @@ export class FeedbackFx {
       }
       if (this.slotFlash && this.slotFlash.itemId === item.id) {
         const ft = (simSec - this.slotFlash.t0) / SLOT_FLASH_SEC;
-        if (ft >= 0 && ft < 1) glow = Math.max(glow, 0.75 * (1 - ft));
+        if (ft >= 0 && ft < 1) glow = Math.max(glow, 0.22 * (1 - ft)); // a warm lift, never blown out to white
       }
       this.setGlow(item.id, rig, glow);
       if (!placed) {
@@ -717,7 +717,10 @@ export class FeedbackFx {
     this.setGlow('__drop', memo.rig, 0);
     this.lit.delete('__drop');
     const base = veh ? new THREE.Vector3(veh.pos.x, veh.pos.y, veh.pos.z) : new THREE.Vector3();
-    this.pendingDrop = { rig: memo.rig, from: memo.world.clone(), quat: memo.rig.root.quaternion.clone(), to, vehId: veh ? veh.id : null, base };
+    const from = veh
+      ? new THREE.Vector3(veh.pos.x + Math.sin(veh.yaw) * 1.2 + Math.cos(veh.yaw) * 1.4, memo.world.y + 0.4, veh.pos.z + Math.cos(veh.yaw) * 1.2 - Math.sin(veh.yaw) * 1.4)
+      : memo.world.clone();
+    this.pendingDrop = { rig: memo.rig, from, quat: memo.rig.root.quaternion.clone(), to, vehId: veh ? veh.id : null, base };
   }
 
   /** Warm emissive lift on a cargo model (per-item materials), only touched when it changes. */
@@ -865,7 +868,7 @@ export class FeedbackFx {
           flare = sf >= 0 && sf < 1 ? (1 - sf) * (1 - sf) : 0;
           L.color.setHex(0xffd9a0);
           L.distance = 4.5;
-          L.intensity = 3 + 6 * flare;
+          L.intensity = 2 + 3 * flare;
         }
       }
     }
@@ -968,7 +971,7 @@ export class FeedbackFx {
         // no extra rings here: the drop zone already has its own, and stacked rings read as clutter
         this.flash = { at: d.to.clone(), t0: simSec };
         const car = d.vehId ? snap.vehicles.find((v) => v.id === d.vehId) : undefined;
-        this.launchWorldBills(d.to, simSec, car ? car.vel : null);
+        // one particle source per beat: the HUD bills carry the payout, so the world stays clean here
       }
       // thud squash, then sink away at the end of its stay
       const sq = lt < 0.25 ? 1 - Math.sin((lt / 0.25) * Math.PI) * 0.14 : 1;
@@ -1151,7 +1154,7 @@ export class FeedbackFx {
     // Wallet row pulse once the first bills land, and the amount pinned beside the figure it went into
     const landT = age - (PAYOUT_COUNT_SEC + BURST + FLY);
     if (walletRow && landT > 0) {
-      const pulse = landT < 0.9 ? Math.sin(Math.min(1, landT / 0.9) * Math.PI) : 0;
+      const pulse = landT < 1.6 ? Math.sin(Math.min(1, landT / 1.6) * Math.PI) : 0;
       const tint = p.dirty ? '255, 210, 63' : '79, 240, 176';
       walletRow.style.transition = 'none';
       walletRow.style.background = `rgba(${tint}, ${(0.28 * pulse).toFixed(3)})`;
