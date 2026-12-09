@@ -115,7 +115,7 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
       body: chassisMat,
       accent: accentMat,
       trim: trimMat,
-      chrome: chromeMat,
+      chrome: brightChrome(),
       glass: glassMat,
       head: lamps.head,
       tail: lamps.tail,
@@ -280,15 +280,27 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   // Heavy Armored Steel Ram Bumper (visible when equipped on Vans/Trucks/Police!)
   // (on a car it is a low steel push bar across the grille; vans and trucks get the full armoured slab)
   const ramBumperMesh = new THREE.Mesh(
-    car ? new THREE.BoxGeometry(w * 0.82, 0.3, 0.12) : new THREE.BoxGeometry(w + 0.24, 0.58, 0.42),
+    car ? new THREE.BoxGeometry(w * 0.82, 0.16, 0.12) : new THREE.BoxGeometry(w + 0.24, 0.58, 0.42),
     flatMat(0x1f2937, 0.5, 0.7)
   );
-  if (car) ramBumperMesh.position.set(0, car.profile.yBottom + 0.32, l * 0.5 + 0.2);
+  if (car) ramBumperMesh.position.set(0, car.profile.yBottom + 0.12, l * 0.5 + 0.24); // below the lamps
   else ramBumperMesh.position.set(0, wheelR + 0.22, l * 0.5 + 0.22);
   ramBumperMesh.visible = v.hasRamBumper;
   bodyGroup.add(ramBumperMesh);
 
   if (!car) {
+    // cab mirrors on arms and a door seam on each side
+    const cabZ = v.archetype === 'truck' ? l * 0.5 - 0.35 : l * 0.5 - 0.65;
+    const mirY = v.archetype === 'truck' ? lowerY + lowerH * 0.5 + 0.7 : lowerY + lowerH * 0.5 + 0.35;
+    for (const s of [-1, 1]) {
+      const mir = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3, 0.14), trimMat);
+      mir.position.set(s * (w * 0.5 + 0.16), mirY, cabZ);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.03), trimMat);
+      arm.position.set(s * (w * 0.5 + 0.05), mirY - 0.08, cabZ);
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.012, 1.0, 0.02), trimMat);
+      seam.position.set(s * (w * 0.5 + 0.002 - (v.archetype === 'truck' ? 0.05 : 0.04)), lowerY + 0.35, cabZ - 0.75);
+      bodyGroup.add(mir, arm, seam);
+    }
     // a dark grille behind the lamps, and fender flares over the wheels so the box body reads as a vehicle
     const grille = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.3, 0.04), lamps.grille);
     grille.position.set(0, lowerY + 0.06, l * 0.5 + 0.01);
@@ -296,9 +308,12 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     const axle = l * 0.31;
     for (const s of [-1, 1])
       for (const az of [axle, -axle]) {
-        const flare = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, wheelR * 2.5), trimMat);
-        flare.position.set(s * (w * 0.5 + 0.03), wheelR * 2 + 0.06, az);
-        bodyGroup.add(flare);
+        // dark wheel well on the body side, so the tucked-in tyre sits in an arch
+        const well = new THREE.Mesh(new THREE.BoxGeometry(0.02, wheelR * 0.9, wheelR * 2.4), lamps.grille);
+        well.position.set(s * (w * 0.5 + 0.006), wheelR * 1.35, az);
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, wheelR * 2.6), trimMat);
+        lip.position.set(s * (w * 0.5 + 0.02), wheelR * 1.8 + 0.035, az);
+        bodyGroup.add(well, lip);
       }
   }
   const headMat = lamps.head;
@@ -309,7 +324,7 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     const doors = v.archetype === 'van' || v.archetype === 'truck';
     const tl = new THREE.Mesh(doors ? new THREE.BoxGeometry(0.07, 0.4, 0.12) : new THREE.BoxGeometry(0.38, 0.16, 0.08), tailMat);
     // barn-door vehicles carry their tail lights on the corner posts, clear of the open doorway
-    if (doors) tl.position.set(Math.sign(sx) * (w * 0.5 + 0.02), lowerY + 0.06, (v.archetype === 'truck' ? -0.82 - (l - 1.9) * 0.5 : -l * 0.5) + 0.07);
+    if (doors) tl.position.set(Math.sign(sx) * (w * 0.5 - 0.005), lowerY + 0.06, (v.archetype === 'truck' ? -0.82 - (l - 1.9) * 0.5 : -l * 0.5) + 0.07);
     else tl.position.set(sx, lowerY + 0.06, -l * 0.5 - 0.02);
     bodyGroup.add(hl, tl);
   }
@@ -349,7 +364,7 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   const tireMat = flatMat(0x1b1e23, 0.92, 0.05);
   const rimMat = flatMat(0xd1d5db, 0.3, 0.7);
   const axleZ = car ? car.profile.axleZ : l * 0.31;
-  const trackX = car ? w * 0.5 - 0.16 : w * 0.5 - 0.02; // a car's wheels tuck up into its arches
+  const trackX = w * 0.5 - 0.16; // tyres tuck inside the body sides (cars into their arches, vans/trucks under the flares)
   const frontWheelPivots: THREE.Group[] = [];
   const wheelMeshes: THREE.Mesh[] = [];
 
@@ -370,6 +385,12 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     hubGeo.rotateZ(Math.PI / 2);
     wheel.add(new THREE.Mesh(hubGeo, rimMat));
     pivot.add(wheel);
+    if (v.archetype === 'truck' && !wp.front) {
+      // dual rear wheels on the box truck
+      const dual = new THREE.Mesh(wheelGeo, tireMat);
+      dual.position.x = -Math.sign(wp.x) * 0.3;
+      wheel.add(dual);
+    }
     wheelMeshes.push(wheel);
     if (wp.front) frontWheelPivots.push(pivot);
   }
@@ -454,6 +475,12 @@ let holdLinerMat: THREE.MeshStandardMaterial | undefined;
 let holdFloorMat: THREE.MeshStandardMaterial | undefined;
 let holdLampMat: THREE.MeshBasicMaterial | undefined;
 let holdSlotMat: THREE.MeshBasicMaterial | undefined;
+
+/** Bright, low-metal chrome so bumpers and grille bars read as chrome without an environment map. */
+let brightChromeMat: THREE.MeshStandardMaterial | undefined;
+function brightChrome(): THREE.MeshStandardMaterial {
+  return (brightChromeMat ??= new THREE.MeshStandardMaterial({ color: 0xf2f5f8, roughness: 0.22, metalness: 0.25 }));
+}
 
 /** Shared side livery for the crew's freight vans and trucks: "HARBOR FREIGHT CO." over pastel 1980s stripes. */
 let liveryMat: THREE.MeshStandardMaterial | null | undefined;

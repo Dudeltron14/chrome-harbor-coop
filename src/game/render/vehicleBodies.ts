@@ -32,7 +32,7 @@ export interface CarProfile {
 export const CAR_PROFILES: Record<CarStyle, (l: number, wheelR: number) => CarProfile> = {
   // Raked wedge: low nose, long windshield, short roof and a fastback down to a kammback tail.
   coupe: (l, r) => ({
-    yBottom: r - 0.12, yBelt: 0.8, yNose: 0.62, yDeck: 0.86, yRoof: 1.28,
+    yBottom: r - 0.12, yBelt: 0.78, yNose: 0.6, yDeck: 0.84, yRoof: 1.14,
     zA: 0.42, zRoofF: -0.32, zRoofR: -0.82, zC: -1.6,
     axleZ: l * 0.32, archR: r + 0.07,
   }),
@@ -139,8 +139,8 @@ export function buildCarBody(style: CarStyle, l: number, w: number, wheelR: numb
   // lower body (paint)
   add(extrudeSide(lowerProfile(p, l, wheelR), w, 0, 0.03), m.body, true);
 
-  // greenhouse: tinted glass, with the roof skin and pillars in body colour over it
-  const gw = w - 0.16;
+  // greenhouse: tinted glass, with the roof skin and pillars in body colour over it (the coupe's is narrower)
+  const gw = style === 'coupe' ? w - 0.34 : w - 0.16;
   add(
     extrudeSide(
       [
@@ -189,27 +189,29 @@ export function buildCarBody(style: CarStyle, l: number, w: number, wheelR: numb
 
   // front: grille band and square sealed-beam headlamps (quad lamps on the sedan and cruiser)
   const noseY = p.yNose - 0.2;
-  box(w * 0.86, 0.2, 0.04, 0, noseY, half + 0.005, m.grille);
+  const skin = half + 0.035; // the bevelled body skin stands 0.03 m proud of ±half
+  box(w * 0.86, 0.2, 0.04, 0, noseY, skin, m.grille);
+  for (let i = -3; i <= 3; i++) box(0.025, 0.16, 0.02, i * w * 0.06, noseY, skin + 0.025, m.chrome);
   if (style === 'coupe') {
     // pop-up headlamp covers on the hood and a low lamp strip in the bumper line
     for (const s of [-1, 1]) {
       box(0.42, 0.03, 0.34, s * w * 0.3, p.yNose + 0.02, half - 0.3, m.trim);
-      box(0.36, 0.08, 0.04, s * w * 0.3, noseY, half + 0.02, m.head);
+      box(0.36, 0.08, 0.04, s * w * 0.3, noseY, skin + 0.02, m.head);
     }
   } else {
     for (const s of [-1, 1])
-      for (const k of [0.2, 0.36]) box(0.2, 0.13, 0.04, s * w * k, noseY, half + 0.02, m.head);
+      for (const k of [0.2, 0.36]) box(0.2, 0.13, 0.04, s * w * k, noseY, skin + 0.02, m.head);
   }
   // rear: tail lamps (a full-width bar on the coupe, wide wrap lamps on the others) and a plate recess
   const tailY = p.yDeck - 0.2;
-  if (style === 'coupe') box(w * 0.92, 0.12, 0.04, 0, tailY, -half - 0.005, m.tail);
-  else for (const s of [-1, 1]) box(0.5, 0.16, 0.04, s * (w * 0.5 - 0.3), tailY, -half - 0.005, m.tail);
-  box(0.42, 0.12, 0.03, 0, tailY - (style === 'coupe' ? 0.12 : 0.02), -half - 0.02, m.white);
+  if (style === 'coupe') box(w * 0.92, 0.12, 0.04, 0, tailY, -skin - 0.01, m.tail);
+  else for (const s of [-1, 1]) box(0.5, 0.18, 0.04, s * (w * 0.5 - 0.3), tailY, -skin - 0.01, m.tail);
+  box(0.42, 0.12, 0.03, 0, tailY - (style === 'coupe' ? 0.14 : 0.02), -skin - 0.02, m.white);
 
   // bumpers: chrome on the sedan, black urethane on the coupe and the cruiser (which also gets a push bar)
   const bumperMat = style === 'sedan' ? m.chrome : m.trim;
-  box(w + 0.04, 0.16, 0.16, 0, p.yBottom + 0.1, half + 0.04, bumperMat);
-  box(w + 0.04, 0.16, 0.16, 0, p.yBottom + 0.1, -half - 0.04, bumperMat);
+  box(w + 0.04, 0.16, 0.16, 0, p.yBottom + 0.1, skin + 0.04, bumperMat);
+  box(w + 0.04, 0.16, 0.16, 0, p.yBottom + 0.1, -skin - 0.04, bumperMat);
 
   const body: CarBody = { group: g, profile: p };
   if (style === 'coupe') {
@@ -224,8 +226,9 @@ export function buildCarBody(style: CarStyle, l: number, w: number, wheelR: numb
       box(0.025, 0.16, 0.13, s * (w * 0.5 + 0.02), p.yBelt - 0.12, p.zA - 0.5, m.accent);
     }
     box(gw + 0.035, 0.012, p.zRoofF - p.zRoofR - 0.06, 0, p.yRoof + 0.006, (p.zRoofF + p.zRoofR) * 0.5, m.white);
-    box(w * 0.62, 0.34, 0.06, 0, p.yBottom + 0.28, half + 0.16, m.trim);
-    for (const s of [-1, 1]) box(0.06, 0.34, 0.16, s * w * 0.22, p.yBottom + 0.28, half + 0.1, m.trim);
+    // push bar: two uprights and a low cross bar, clear of the headlamps
+    box(w * 0.5, 0.08, 0.06, 0, p.yBottom + 0.14, skin + 0.18, m.trim);
+    for (const s of [-1, 1]) box(0.06, 0.4, 0.06, s * w * 0.1, p.yBottom + 0.3, skin + 0.18, m.trim);
     body.sirenL = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.9 });
     body.sirenR = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 0.9 });
     const barY = p.yRoof + 0.1;
