@@ -40,6 +40,31 @@ interface Scenario {
 
 const scenarios: Scenario[] = [
   {
+    name: 'north exchange: patrons can enter quick stops and leave through the stockroom',
+    run: (h) => {
+      const city = addDowntownPrototype(h.sim.city);
+      const colliders = buildSolidColliders(city);
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      const shops = city.sites.filter((site) => site.district === 'North Exchange' && site.tierHint === 'quick_stop');
+      expect(shops.length === 3, 'North Exchange should have three walkable shops');
+      for (const shop of shops) {
+        const front = shop.nodes.front_entry;
+        const rear = shop.nodes.back_entry;
+        foot.yaw = front.yaw;
+        foot.pos = { x: front.x, y: front.baseY, z: front.z + 1.5 };
+        foot.vel = { x: 0, y: 0, z: 0 };
+        let visited = false;
+        for (let i = 0; i < 450 && foot.pos.z > rear.z - 1; i++) {
+          stepAgentOnFoot(foot, input, city, colliders, 1 / 60);
+          visited ||= foot.insideBuildingId === shop.id;
+        }
+        expect(visited && foot.pos.z <= rear.z - 1 && foot.insideBuildingId === null, `should walk through both doors of ${shop.id}`);
+      }
+    },
+  },
+  {
     name: 'north exchange: streets and garage-to-rooftop route pass spatial checks',
     run: (h) => {
       const city = addDowntownPrototype(h.sim.city);

@@ -25,11 +25,12 @@ export type DoorSide = 'north' | 'south' | 'east' | 'west';
 
 export interface InteriorDef {
   doorSide: DoorSide;
+  secondaryDoorSide?: DoorSide;
   doorWidth: number;
   doorHeight: number;
   wallThickness: number;
   floorColor: number;
-  role: 'hideout' | 'bank_vault' | 'fence' | 'lab' | 'front_shop';
+  role: 'hideout' | 'bank_vault' | 'fence' | 'lab' | 'front_shop' | 'quick_stop';
   label: string;
 }
 
@@ -224,7 +225,7 @@ export interface RoadDef {
 
 export interface PropDef {
   id: string;
-  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad';
+  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter';
   x: number;
   baseY: number;
   z: number;

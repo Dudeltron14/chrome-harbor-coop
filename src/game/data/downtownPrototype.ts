@@ -1,6 +1,6 @@
 import type { Site } from './sites';
 import { addExchangeTerrain } from './exchangeTerrain';
-import type { BuildingDef, CityConfig, DeckSlabDef, RampDef, RoadGraphNode } from './types';
+import type { BuildingDef, CityConfig, DeckSlabDef, InteriorDef, PropDef, RampDef, RoadGraphNode } from './types';
 
 const DISTRICT = 'North Exchange';
 const BLOCK = 64;
@@ -12,27 +12,96 @@ const SOUTH = -182;
 
 const archetypes = {
   diner: { width: 22, depth: 15, height: 6, color: 0xe3c4a7, accentColor: 0xd65d48 },
+  recordShop: { width: 16, depth: 15, height: 5.8, color: 0xc4afbd, accentColor: 0xc5588e },
+  videoShop: { width: 16, depth: 15, height: 5.5, color: 0xbfb999, accentColor: 0xc29239 },
   offices: { width: 24, depth: 23, height: 20, color: 0x9faeb3, accentColor: 0x566f86 },
   tenement: { width: 29, depth: 20, height: 13, color: 0xad826d, accentColor: 0xe1b580 },
+  arcade: { width: 17, depth: 18, height: 9, color: 0xa096b8, accentColor: 0xd35aab, hasRoofDetails: true },
+  cinema: { width: 27, depth: 20, height: 10, color: 0xbc8c80, accentColor: 0xe5a142, hasRoofDetails: true },
+  officeAnnex: { width: 17, depth: 15, height: 12, color: 0x94a6a5, accentColor: 0x52b8ae },
+  garageOffice: { width: 10, depth: 15, height: 6, color: 0xc0ac87, accentColor: 0xdbb551 },
   rooftop: { width: 14, depth: 20, height: 4, color: 0xb8aea0, accentColor: 0xdbb551, roofDriveable: true },
 } satisfies Record<string, Partial<BuildingDef>>;
 
-const lots = [
-  { id: 'exchange_diner', name: 'Sunrise Diner', archetype: 'diner', x: 29, z: SOUTH - 35 },
-  { id: 'exchange_telegraph', name: 'Harbor Telegraph', archetype: 'offices', x: 126, z: SOUTH - 35 },
-  { id: 'exchange_courtyard', name: 'Exchange Court', archetype: 'tenement', x: 128, z: SOUTH - 133 },
-  { id: 'exchange_roof', name: 'Exchange Roof Terrace', archetype: 'rooftop', x: 65, z: SOUTH - 134 },
-] as const;
+interface Lot {
+  id: string;
+  name: string;
+  archetype: keyof typeof archetypes;
+  x: number;
+  z: number;
+  quickStop?: true;
+}
 
-const buildings: BuildingDef[] = lots.map(({ archetype, ...lot }) => ({
+const lots: Lot[] = [
+  { id: 'exchange_diner', name: 'Sunrise Diner', archetype: 'diner', x: 29, z: SOUTH - 35, quickStop: true },
+  { id: 'exchange_arcade', name: 'High Score Arcade', archetype: 'arcade', x: 63, z: SOUTH - 25 },
+  { id: 'exchange_cinema', name: 'Marquee Cinema', archetype: 'cinema', x: 57, z: SOUTH - 63 },
+  { id: 'exchange_records', name: 'Flip Side Records', archetype: 'recordShop', x: 105, z: SOUTH - 56, quickStop: true },
+  { id: 'exchange_telegraph', name: 'Harbor Telegraph', archetype: 'offices', x: 126, z: SOUTH - 35 },
+  { id: 'exchange_annex', name: 'Telegraph Annex', archetype: 'officeAnnex', x: 145, z: SOUTH - 63 },
+  { id: 'exchange_courtyard', name: 'Exchange Court', archetype: 'tenement', x: 124, z: SOUTH - 133 },
+  { id: 'exchange_video', name: 'Rewind Video', archetype: 'videoShop', x: 147, z: SOUTH - 148, quickStop: true },
+  { id: 'exchange_garage_office', name: 'Exchange Parking Office', archetype: 'garageOffice', x: 20, z: SOUTH - 126 },
+  { id: 'exchange_maintenance', name: 'Exchange Maintenance', archetype: 'officeAnnex', x: 107, z: SOUTH - 102 },
+  { id: 'exchange_roof', name: 'Exchange Roof Terrace', archetype: 'rooftop', x: 65, z: SOUTH - 134 },
+];
+
+const quickStopInterior: InteriorDef = {
+  doorSide: 'south', secondaryDoorSide: 'north', doorWidth: 3.6, doorHeight: 3, wallThickness: 0.36,
+  floorColor: 0x67635b, role: 'quick_stop', label: 'SHOP & STOCKROOM',
+};
+const buildings: BuildingDef[] = lots.map(({ archetype, quickStop, ...lot }) => ({
   ...archetypes[archetype], ...lot, district: DISTRICT, baseY: 0,
+  ...(quickStop ? { interior: quickStopInterior } : {}),
 }));
 
-const sites = lots.map(({ id, x, z, archetype }): Site => {
+const sites = lots.map(({ id, x, z, archetype, quickStop }): Site => {
   const nodes: Site['nodes'] = {};
-  if (archetype === 'rooftop') nodes.terrace = { x, z, baseY: archetypes.rooftop.height, yaw: 0 };
-  return { id, district: DISTRICT, tierHint: 'exterior', nodes };
+  if (archetype === 'rooftop') {
+    nodes.terrace = { x, z, baseY: archetypes.rooftop.height, yaw: 0 };
+    nodes.lookout = { x: x + 5.1, z: z - 6.2, baseY: archetypes.rooftop.height, yaw: Math.PI / 2 };
+  }
+  if (quickStop) {
+    const nearestAvenue = Math.round((x - WEST) / PITCH);
+    const frontStreet = Math.floor((SOUTH - z) / PITCH);
+    const backStreet = frontStreet + 1;
+    const halfDepth = archetypes[archetype].depth / 2;
+    nodes.front_entry = {
+      x, z: z + halfDepth, baseY: 0, yaw: Math.PI,
+      approach: { roadNodeId: `exchange_${nearestAvenue}_${frontStreet}`, via: [{ x, y: 0, z: SOUTH - frontStreet * PITCH }] },
+    };
+    nodes.back_entry = {
+      x, z: z - halfDepth, baseY: 0, yaw: 0,
+      approach: { roadNodeId: `exchange_${nearestAvenue}_${backStreet}`, via: [{ x, y: 0, z: SOUTH - backStreet * PITCH }] },
+    };
+    nodes.counter = { x: x + 2.6, z: z + 1, baseY: 0, yaw: Math.PI / 2 };
+    nodes.back_room = { x, z: z - halfDepth * 0.65, baseY: 0, yaw: Math.PI };
+  }
+  return { id, district: DISTRICT, tierHint: quickStop ? 'quick_stop' : 'exterior', nodes };
 });
+
+const shopFixtures: PropDef[] = buildings.flatMap((building) => {
+  if (building.interior?.role !== 'quick_stop') return [];
+  const { id, x, z, width } = building;
+  const partitionWidth = width / 2 - 2;
+  const furniture = { baseY: 0, yaw: 0, solid: true };
+  return [
+    { ...furniture, id: `${id}_counter`, kind: 'counter', x: x + 4.2, z: z + 1, width: 1.4, depth: 3.2, height: 1.1, color: 0x987d66 },
+    { ...furniture, id: `${id}_shelf`, kind: 'crate', x: x + width / 2 - 1.25, z: z - 5, width: 1.0, depth: 2.8, height: 1.7, color: 0x786a57 },
+    ...[-1, 1].map((side): PropDef => ({
+      ...furniture, id: `${id}_stockroom_${side}`, kind: 'partition',
+      x: x + side * (2 + partitionWidth / 2), z: z - 2.8,
+      width: partitionWidth, depth: 0.29, height: 2.6, color: 0xac9d89,
+    })),
+  ];
+});
+
+const storefrontProps: PropDef[] = [
+  { id: 'sunrise_diner_booth', kind: 'table', x: 22.4, z: SOUTH - 31.4, baseY: 0, width: 3, depth: 1.8, yaw: 0, height: 0.95, color: 0xd1af80, solid: true },
+  { id: 'sunrise_diner_booth_seat', kind: 'counter', x: 19.4, z: SOUTH - 31.4, baseY: 0, width: 1.2, depth: 2.3, yaw: 0, height: 0.85, color: 0x9c4841, solid: true },
+  { id: 'flip_side_record_bin', kind: 'counter', x: 101.2, z: SOUTH - 53, baseY: 0, width: 2.2, depth: 2.4, yaw: 0, height: 1.15, color: 0x6a4f69, solid: true },
+  { id: 'rewind_video_display', kind: 'counter', x: 142, z: SOUTH - 145.4, baseY: 0, width: 1.3, depth: 3.5, yaw: 0, height: 1.8, color: 0xb38d4c, solid: true },
+];
 
 const rampStyle = { width: 7, dirX: 0, dirZ: -1, baseY: 0, topY: 4, launchImpulse: 1, solidBase: true, color: 0x908981, stripeColor: 0xe7b849, approachClearance: 7 };
 const ramps: RampDef[] = [
@@ -109,6 +178,7 @@ export function addDowntownPrototype(city: CityConfig): CityConfig {
       { label: 'TERRACE  →', sublabel: 'STREET EXIT VIA ROOF', pos: { x: 48.5, y: 6.05, z: SOUTH - 139 }, baseY: 4, yaw: 0, width: 4.8, color: '#20434b' },
       { label: 'STUNT DROP', sublabel: 'RECOVERY LANE BELOW', pos: { x: 36, y: 5.65, z: SOUTH - 144 }, baseY: 4, yaw: 0, width: 3.25, color: '#664121' },
       { label: '↓  STREET EXIT', sublabel: 'EXCHANGE CROSS STREET', pos: { x: 68.9, y: 5.8, z: SOUTH - 124.7 }, baseY: 4, yaw: Math.PI, width: 4.2, color: '#20434b' },
+      { label: 'HARBOR LOOKOUT', sublabel: 'EXCHANGE ROOF TERRACE', pos: { x: 65, y: 5.65, z: SOUTH - 143.1 }, baseY: 4, yaw: 0, width: 4.4, color: '#5f462a' },
     ],
     buildings: [...city.buildings, ...buildings],
     sites: [...city.sites, ...sites, arrivalSite],
@@ -116,6 +186,14 @@ export function addDowntownPrototype(city: CityConfig): CityConfig {
       ...city.placements,
       exchange_playtest_start: { siteId: arrivalSite.id, nodeId: 'arrival' },
     },
+    props: [...city.props, ...shopFixtures, ...storefrontProps,
+      { id: 'exchange_cinema_planter', kind: 'planter', x: 66, z: SOUTH - 51.6, baseY: 0, width: 4.8, depth: 1.2, height: 1.1, yaw: 0, color: 0x9b695b, solid: true },
+      { id: 'exchange_diner_planter', kind: 'planter', x: 20.5, z: SOUTH - 25, baseY: 0, width: 3.6, depth: 1.4, height: 1.05, yaw: 0, color: 0xa98563, solid: true },
+      { id: 'exchange_roof_planter_west', kind: 'planter', x: 60.7, z: SOUTH - 141.5, baseY: 4, width: 4.2, depth: 1.2, height: 1.05, yaw: 0, color: 0x957965, solid: true },
+      { id: 'exchange_roof_planter_east', kind: 'planter', x: 69.3, z: SOUTH - 141.5, baseY: 4, width: 3.8, depth: 1.2, height: 1.05, yaw: 0, color: 0x957965, solid: true },
+      { id: 'exchange_roof_bench', kind: 'table', x: 69.8, z: SOUTH - 139, baseY: 4, width: 2.8, depth: 0.65, height: 0.58, yaw: 0, color: 0x9d6541, solid: true },
+      { id: 'exchange_roof_guardrail', kind: 'partition', x: 71.7, z: SOUTH - 134, baseY: 4, width: 0.35, depth: 18.8, height: 0.85, yaw: 0, color: 0x637274, solid: true },
+    ],
     ramps: [...city.ramps, ...ramps],
     parapets: [...city.parapets,
       { id: 'exchange_deck_west', x: 30.25, z: SOUTH - 134, baseY: 4, height: 0.85, width: 0.5, depth: 24, color: 0x8a8883 },

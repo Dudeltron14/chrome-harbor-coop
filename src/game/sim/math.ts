@@ -205,9 +205,10 @@ function pushHollowBuildingWalls(b: BuildingDef, boxes: SolidBox[]): void {
   const minY = b.baseY;
   const maxY = b.baseY + b.height;
   const halfDoor = intr.doorWidth * 0.5;
+  const openings = [intr.doorSide, intr.secondaryDoorSide];
 
   // North wall (z = minZ..minZ+t)
-  if (intr.doorSide === 'north') {
+  if (openings.includes('north')) {
     boxes.push({ id: `${b.id}_wn_l`, minX, maxX: b.x - halfDoor, minY, maxY, minZ, maxZ: minZ + t });
     boxes.push({ id: `${b.id}_wn_r`, minX: b.x + halfDoor, maxX, minY, maxY, minZ, maxZ: minZ + t });
   } else {
@@ -215,7 +216,7 @@ function pushHollowBuildingWalls(b: BuildingDef, boxes: SolidBox[]): void {
   }
 
   // South wall (z = maxZ-t..maxZ)
-  if (intr.doorSide === 'south') {
+  if (openings.includes('south')) {
     boxes.push({ id: `${b.id}_ws_l`, minX, maxX: b.x - halfDoor, minY, maxY, minZ: maxZ - t, maxZ });
     boxes.push({ id: `${b.id}_ws_r`, minX: b.x + halfDoor, maxX, minY, maxY, minZ: maxZ - t, maxZ });
   } else {
@@ -223,7 +224,7 @@ function pushHollowBuildingWalls(b: BuildingDef, boxes: SolidBox[]): void {
   }
 
   // West wall (x = minX..minX+t)
-  if (intr.doorSide === 'west') {
+  if (openings.includes('west')) {
     boxes.push({ id: `${b.id}_ww_n`, minX, maxX: minX + t, minY, maxY, minZ, maxZ: b.z - halfDoor });
     boxes.push({ id: `${b.id}_ww_s`, minX, maxX: minX + t, minY, maxY, minZ: b.z + halfDoor, maxZ });
   } else {
@@ -231,7 +232,7 @@ function pushHollowBuildingWalls(b: BuildingDef, boxes: SolidBox[]): void {
   }
 
   // East wall (x = maxX-t..maxX)
-  if (intr.doorSide === 'east') {
+  if (openings.includes('east')) {
     boxes.push({ id: `${b.id}_we_n`, minX: maxX - t, maxX, minY, maxY, minZ, maxZ: b.z - halfDoor });
     boxes.push({ id: `${b.id}_we_s`, minX: maxX - t, maxX, minY, maxY, minZ: b.z + halfDoor, maxZ });
   } else {

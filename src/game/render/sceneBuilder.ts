@@ -188,25 +188,42 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     group.add(glow);
   };
 
-  if (intr.doorSide === 'north') addDoorWallNS(-hd + t * 0.5);
+  const openings = [intr.doorSide, intr.secondaryDoorSide];
+  if (openings.includes('north')) addDoorWallNS(-hd + t * 0.5);
   else addWall(0, h * 0.5, -hd + t * 0.5, b.width, h, t);
 
-  if (intr.doorSide === 'south') addDoorWallNS(hd - t * 0.5);
+  if (openings.includes('south')) addDoorWallNS(hd - t * 0.5);
   else addWall(0, h * 0.5, hd - t * 0.5, b.width, h, t);
 
-  if (intr.doorSide === 'west') addDoorWallEW(-hw + t * 0.5);
+  if (openings.includes('west')) addDoorWallEW(-hw + t * 0.5);
   else addWall(-hw + t * 0.5, h * 0.5, 0, t, h, b.depth);
 
-  if (intr.doorSide === 'east') addDoorWallEW(hw - t * 0.5);
+  if (openings.includes('east')) addDoorWallEW(hw - t * 0.5);
   else addWall(hw - t * 0.5, h * 0.5, 0, t, h, b.depth);
 
-  addNeonDressing(group, b);
+  if (intr.role !== 'quick_stop') addNeonDressing(group, b);
   const interiorLight = new THREE.PointLight(b.accentColor ?? 0xffc878, 18, 26, 1.6);
   interiorLight.position.set(0, Math.min(h - 0.8, 3.6), 0);
   group.add(interiorLight);
 
   // Role-specific interior landmarks
-  if (intr.role === 'bank_vault') {
+  if (intr.role === 'quick_stop') {
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(b.width - 1.2, 0.25, 2), flatMat(b.accentColor ?? b.color, 0.72));
+    canopy.position.set(0, intr.doorHeight + 0.46, hd + 0.85);
+    canopy.castShadow = true;
+    group.add(canopy);
+    const signWidth = Math.min(7.2, b.width - 2);
+    const sign = createNeonSign(b.name, b.accentColor ?? b.color, signWidth);
+    sign.position.set(0, canopy.position.y + 0.15 + signWidth / 8, hd + 0.15);
+    group.add(sign);
+    const windowWidth = (b.width - intr.doorWidth) * 0.5 - 1.1;
+    const glass = flatMat(0x263c46, 0.42, 0.25);
+    for (const side of [-1, 1]) {
+      const window = new THREE.Mesh(new THREE.BoxGeometry(windowWidth, 1.7, 0.14), glass);
+      window.position.set(side * (intr.doorWidth / 2 + (windowWidth + 1.1) / 2), 1.7, hd + 0.02);
+      group.add(window);
+    }
+  } else if (intr.role === 'bank_vault') {
     const vaultDoor = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 0.6), flatMat(0x475569, 0.35, 0.75));
     vaultDoor.position.set(0, 1.7, -hd + 2.2);
     const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.1, 8, 12), flatMat(0xf5b700, 0.3, 0.8));
@@ -831,6 +848,20 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
           leg.position.set(prop.x + lx * (prop.width * 0.44), prop.baseY + legH * 0.5, prop.z + lz * (prop.depth * 0.4));
           root.add(leg);
         }
+      }
+    } else if (prop.kind === 'planter') {
+      const frameHeight = prop.height * 0.5;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(prop.width, frameHeight, prop.depth), flatMat(prop.color, 0.9));
+      frame.position.set(prop.x, prop.baseY + frameHeight / 2, prop.z);
+      frame.castShadow = true;
+      root.add(frame);
+      const leaves = flatMat(0x4d6045, 0.92);
+      for (const side of [-1, 0, 1]) {
+        const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.52, 0), leaves);
+        shrub.position.set(prop.x + side * prop.width * 0.27, prop.baseY + frameHeight, prop.z);
+        shrub.scale.set(1.35, 0.8, 0.8);
+        shrub.castShadow = true;
+        root.add(shrub);
       }
     } else {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(prop.width, prop.height, prop.depth), flatMat(prop.color, 0.82, 0.12));

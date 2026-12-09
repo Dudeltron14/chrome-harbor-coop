@@ -19,6 +19,8 @@ The preview world is 1.6 × 1.2 km including sea. It includes residential and ou
 
 The container port preview extends Waterfront Boulevard east. The crane catwalk connects two yard ramps above the container stacks. The east apron includes the proposed freighter buyer Site.
 
+North Exchange now has three quick-stop shells you can walk through. Sunrise Diner, Flip Side Records, and Rewind Video have street-facing doors, counters, stockrooms, and rear exits. The rooftop is marked as Harbor Lookout, with seating and a guarded outer edge next to the through-route.
+
 Prototype a few connected downtown blocks. Use Clutch Up's 64-unit blocks, 20-unit streets, and 4-unit sidewalks as the starting dimensions. Drive a coupe and box truck through turns and loading approaches, then walk the storefronts and alleys. Use those trips to tune dimensions before authoring the rest of town.
 
 Include a complete route from a drive-up garage across a connector to a rooftop. Make the approach readable from the street and give players a reason to go up, such as a view over the harbor or a rooftop shortcut. Give the route a pedestrian descent and a lower recovery path. Playtest the route on foot, in the coupe, and after a deliberately short jump. Check whether a player can find the way up, understand where it leads, and get back to the street.
