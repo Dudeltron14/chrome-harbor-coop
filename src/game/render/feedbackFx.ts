@@ -702,7 +702,9 @@ export class FeedbackFx {
     const to = new THREE.Vector3();
     if (veh) {
       // out of the doors and round onto the apron beside the van's flank (kerb side), where the chase lens sees it
-      const back = -0.4; // beside the rear wheel on the kerb side: in clear view of the chase lens, never under it
+      // `back` < 0 runs forward along the flank: set it down beside the cab on the kerb side, mid-frame for the
+      // chase lens instead of under it
+      const back = -4.6;
       const side = 3.0;
       to.set(
         memo.world.x - Math.sin(veh.yaw) * back - Math.cos(veh.yaw) * side,
@@ -977,7 +979,8 @@ export class FeedbackFx {
         const zt = lt / 1.6;
         this.zoneMesh.visible = true;
         this.zoneMesh.position.set(d.zone.x, d.zone.y + 0.02, d.zone.z);
-        this.zoneMesh.scale.setScalar(Math.min(d.zone.r, 3.4) * (1 + 0.04 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
+        // flashes the zone's own painted ring (same outer radius), not a second ring inside it
+        this.zoneMesh.scale.setScalar((Math.min(d.zone.r, 3.4) / 0.9) * (1 + 0.04 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
         (this.zoneMesh.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.pow(1 - zt, 1.5);
       }
       return true;
