@@ -10,6 +10,7 @@ import type {
   CityConfig,
   GangId,
   ItemEntity,
+  ItemKind,
   SandboxHUDState,
   PlayerInput,
   SpatialValidationReport,
@@ -23,6 +24,9 @@ import {
   buyFrontBusiness,
   buyHideoutRack,
   buyUtilityTool,
+  bustFine,
+  chargeFine,
+  isIllicit,
   hireAiFleetTruck,
   FRONT_DAILY_LAUNDER_CAP,
   FRONT_REFUSES_AT_HEAT,
@@ -1400,54 +1404,67 @@ export class GameSimulation {
   }
 
   private triggerBusted(local: AgentState): void {
-    // Confiscate carried + active vehicle trunk loot, preserve owned cars & Hideout stash!
+    // #44 (ADR-015): confiscate only Illicit Goods on you and in your car; legit job cargo stays and the job carries on
+    const seized: ItemKind[] = [];
+    const seize = (id: string | null): boolean => {
+      const it = id ? this.items.find((x) => x.id === id) : undefined;
+      if (!it || !isIllicit(it.kind)) return false;
+      it.consumed = true;
+      it.holderId = null;
+      it.inVehicleTrunkId = null;
+      seized.push(it.kind);
+      return true;
+    };
+    const kept: ItemKind[] = [];
+    const keep = (id: string | null) => {
+      const it = id ? this.items.find((x) => x.id === id) : undefined;
+      if (it) kept.push(it.kind);
+    };
+    const searchTrunk = (v: VehicleState): void => {
+      v.trunkSlots = v.trunkSlots.filter((tid) => !seize(tid));
+      v.trunkSlots.forEach(keep);
+    };
     for (let i = 0; i < local.slots.length; i++) {
-      const id = local.slots[i];
-      if (!id) continue;
-      const it = this.items.find((x) => x.id === id);
-      if (it && it.kind !== 'sidearm') {
-        it.consumed = true;
-        local.slots[i] = null;
-      }
+      if (seize(local.slots[i])) local.slots[i] = null;
+      else keep(local.slots[i]);
     }
     const lv = this.getLocalVehicle();
-    let searchedNearbyCount = 0;
     if (lv) {
-      for (const tid of lv.trunkSlots) {
-        const it = this.items.find((x) => x.id === tid);
-        if (it) it.consumed = true;
-      }
-      lv.trunkSlots = [];
+      searchTrunk(lv);
       lv.pos = resolveCityPlacementVec3(this.city, 'hideout_vehicle_return');
       lv.vel = { x: 0, y: 0, z: 0 };
       lv.yaw = Math.PI;
       lv.health = lv.maxHealth;
       lv.disabled = false;
     } else {
-      // On-foot bust: Police also search & confiscate trunk loot from any personal owned vehicle parked within 24m!
+      // On-foot bust: Police also search the trunk of any personal owned vehicle parked within 24m
       for (const v of this.vehicles) {
-        if (!v.isPersonalOwned || v.trunkSlots.length === 0) continue;
-        if (distXZ(local.pos, v.pos) <= 24.0) {
-          for (const tid of v.trunkSlots) {
-            const it = this.items.find((x) => x.id === tid);
-            if (it) it.consumed = true;
-          }
-          v.trunkSlots = [];
-          searchedNearbyCount++;
-        }
+        if (v.isPersonalOwned && distXZ(local.pos, v.pos) <= 24.0) searchTrunk(v);
       }
       local.pos = resolveCityPlacementVec3(this.city, 'hideout_agent_return');
     }
 
     const seizedDirty = this.career.dirtyCash;
     this.career.dirtyCash = 0;
+    const fine = bustFine(this.career.heat, seized);
+    const { toDebt } = chargeFine(this.career, fine);
     this.career.heat = 0;
     this.career.bustedTimer = 0;
     this.career.blockedBridgeIds = [];
     local.masked = false;
     saveCareerToStorage(this.career);
+
+    // Short and scannable: what went, what it cost, what you kept (#44 blind review)
+    const names = (kinds: ItemKind[]) =>
+      [...new Set(kinds)].map((k) => {
+        const n = kinds.filter((x) => x === k).length;
+        return `${n > 1 ? `${n}× ` : ''}${ITEM_TEMPLATES[k]?.shortLabel ?? k}`;
+      });
+    const dirtyTaken = seizedDirty + seized.filter((k) => k === 'cash_dirty').length * ITEM_TEMPLATES.cash_dirty.value;
+    const took = [...names(seized.filter((k) => k !== 'cash_dirty')), ...(dirtyTaken > 0 ? [`$${dirtyTaken.toLocaleString()} dirty`] : [])];
+    const fineText = fine === 0 ? 'No fine' : `Fine $${fine.toLocaleString()}${toDebt > 0 ? ` ($${toDebt.toLocaleString()} to debt)` : ' paid'}`;
     this.sandbox.pushEvent(
-      `BUSTED BY METRO POLICE! Hand${searchedNearbyCount > 0 ? ' & nearby car trunk' : lv ? ' & trunk' : ''} loot${seizedDirty > 0 ? ` and $${seizedDirty.toLocaleString()} Dirty Cash on you` : ''} confiscated—respawned at Outskirts Hideout.`,
+      `BUSTED · Seized: ${took.length > 0 ? took.join(', ') : 'nothing'} · ${fineText}${kept.length > 0 ? ` · Kept: ${names(kept).join(', ')}` : ''} · Back at the hideout`,
       'alert'
     );
   }

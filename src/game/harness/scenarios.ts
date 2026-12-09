@@ -5,14 +5,15 @@ import { AgentHarness } from './agentHarness';
 import { CITY_CONFIG } from '../data/cityConfig';
 import { GameSimulation } from '../sim/simulation';
 import { validateCitySpatialInvariants } from '../sim/spatialValidator';
-import { RACK_CATALOG } from '../data/itemConfig';
+import { ITEM_TEMPLATES, RACK_CATALOG } from '../data/itemConfig';
 import { gpsCurbPoint, gpsPlaces, gpsRoute, pickGpsPin } from '../render/gpsMinimap';
 import { resolveCityPlacementVec3 } from '../data/sites';
 import { findNearestRoadNode } from '../sim/pathfinding';
 import * as THREE from 'three';
+import { createItem } from '../sim/itemSystem';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
-import { buyFrontBusiness, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
+import { BUST_FINE_PER_HEAT, buyFrontBusiness, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -493,6 +494,57 @@ const scenarios: Scenario[] = [
       expect(h.observe().events.some((e) => e.includes('BUSTED')), `expected a bust: ${h.observe().events}`);
       expect(c.dirtyCash === 0, `dirty cash on you should be seized, ${c.dirtyCash} left`);
       expect(c.hideoutDirtyCash === carried, `the stash should survive the bust: ${c.hideoutDirtyCash} of ${carried}`);
+    },
+  },
+  {
+    name: 'bust (#44): police seize illicit goods only; legit freight stays and the fine comes out of the Bank, then debt',
+    run: (h) => {
+      const c = h.sim.career;
+      const item = (id: string) => h.sim.items.find((i) => i.id === id)!;
+      h.press('enter_exit');
+      const bag = h.cheatGiveItem('garbage_bag');
+      const gun = h.sim.getLocalAgent().slots.find((id) => id && item(id).kind === 'sidearm');
+      expect(bag && gun, 'should hold an e-waste bag and the starter sidearm');
+
+      // a freight job underway: pallet in the van's hold, plus a heist crate riding along
+      h.menu('accept_freight');
+      const job = c.activeFreightJob!;
+      const vanId = h.cheatGiveVehicle('van');
+      const van = h.sim.vehicles.find((v) => v.id === vanId)!;
+      for (const it of h.sim.items) if (it.kind === 'freight_pallet') it.consumed = true; // the one at the pickup
+      const load = (kind: 'freight_pallet' | 'cyber_stash') => {
+        const it = createItem(kind, van.pos);
+        it.inVehicleTrunkId = van.id;
+        if (kind === 'freight_pallet') it.freightTargetNodeId = job.dropoffNodeId;
+        h.sim.items.push(it);
+        van.trunkSlots.push(it.id);
+        return it.id;
+      };
+      const pallet = load('freight_pallet');
+      const crate = load('cyber_stash');
+      job.pickedUp = true;
+      arrived(h, vanId, { radius: 2.5 });
+      h.press('enter_exit');
+      expect(h.sim.getLocalVehicle()?.id === vanId, 'should be driving the van');
+
+      h.cheatCash(0, 900);
+      c.bankCash = 1000;
+      const debtBefore = c.loanSharkDebt;
+      h.cheatHeat(2);
+      const fine = 2 * BUST_FINE_PER_HEAT + (ITEM_TEMPLATES.cyber_stash.bustFine ?? 0) + (ITEM_TEMPLATES.sidearm.bustFine ?? 0);
+      // the box-in itself is covered by the stash scenario; patrol cars ramming the van would add heat here
+      (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(h.sim.getLocalAgent());
+      const bust = h.observe().events.find((e) => e.includes('BUSTED'));
+      expect(bust, `expected a bust: ${h.observe().events}`);
+
+      expect(item(crate).consumed && !van.trunkSlots.includes(crate), 'the heist crate should be seized');
+      expect(item(gun!).consumed, 'the street sidearm should be seized');
+      expect(c.dirtyCash === 0, 'dirty cash on you should be seized');
+      expect(!item(pallet).consumed && van.trunkSlots.includes(pallet), 'the freight pallet should stay in the van');
+      expect(!item(bag!).consumed && h.sim.getLocalAgent().slots.includes(bag!), 'the e-waste bag should stay in hand');
+      expect(c.activeFreightJob === job, 'the freight job should carry on');
+      expect(c.bankCash === 0 && c.loanSharkDebt === debtBefore + fine - 1000, `fine $${fine}: bank ${c.bankCash}, debt +${c.loanSharkDebt - debtBefore}`);
+      expect(bust.includes(`Fine $${fine.toLocaleString()}`) && bust.includes('to debt') && bust.includes('Kept: E-Waste Bag, Freight Pallet'), `the bust message should state the fine and what was kept: ${bust}`);
     },
   },
   {
