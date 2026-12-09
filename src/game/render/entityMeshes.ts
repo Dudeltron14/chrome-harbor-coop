@@ -3,6 +3,26 @@ import { PLAYER_CREW_COLORS } from '../data/itemConfig';
 import type { AgentState, ItemEntity, VehicleState } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import type { PeerStatePacket } from '../net/roomSync';
+import { glowsAtNight } from './atmosphere';
+import { buildCarBody, type CarBody } from './vehicleBodies';
+
+/** Lamp materials shared by every car (one glow-registry entry each, however many cars spawn). */
+let sharedLamps: { head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; white: THREE.MeshStandardMaterial; grille: THREE.MeshStandardMaterial } | null = null;
+function lampMats() {
+  if (!sharedLamps) {
+    const head = new THREE.MeshStandardMaterial({ color: 0xfff5d6, emissive: 0xffe8a3, emissiveIntensity: 0.9 });
+    const tail = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.85 });
+    glowsAtNight(head, 'emissiveIntensity', 0.35, 2.2);
+    glowsAtNight(tail, 'emissiveIntensity', 0.45, 1.6);
+    sharedLamps = {
+      head,
+      tail,
+      white: new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.5, metalness: 0.1 }),
+      grille: new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.7, metalness: 0.4 }),
+    };
+  }
+  return sharedLamps;
+}
 
 export interface VehicleRig {
   root: THREE.Group;
@@ -70,7 +90,8 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  const chassisMat = flatMat(v.color, 0.45, 0.22);
+  // the cruiser wears a black-and-white scheme whatever colour it was spawned with (doors and roof go white)
+  const chassisMat = flatMat(v.archetype === 'police' ? 0x16181d : v.color, 0.45, 0.22);
   const accentMat = flatMat(v.accentColor, 0.4, 0.22);
   const trimMat = flatMat(0x2d323b, 0.68, 0.22);
   const chromeMat = flatMat(0xdbe2ea, 0.24, 0.72);
@@ -85,6 +106,24 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   const lowerY = wheelR - 0.04 + lowerH * 0.5;
   // A van's rear is an open cargo hold (built below), so its solid lower body stops at the hold's bulkhead.
   const vanHoldD = v.archetype === 'van' ? 3.05 : 0; // deep enough for three rows of two pallets
+  const isCar = v.archetype === 'coupe' || v.archetype === 'sedan' || v.archetype === 'police';
+  const lamps = lampMats();
+  // Cars get a profiled body (vehicleBodies.ts); vans and trucks keep their box bodies.
+  let car: CarBody | null = null;
+  if (isCar) {
+    car = buildCarBody(v.archetype as 'coupe' | 'sedan' | 'police', l, w, wheelR, {
+      body: chassisMat,
+      accent: accentMat,
+      trim: trimMat,
+      chrome: chromeMat,
+      glass: glassMat,
+      head: lamps.head,
+      tail: lamps.tail,
+      white: lamps.white,
+      grille: lamps.grille,
+    });
+    bodyGroup.add(car.group);
+  } else {
   const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(w, lowerH, l - vanHoldD), chassisMat);
   lowerBody.position.set(0, lowerY, vanHoldD * 0.5);
   lowerBody.castShadow = true;
@@ -95,9 +134,12 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   const skirt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.12, l - 0.4), trimMat);
   skirt.position.set(0, wheelR, 0);
   bodyGroup.add(skirt);
+  }
 
   // Neon accent beltline
-  if (vanHoldD > 0) {
+  if (isCar) {
+    // (cars carry their own moulding and livery)
+  } else if (vanHoldD > 0) {
     // the van's hold is open inside, so its beltline is two side strips rather than one slab through the hold
     for (const s of [-1, 1]) {
       const side = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.1, l - 0.12), accentMat);
@@ -145,6 +187,13 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     const windshield = new THREE.Mesh(new THREE.BoxGeometry(w - 0.26, 0.58, 0.12), glassMat);
     windshield.position.set(0, lowerY + lowerH * 0.5 + 0.36, l * 0.5 - 0.42);
     bodyGroup.add(upper, windshield);
+    // cab side windows, and the freight company's livery panel on each side of the hold
+    for (const s of [-1, 1]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.5, 0.95), glassMat);
+      win.position.set(s * ((w - 0.08) * 0.5 + 0.005), lowerY + lowerH * 0.5 + 0.4, upperFront - 0.62);
+      bodyGroup.add(win);
+    }
+    bodyGroup.add(...liveryPanels(w * 0.5 + 0.012, lowerY + lowerH * 0.5 + 0.12, -l * 0.5 + vanHoldD * 0.5, vanHoldD - 0.4, 0.62));
   } else if (v.archetype === 'truck') {
     // Cab-over freight box truck
     const cab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 1.15, 1.55), chassisMat);
@@ -152,53 +201,22 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     cab.castShadow = true;
     const windshield = new THREE.Mesh(new THREE.BoxGeometry(w - 0.26, 0.6, 0.12), glassMat);
     windshield.position.set(0, lowerY + lowerH * 0.5 + 0.72, l * 0.5 - 0.12);
+    for (const s of [-1, 1]) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.5, 0.7), glassMat);
+      win.position.set(s * ((w - 0.1) * 0.5 + 0.005), lowerY + lowerH * 0.5 + 0.75, l * 0.5 - 0.55);
+      bodyGroup.add(win);
+    }
     const boxBottom = lowerY + lowerH * 0.5 - 0.025;
     const boxRear = -0.82 - (l - 1.9) * 0.5;
     const boxMat = flatMat(0xe5e7eb, 0.78, 0.08);
     const cargoBox = new THREE.Group();
     cargoBox.add(...cargoHoldShell(w + 0.06, w + 0.06, boxBottom, boxBottom + 0.045, boxBottom + 0.045, boxBottom + 1.75, boxRear, boxRear + (l - 1.9), boxMat));
-    // livery stripe on each flank (the box is open inside, so no slab through the hold)
-    for (const s of [-1, 1]) {
-      const cargoStripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, l - 2.0), accentMat);
-      cargoStripe.position.set(s * ((w + 0.06) * 0.5 + 0.01), lowerY + lowerH * 0.5 + 0.9, -0.82);
-      cargoBox.add(cargoStripe);
-    }
+    // (the flanks carry the freight livery panels, added below)
+    cargoBox.add(...liveryPanels((w + 0.06) * 0.5 + 0.022, boxBottom + 0.95, boxRear + (l - 1.9) * 0.5, l - 2.4, 0.95));
     bodyGroup.add(cab, windshield, cargoBox);
-  } else {
-    // Coupe / Sedan / Police greenhouse
-    const cabL = v.archetype === 'coupe' ? 1.65 : 2.05;
-    const cabH = v.archetype === 'coupe' ? 0.46 : 0.54;
-    const cabY = lowerY + lowerH * 0.5 + cabH * 0.5;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(w - 0.22, cabH, cabL), glassMat);
-    cabin.position.set(0, cabY, -0.18);
-    cabin.castShadow = true;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w - 0.26, 0.09, cabL - 0.16), chassisMat);
-    roof.position.set(0, cabY + cabH * 0.5 + 0.03, -0.18);
-    bodyGroup.add(cabin, roof);
-
-    for (const sx of [-(w * 0.5 - 0.15), w * 0.5 - 0.15]) {
-      const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.08, cabH, 0.14), chassisMat);
-      aPillar.position.set(sx, cabY, cabL * 0.42 - 0.18);
-      const cPillar = new THREE.Mesh(new THREE.BoxGeometry(0.08, cabH, 0.22), chassisMat);
-      cPillar.position.set(sx, cabY, -cabL * 0.42 - 0.18);
-      bodyGroup.add(aPillar, cPillar);
-    }
-
-    if (v.archetype === 'coupe') {
-      const spoiler = new THREE.Mesh(new THREE.BoxGeometry(w - 0.1, 0.08, 0.28), trimMat);
-      spoiler.position.set(0, lowerY + lowerH * 0.5 + 0.16, -l * 0.5 + 0.2);
-      bodyGroup.add(spoiler);
-    }
-
-    if (v.archetype === 'police') {
-      sirenBarL = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.9 });
-      sirenBarR = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 0.9 });
-      const barL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.24), sirenBarL);
-      barL.position.set(-0.32, cabY + cabH * 0.5 + 0.16, -0.1);
-      const barR = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.24), sirenBarR);
-      barR.position.set(0.32, cabY + cabH * 0.5 + 0.16, -0.1);
-      bodyGroup.add(barL, barR);
-    }
+  } else if (car) {
+    sirenBarL = car.sirenL;
+    sirenBarR = car.sirenR;
   }
 
   // Van and box truck load through swinging rear barn doors: a dark cargo hold shows behind them when open.
@@ -238,9 +256,12 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
 
   // Animated Hinged Trunk Lid (at rear -Z)
   const trunkPivot = new THREE.Group();
-  trunkPivot.position.set(0, lowerY + lowerH * 0.5, -l * 0.5 + 0.85);
-  const trunkLid = new THREE.Mesh(new THREE.BoxGeometry(w - 0.26, 0.07, 0.82), chassisMat);
-  trunkLid.position.set(0, 0.03, -0.4);
+  // a profiled car's lid is its trunk deck, hinged at the rear-window base
+  const deckLen = car ? car.profile.zC + l * 0.5 - 0.1 : 0.82;
+  if (car) trunkPivot.position.set(0, car.profile.yDeck + 0.005, car.profile.zC);
+  else trunkPivot.position.set(0, lowerY + lowerH * 0.5, -l * 0.5 + 0.85);
+  const trunkLid = new THREE.Mesh(new THREE.BoxGeometry(w - (car ? 0.14 : 0.26), car ? 0.03 : 0.07, deckLen), chassisMat);
+  trunkLid.position.set(0, car ? 0.015 : 0.03, -deckLen * 0.5 - (car ? 0.02 : -0.01));
   trunkPivot.add(trunkLid);
   trunkLid.visible = v.archetype !== 'van' && v.archetype !== 'truck'; // barn-door vehicles load through the doors
   bodyGroup.add(trunkPivot);
@@ -254,17 +275,35 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   const rearPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.06), flatMat(0xf3f4f6, 0.5, 0.1));
   if (v.archetype === 'van') rearPlate.position.set(0, wheelR - 0.08, -l * 0.5 - 0.17);
   else rearPlate.position.set(0, lowerY - 0.03, -l * 0.5 - 0.02);
-  bodyGroup.add(frontBumper, rearBumper, rearPlate);
+  if (!car) bodyGroup.add(frontBumper, rearBumper, rearPlate); // cars bring their own bumpers and plate
 
   // Heavy Armored Steel Ram Bumper (visible when equipped on Vans/Trucks/Police!)
-  const ramBumperMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.58, 0.42), flatMat(0x1f2937, 0.5, 0.7));
-  ramBumperMesh.position.set(0, wheelR + 0.22, l * 0.5 + 0.22);
+  // (on a car it is a low steel push bar across the grille; vans and trucks get the full armoured slab)
+  const ramBumperMesh = new THREE.Mesh(
+    car ? new THREE.BoxGeometry(w * 0.82, 0.3, 0.12) : new THREE.BoxGeometry(w + 0.24, 0.58, 0.42),
+    flatMat(0x1f2937, 0.5, 0.7)
+  );
+  if (car) ramBumperMesh.position.set(0, car.profile.yBottom + 0.32, l * 0.5 + 0.2);
+  else ramBumperMesh.position.set(0, wheelR + 0.22, l * 0.5 + 0.22);
   ramBumperMesh.visible = v.hasRamBumper;
   bodyGroup.add(ramBumperMesh);
 
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff5d6, emissive: 0xffe8a3, emissiveIntensity: 0.9 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.85 });
-  for (const sx of [-(w * 0.35), w * 0.35]) {
+  if (!car) {
+    // a dark grille behind the lamps, and fender flares over the wheels so the box body reads as a vehicle
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.3, 0.04), lamps.grille);
+    grille.position.set(0, lowerY + 0.06, l * 0.5 + 0.01);
+    bodyGroup.add(grille);
+    const axle = l * 0.31;
+    for (const s of [-1, 1])
+      for (const az of [axle, -axle]) {
+        const flare = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, wheelR * 2.5), trimMat);
+        flare.position.set(s * (w * 0.5 + 0.03), wheelR * 2 + 0.06, az);
+        bodyGroup.add(flare);
+      }
+  }
+  const headMat = lamps.head;
+  const tailMat = lamps.tail;
+  for (const sx of car ? [] : [-(w * 0.35), w * 0.35]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.17, 0.08), headMat);
     hl.position.set(sx, lowerY + 0.06, l * 0.5 + 0.02);
     const doors = v.archetype === 'van' || v.archetype === 'truck';
@@ -309,8 +348,8 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   // 4 Grounded Wheels (center at y = wheelR -> tire bottoms flush at y = 0.00!)
   const tireMat = flatMat(0x1b1e23, 0.92, 0.05);
   const rimMat = flatMat(0xd1d5db, 0.3, 0.7);
-  const axleZ = l * 0.31;
-  const trackX = w * 0.5 - 0.02;
+  const axleZ = car ? car.profile.axleZ : l * 0.31;
+  const trackX = car ? w * 0.5 - 0.16 : w * 0.5 - 0.02; // a car's wheels tuck up into its arches
   const frontWheelPivots: THREE.Group[] = [];
   const wheelMeshes: THREE.Mesh[] = [];
 
@@ -341,6 +380,7 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   // (doorway cargo sits just proud of the dark hold panel (0.022 m behind the body), resting on the sill)
   if (v.archetype === 'van') cargoAnchor.position.set(0, wheelR + 0.06, -l * 0.5 + 0.12);
   else if (v.archetype === 'truck') cargoAnchor.position.set(0, lowerY + lowerH * 0.5 + 0.02, -0.82 - (l - 1.9) * 0.5 + 0.12);
+  else if (car) cargoAnchor.position.set(0, car.profile.yDeck - 0.02, -l * 0.5 + 0.22);
   else cargoAnchor.position.set(0, lowerY + lowerH * 0.5, -l * 0.5 + 0.22);
   bodyGroup.add(cargoAnchor);
 
@@ -414,6 +454,52 @@ let holdLinerMat: THREE.MeshStandardMaterial | undefined;
 let holdFloorMat: THREE.MeshStandardMaterial | undefined;
 let holdLampMat: THREE.MeshBasicMaterial | undefined;
 let holdSlotMat: THREE.MeshBasicMaterial | undefined;
+
+/** Shared side livery for the crew's freight vans and trucks: "HARBOR FREIGHT CO." over pastel 1980s stripes. */
+let liveryMat: THREE.MeshStandardMaterial | null | undefined;
+function liveryMaterial(): THREE.MeshStandardMaterial | null {
+  if (liveryMat !== undefined) return liveryMat;
+  liveryMat = null;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#f1ece2';
+  ctx.fillRect(0, 0, 512, 128);
+  const stripes = ['#ff5fa2', '#ffb347', '#4ff0b0', '#5ec8ff'];
+  stripes.forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.fillRect(0, 86 + i * 9, 512, 7);
+  });
+  ctx.fillStyle = '#1d1b2e';
+  const label = 'HARBOR FREIGHT CO.';
+  let px = 46;
+  ctx.font = `italic 900 ${px}px "Arial Black", Impact, sans-serif`;
+  const fit = (512 - 44) / ctx.measureText(label).width;
+  if (fit < 1) px = Math.floor(px * fit);
+  ctx.font = `italic 900 ${px}px "Arial Black", Impact, sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 22, 44);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  liveryMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.05 });
+  return liveryMat;
+}
+
+/** A livery panel on each flank, centred at (±x, y, z), `len` long and `h` tall, reading correctly from outside. */
+function liveryPanels(x: number, y: number, z: number, len: number, h: number): THREE.Mesh[] {
+  const mat = liveryMaterial();
+  if (!mat) return [];
+  return [-1, 1].map((s) => {
+    const geo = new THREE.PlaneGeometry(len, h);
+    geo.rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(s * x, y, z);
+    return m;
+  });
+}
 
 let holdTex: THREE.Texture | null | undefined;
 /** Cargo-hold interior seen through open barn doors, painted once and shared by every van/truck. */

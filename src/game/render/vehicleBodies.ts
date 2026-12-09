@@ -1,0 +1,243 @@
+import * as THREE from 'three';
+
+/**
+ * Low-poly 1980s car bodies (coupe, sedan, police cruiser) built from side profiles: a lower body with wheel
+ * arches, hood and trunk deck, extruded across the car's width, and a greenhouse (windshield, roof, rear window)
+ * on top. Each archetype gets its own silhouette (a raked wedge coupe, a three-box sedan, a black-and-white
+ * cruiser) plus period detail: grille, square headlamps, tail-lamp bars, chrome or rubber bumpers, side
+ * moulding and door seams.
+ *
+ * Coordinates: +Z forward, +Y up, origin on the ground at the car's centre (matches createVehicleRig).
+ */
+
+export type CarStyle = 'coupe' | 'sedan' | 'police';
+
+export interface CarProfile {
+  /** Body bottom, beltline (top of doors), hood front edge and trunk deck heights. */
+  yBottom: number;
+  yBelt: number;
+  yNose: number;
+  yDeck: number;
+  yRoof: number;
+  /** Windshield base / roof front / roof rear / rear-window base, along Z. */
+  zA: number;
+  zRoofF: number;
+  zRoofR: number;
+  zC: number;
+  /** Axle positions (±) and wheel-arch radius. */
+  axleZ: number;
+  archR: number;
+}
+
+export const CAR_PROFILES: Record<CarStyle, (l: number, wheelR: number) => CarProfile> = {
+  // Raked wedge: low nose, long windshield, short roof and a fastback down to a kammback tail.
+  coupe: (l, r) => ({
+    yBottom: r - 0.12, yBelt: 0.8, yNose: 0.62, yDeck: 0.86, yRoof: 1.28,
+    zA: 0.42, zRoofF: -0.32, zRoofR: -0.82, zC: -1.6,
+    axleZ: l * 0.32, archR: r + 0.07,
+  }),
+  // Three-box sedan: square nose, upright windshield, long roof, separate trunk deck.
+  sedan: (l, r) => ({
+    yBottom: r - 0.1, yBelt: 0.9, yNose: 0.84, yDeck: 0.94, yRoof: 1.42,
+    zA: 0.62, zRoofF: 0.12, zRoofR: -0.98, zC: -1.32,
+    axleZ: l * 0.31, archR: r + 0.07,
+  }),
+  police: (l, r) => ({
+    yBottom: r - 0.1, yBelt: 0.92, yNose: 0.86, yDeck: 0.96, yRoof: 1.44,
+    zA: 0.64, zRoofF: 0.12, zRoofR: -1.0, zC: -1.34,
+    axleZ: l * 0.31, archR: r + 0.07,
+  }),
+};
+
+/** Extrudes a side profile (points as [z, y]) across X, centred on `xCenter`, `width` wide. */
+function extrudeSide(points: [number, number][], width: number, xCenter = 0, bevel = 0): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) shape.lineTo(points[i][0], points[i][1]);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: width - bevel * 2,
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 1,
+    curveSegments: 6,
+  });
+  // shape X -> car Z, extrusion (+Z) -> car -X; centre it on xCenter
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(xCenter + width * 0.5 - bevel, 0, 0);
+  return geo;
+}
+
+/** Lower body outline with arches cut over both axles, as a THREE.Shape-ready point list ([z, y]). */
+function lowerProfile(p: CarProfile, l: number, wheelR: number): [number, number][] {
+  const pts: [number, number][] = [];
+  const half = l * 0.5;
+  // rear face, trunk deck, rear-window base ... (the greenhouse sits on yBelt between zC and zA)
+  pts.push([-half, p.yBottom + 0.04]);
+  pts.push([-half, p.yDeck - 0.1]);
+  pts.push([-half + 0.08, p.yDeck]);
+  pts.push([p.zC, p.yDeck]);
+  pts.push([p.zC + 0.05, p.yBelt]);
+  pts.push([p.zA, p.yBelt]);
+  // hood slopes down to the nose
+  pts.push([half - 0.12, p.yNose]);
+  pts.push([half, p.yNose - 0.1]);
+  pts.push([half, p.yBottom + 0.04]);
+  // underside, front to rear, with an arch over each axle
+  for (const az of [p.axleZ, -p.axleZ]) {
+    pts.push([az + p.archR, p.yBottom]);
+    pts.push([az + p.archR, wheelR]);
+    const seg = 6;
+    for (let i = 1; i < seg; i++) {
+      const a = (i / seg) * Math.PI;
+      pts.push([az + Math.cos(a) * p.archR, wheelR + Math.sin(a) * p.archR]);
+    }
+    pts.push([az - p.archR, wheelR]);
+    pts.push([az - p.archR, p.yBottom]);
+  }
+  return pts;
+}
+
+export interface CarBodyMats {
+  body: THREE.Material;
+  accent: THREE.Material;
+  trim: THREE.Material;
+  chrome: THREE.Material;
+  glass: THREE.Material;
+  head: THREE.Material;
+  tail: THREE.Material;
+  white: THREE.Material;
+  grille: THREE.Material;
+}
+
+export interface CarBody {
+  group: THREE.Group;
+  profile: CarProfile;
+  /** Police only: the two lightbar materials (red / blue) the rig flashes. */
+  sirenL?: THREE.MeshStandardMaterial;
+  sirenR?: THREE.MeshStandardMaterial;
+}
+
+export function buildCarBody(style: CarStyle, l: number, w: number, wheelR: number, m: CarBodyMats): CarBody {
+  const p = CAR_PROFILES[style](l, wheelR);
+  const g = new THREE.Group();
+  const half = l * 0.5;
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, shadow = false) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+    return mesh;
+  };
+  const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number, mat: THREE.Material) => {
+    const mesh = add(new THREE.BoxGeometry(sx, sy, sz), mat);
+    mesh.position.set(x, y, z);
+    return mesh;
+  };
+
+  // lower body (paint)
+  add(extrudeSide(lowerProfile(p, l, wheelR), w, 0, 0.03), m.body, true);
+
+  // greenhouse: tinted glass, with the roof skin and pillars in body colour over it
+  const gw = w - 0.16;
+  add(
+    extrudeSide(
+      [
+        [p.zC + 0.05, p.yBelt - 0.01],
+        [p.zRoofR, p.yRoof - 0.04],
+        [p.zRoofF, p.yRoof - 0.04],
+        [p.zA, p.yBelt - 0.01],
+      ],
+      gw
+    ),
+    m.glass,
+    true
+  );
+  add(
+    extrudeSide(
+      [
+        [p.zRoofR - 0.04, p.yRoof - 0.05],
+        [p.zRoofR - 0.02, p.yRoof],
+        [p.zRoofF + 0.02, p.yRoof],
+        [p.zRoofF + 0.04, p.yRoof - 0.05],
+      ],
+      gw + 0.03
+    ),
+    m.body
+  );
+  for (const s of [-1, 1]) {
+    const x = s * (gw * 0.5 + 0.005);
+    // A- and C-pillars follow the glass slopes; a B-pillar splits the side glass
+    const pillar = (z0: number, y0: number, z1: number, y1: number, t: number) =>
+      add(extrudeSide([[z0 - t, y0], [z1 - t, y1], [z1 + t, y1], [z0 + t, y0]], 0.04, x), m.body);
+    pillar(p.zA - 0.02, p.yBelt, p.zRoofF, p.yRoof - 0.04, 0.05);
+    pillar(p.zC + 0.07, p.yBelt, p.zRoofR, p.yRoof - 0.04, style === 'coupe' ? 0.12 : 0.07);
+    if (style !== 'coupe') {
+      const zB = (p.zRoofF + p.zRoofR) * 0.5 + 0.05;
+      box(0.04, p.yRoof - p.yBelt - 0.04, 0.12, x, (p.yRoof + p.yBelt) * 0.5 - 0.02, zB, m.body);
+    }
+    // side mirror at the A-pillar foot
+    box(0.12, 0.08, 0.1, s * (w * 0.5 + 0.04), p.yBelt + 0.06, p.zA - 0.12, m.trim);
+    // body-side moulding and door seams
+    const moulding = box(0.03, 0.07, l - 0.5, s * (w * 0.5 + 0.005), p.yBelt - 0.22, 0, style === 'sedan' ? m.chrome : m.trim);
+    moulding.castShadow = false;
+    for (const zs of style === 'coupe' ? [p.zA - 0.08, p.zC + 0.35] : [p.zA - 0.08, (p.zRoofF + p.zRoofR) * 0.5 + 0.05, p.zC + 0.1]) {
+      box(0.012, p.yBelt - p.yBottom - 0.12, 0.018, s * (w * 0.5 + 0.004), (p.yBelt + p.yBottom) * 0.5 + 0.02, zs, m.trim);
+    }
+  }
+
+  // front: grille band and square sealed-beam headlamps (quad lamps on the sedan and cruiser)
+  const noseY = p.yNose - 0.2;
+  box(w * 0.86, 0.2, 0.04, 0, noseY, half + 0.005, m.grille);
+  if (style === 'coupe') {
+    // pop-up headlamp covers on the hood and a low lamp strip in the bumper line
+    for (const s of [-1, 1]) {
+      box(0.42, 0.03, 0.34, s * w * 0.3, p.yNose + 0.02, half - 0.3, m.trim);
+      box(0.36, 0.08, 0.04, s * w * 0.3, noseY, half + 0.02, m.head);
+    }
+  } else {
+    for (const s of [-1, 1])
+      for (const k of [0.2, 0.36]) box(0.2, 0.13, 0.04, s * w * k, noseY, half + 0.02, m.head);
+  }
+  // rear: tail lamps (a full-width bar on the coupe, wide wrap lamps on the others) and a plate recess
+  const tailY = p.yDeck - 0.2;
+  if (style === 'coupe') box(w * 0.92, 0.12, 0.04, 0, tailY, -half - 0.005, m.tail);
+  else for (const s of [-1, 1]) box(0.5, 0.16, 0.04, s * (w * 0.5 - 0.3), tailY, -half - 0.005, m.tail);
+  box(0.42, 0.12, 0.03, 0, tailY - (style === 'coupe' ? 0.12 : 0.02), -half - 0.02, m.white);
+
+  // bumpers: chrome on the sedan, black urethane on the coupe and the cruiser (which also gets a push bar)
+  const bumperMat = style === 'sedan' ? m.chrome : m.trim;
+  box(w + 0.04, 0.16, 0.16, 0, p.yBottom + 0.1, half + 0.04, bumperMat);
+  box(w + 0.04, 0.16, 0.16, 0, p.yBottom + 0.1, -half - 0.04, bumperMat);
+
+  const body: CarBody = { group: g, profile: p };
+  if (style === 'coupe') {
+    // rear deck spoiler and a two-tone accent stripe along the flanks
+    box(w - 0.1, 0.05, 0.26, 0, p.yDeck + 0.12, -half + 0.2, m.trim);
+    for (const s of [-1, 1]) box(0.08, 0.12, 0.06, s * (w * 0.5 - 0.2), p.yDeck + 0.06, -half + 0.2, m.trim);
+    for (const s of [-1, 1]) box(0.02, 0.08, l - 0.7, s * (w * 0.5 + 0.01), p.yBottom + 0.22, -0.05, m.accent);
+  } else if (style === 'police') {
+    // black-and-white: white front doors and roof, a gold shield, push bar and a lightbar
+    for (const s of [-1, 1]) {
+      box(0.02, p.yBelt - p.yBottom - 0.16, p.zA - p.zC - 0.4, s * (w * 0.5 + 0.008), (p.yBelt + p.yBottom) * 0.5 + 0.02, (p.zA + p.zC) * 0.5 + 0.1, m.white);
+      box(0.025, 0.16, 0.13, s * (w * 0.5 + 0.02), p.yBelt - 0.12, p.zA - 0.5, m.accent);
+    }
+    box(gw + 0.035, 0.012, p.zRoofF - p.zRoofR - 0.06, 0, p.yRoof + 0.006, (p.zRoofF + p.zRoofR) * 0.5, m.white);
+    box(w * 0.62, 0.34, 0.06, 0, p.yBottom + 0.28, half + 0.16, m.trim);
+    for (const s of [-1, 1]) box(0.06, 0.34, 0.16, s * w * 0.22, p.yBottom + 0.28, half + 0.1, m.trim);
+    body.sirenL = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.9 });
+    body.sirenR = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 0.9 });
+    const barY = p.yRoof + 0.1;
+    const barZ = (p.zRoofF + p.zRoofR) * 0.5 + 0.1;
+    box(w * 0.78, 0.05, 0.3, 0, p.yRoof + 0.03, barZ, m.trim);
+    const bl = box(w * 0.36, 0.13, 0.26, -w * 0.2, barY, barZ, body.sirenL);
+    const br = box(w * 0.36, 0.13, 0.26, w * 0.2, barY, barZ, body.sirenR);
+    bl.castShadow = br.castShadow = false;
+  } else {
+    // sedan: chrome window surround along the beltline and a hood ornament
+    for (const s of [-1, 1]) box(0.02, 0.03, p.zA - p.zC, s * (gw * 0.5 + 0.02), p.yBelt + 0.01, (p.zA + p.zC) * 0.5, m.chrome);
+    box(0.05, 0.06, 0.05, 0, p.yNose + 0.03, half - 0.18, m.chrome);
+  }
+  return body;
+}
