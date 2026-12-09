@@ -1,4 +1,4 @@
-import { resolveCityPlacementVec3 } from '../data/sites';
+import { findPlacement, resolveCityPlacementVec3 } from '../data/sites';
 import { CITY_CONFIG } from '../data/cityConfig';
 import { LITTER_PLACEMENTS } from '../data/placements';
 import { GANGS, ITEM_TEMPLATES, PLAYER_CREW_COLORS, RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
@@ -26,7 +26,9 @@ import {
   buyUtilityTool,
   bustFine,
   chargeFine,
+  IMPOUND_FEE,
   isIllicit,
+  payImpoundFee,
   hireAiFleetTruck,
   FRONT_DAILY_LAUNDER_CAP,
   FRONT_REFUSES_AT_HEAT,
@@ -107,6 +109,8 @@ const SIDEARM_COOLDOWN_SEC = 0.3;
 const SIDEARM_DAMAGE = 38;
 const SIDEARM_RANGE = 90;
 const CHOP_SHOP_COOLDOWN_SEC = 90;
+/** Metres between parking bays in the precinct impound lot (#44); the lot strip holds about four cars */
+const IMPOUND_BAY_SPACING = 6;
 /** Chop shop is a small side payout: stolen cars are easy to come by. */
 const CHOP_PAY_CLEAN = 150;
 const CHOP_PAY_DIRTY = 350;
@@ -750,6 +754,8 @@ export class GameSimulation {
         this.sandbox.pushEvent('On foot — [E] interact/trunk/heist, [G] drop, [X] mask, [F] car', 'info');
       } else if (res.action === 'locked') {
         this.sandbox.pushEvent('Vehicle is locked!', 'alert');
+      } else if (res.action === 'impounded' && res.vehicle) {
+        this.sandbox.pushEvent(`${res.vehicle.label} is impounded. Pay $${IMPOUND_FEE.toLocaleString()} at the precinct front desk to get it back.`, 'alert');
       } else if (res.action === 'bulk' && res.item) {
         this.sandbox.pushEvent(`${res.item.label} is too big for the cabin. Load it in the trunk first.`, 'alert');
       }
@@ -1234,6 +1240,10 @@ export class GameSimulation {
     // 4. Rear-Bumper Hinged Trunk Loading/Unloading (on foot!)
     if (!local.vehicleId) {
       const trunkCar = findNearestVehicleRearTrunk(local, this.vehicles);
+      if (trunkCar?.impounded) {
+        this.sandbox.pushEvent(`${trunkCar.label} is impounded: the trunk stays shut until you pay the fee.`, 'alert');
+        return;
+      }
       if (trunkCar) {
         // Step to the middle of the doors and turn to face the open bay: the player loads into the doorway,
         // not with their back to it or the load pushed into a swung-open door.
@@ -1305,6 +1315,15 @@ export class GameSimulation {
     if (front) {
       const res = launderAtFront(this.career, this.city, front.id);
       this.sandbox.pushEvent(res.msg, res.raided ? 'alert' : res.ok ? 'success' : 'info');
+      return;
+    }
+
+    // 6e. Precinct front desk: pay the impound fee to release a busted car (#44)
+    const held = this.impoundedCarAtCounter(local);
+    if (held) {
+      const res = payImpoundFee(this.career, held.label);
+      if (res.ok) held.impounded = false;
+      this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'alert');
       return;
     }
 
@@ -1429,13 +1448,30 @@ export class GameSimulation {
       else keep(local.slots[i]);
     }
     const lv = this.getLocalVehicle();
+    let impounded: VehicleState | null = null;
     if (lv) {
+      // Caught in a car: it goes to the precinct impound lot as it is (no free repair) and you're
+      // walked out of the front desk. A stolen car goes back to the street; it was never yours.
       searchTrunk(lv);
-      lv.pos = resolveCityPlacementVec3(this.city, 'hideout_vehicle_return');
+      lv.driverId = null;
       lv.vel = { x: 0, y: 0, z: 0 };
-      lv.yaw = Math.PI;
-      lv.health = lv.maxHealth;
-      lv.disabled = false;
+      lv.speed = 0;
+      lv.trunkOpen = false;
+      local.vehicleId = null;
+      if (lv.isPersonalOwned && lv.ownerId === local.id) {
+        // take the first bay along the strip that no car is standing in (impounded, or released but not yet collected)
+        const lot = resolveCityPlacementVec3(this.city, 'impound_lot');
+        const bayZ = (bay: number) => lot.z + bay * IMPOUND_BAY_SPACING;
+        let bay = 0;
+        while (this.vehicles.some((v) => v !== lv && Math.hypot(v.pos.x - lot.x, v.pos.z - bayZ(bay)) < IMPOUND_BAY_SPACING / 2)) bay++;
+        lv.pos = { x: lot.x, y: lot.y, z: bayZ(bay) };
+        lv.yaw = findPlacement(this.city.sites, this.city.placements.impound_lot)?.node.yaw ?? 0;
+        lv.impounded = true;
+        impounded = lv;
+      }
+      local.pos = resolveCityPlacementVec3(this.city, 'impound_counter');
+      // face the lot, so the first thing you see is where your car is waiting
+      local.yaw = Math.atan2(lv.pos.x - local.pos.x, lv.pos.z - local.pos.z);
     } else {
       // On-foot bust: Police also search the trunk of any personal owned vehicle parked within 24m
       for (const v of this.vehicles) {
@@ -1464,7 +1500,7 @@ export class GameSimulation {
     const took = [...names(seized.filter((k) => k !== 'cash_dirty')), ...(dirtyTaken > 0 ? [`$${dirtyTaken.toLocaleString()} dirty`] : [])];
     const fineText = fine === 0 ? 'No fine' : `Fine $${fine.toLocaleString()}${toDebt > 0 ? ` ($${toDebt.toLocaleString()} to debt)` : ' paid'}`;
     this.sandbox.pushEvent(
-      `BUSTED · Seized: ${took.length > 0 ? took.join(', ') : 'nothing'} · ${fineText}${kept.length > 0 ? ` · Kept: ${names(kept).join(', ')}` : ''} · Back at the hideout`,
+      `BUSTED · Seized: ${took.length > 0 ? took.join(', ') : 'nothing'} · ${fineText}${kept.length > 0 ? ` · Kept: ${names(kept).join(', ')}` : ''}${impounded ? ` · ${impounded.label} impounded: $${IMPOUND_FEE.toLocaleString()} at the precinct desk` : lv ? ' · Released at the precinct' : ' · Back at the hideout'}`,
       'alert'
     );
   }
@@ -1664,6 +1700,13 @@ export class GameSimulation {
     return 'The pallet is still in your van · drive it onto the dock, or carry it here from the rear doors [E]';
   }
 
+  /** On foot at the precinct front desk while one of your cars is in the impound lot */
+  private impoundedCarAtCounter(local: AgentState): VehicleState | undefined {
+    if (local.vehicleId || !this.city.placements.impound_counter) return undefined;
+    if (distXZ(local.pos, resolveCityPlacementVec3(this.city, 'impound_counter')) >= 3.5) return undefined;
+    return this.vehicles.find((v) => v.impounded && v.ownerId === local.id);
+  }
+
   /** On foot at the Clearing House Bank's front door */
   private atBankCounter(local: AgentState): boolean {
     if (local.vehicleId || !this.city.placements.bank_counter) return false;
@@ -1695,6 +1738,9 @@ export class GameSimulation {
       const amount = Math.min(this.career.dirtyCash, left);
       return `[E] Launder $${amount.toLocaleString()} Dirty -> $${Math.round(amount * front.launderRate).toLocaleString()} Clean to the Bank (${Math.round(front.launderRate * 100)}%)${this.career.heat > 0 ? ' · risky at this heat' : ''}`;
     }
+
+    const impounded = this.impoundedCarAtCounter(local);
+    if (impounded) return `[E] Pay the $${IMPOUND_FEE.toLocaleString()} impound fee to release your ${impounded.label}`;
 
     if (this.atBankCounter(local)) {
       if (this.career.cleanCash > 0) return `[E] Deposit $${this.career.cleanCash.toLocaleString()} into the Bank (Bank $${this.career.bankCash.toLocaleString()})`;
@@ -1731,6 +1777,7 @@ export class GameSimulation {
 
     if (!local.vehicleId) {
       const trunkCar = findNearestVehicleRearTrunk(local, this.vehicles);
+      if (trunkCar?.impounded) return `${trunkCar.label}: IMPOUNDED · pay $${IMPOUND_FEE.toLocaleString()} at the precinct front desk`;
       if (trunkCar) {
         const spec = VEHICLE_ARCHETYPES[trunkCar.archetype];
         // name the action [E] will actually do: load what is in hand, take the last load out, or open the doors
