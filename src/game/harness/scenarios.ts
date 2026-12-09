@@ -2,6 +2,7 @@ import { CameraRig } from '../render/cameraRig';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
 import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
+import { RACK_CATALOG } from '../data/itemConfig';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -261,6 +262,34 @@ const scenarios: Scenario[] = [
       const before = h.sim.career.dirtyCash;
       h.press('interact');
       expect(h.sim.career.dirtyCash === before + 5000, `hideout banked ${h.sim.career.dirtyCash - before}`);
+    },
+  },
+  {
+    name: 'racks: printers stop with the day clock in the Outskirts',
+    run: (h) => {
+      h.cheatCash(undefined, 20000);
+      h.menu('buy_rack:money_printer');
+      const printer = h.sim.career.racks.find((r) => r.kind === 'money_printer');
+      expect(printer, `printer not bought: ${h.observe().events}`);
+      const clockBefore = h.sim.career.dayTimeSec;
+      h.wait(145); // the issue's repro: parked at the hideout with the clock frozen
+      expect(h.sim.career.dayTimeSec === clockBefore, 'the day clock should stay paused in the Outskirts');
+      expect(printer!.outputReady === 0 && printer!.progress === 0, `printer produced while the clock was paused (ready ${printer!.outputReady}, progress ${printer!.progress.toFixed(2)})`);
+    },
+  },
+  {
+    name: 'racks: one printer over one in-game day returns roughly its price',
+    run: (h) => {
+      h.cheatCash(undefined, 20000);
+      h.menu('buy_rack:money_printer');
+      const printer = h.sim.career.racks.find((r) => r.kind === 'money_printer')!;
+      h.press('enter_exit');
+      const cityNode = h.sim.city.roadGraph.find((n) => n.zone === 'city')!;
+      h.cheatTeleport(cityNode.x, cityNode.z);
+      h.wait(h.sim.career.dayLengthSec + 1);
+      const earned = printer.outputReady * RACK_CATALOG.money_printer.yieldDirty;
+      const price = RACK_CATALOG.money_printer.costDirty;
+      expect(earned >= price * 0.8 && earned <= price * 1.2, `one day of printing made $${earned} on a $${price} printer`);
     },
   },
   {
