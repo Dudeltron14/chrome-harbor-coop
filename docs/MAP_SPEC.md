@@ -32,6 +32,6 @@ Author districts, road graphs, blocks and landmarks by hand. Generate meshes, co
 
 ## Navigation and acceptance
 
-Ship the corner GPS with the new map. Use the authored map data and road graph for waypoint pinning and route drawing. Carry over Clutch Up's legible road hierarchy and zoom-dependent detail. Keep the compass, skyline gantries and neon landmarks. Retire the folded-paper Scouting Map and waypoint beam in the same PR under ADR-011.
+The corner GPS shipped on the current map (#66), replacing the folded-paper Scouting Map and the waypoint beam under ADR-011. Extend it with the new map's authored data and road graph for waypoint pinning and route drawing. Carry over Clutch Up's legible road hierarchy and zoom-dependent detail. Keep the compass, skyline gantries and neon landmarks.
 
 Before each PR, pass typecheck, build, all gameplay scenarios and spatial validation with zero errors. Cover terrain contact, entry reachability, neighbouring hideouts, crossings, runway and landing-strip clearance, and jump recovery. For final review, have a builder and a separate blind critic inspect each district, landmark, island and vertical route from approach/chase, side profile, low ground-contact and elevated overview. Iterate to the issue's 95% handcrafted-quality target.

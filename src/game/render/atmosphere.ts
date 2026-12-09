@@ -41,9 +41,18 @@ function hash(n: number): number {
 
 type Glowable = { emissiveIntensity?: number; opacity?: number };
 const glowRegistry: { target: Glowable; key: 'emissiveIntensity' | 'opacity'; day: number; night: number }[] = [];
+const glowSignatures = new WeakMap<object, string>();
+/**
+ * How a material's glow changes over the day ('' if it never changes). Two materials look the same at every
+ * hour only if their current values and this signature both match; the static batcher keys on it.
+ */
+export function nightGlowSignature(target: object): string {
+  return glowSignatures.get(target) ?? '';
+}
 /** Register a material so its glow follows the day/night cycle. */
 export function glowsAtNight<T extends Glowable>(target: T, key: 'emissiveIntensity' | 'opacity', day: number, night: number): T {
   glowRegistry.push({ target, key, day, night });
+  glowSignatures.set(target, `${glowSignatures.get(target) ?? ''}${key}:${day}>${night};`);
   target[key] = day;
   return target;
 }
@@ -332,6 +341,25 @@ export function createDistantSkyline(city: CityConfig): THREE.Group {
     m.rotation.y = hash(i + 23) * 3;
     g.add(m);
   }
+  // Ground apron under the ring: the play area's ground slabs end ~20 m past the world edge, so without it the
+  // skyline floated on bare sky from any raised viewpoint (rooftops, garage deck, ramp jumps). Four slabs frame
+  // the play area (never overlapping its ground or the canal) and run out past the farthest tower; they sit a
+  // little below street level so the seam is out of sight, and the haze swallows their far edge.
+  const innerX = city.worldHalfX + 20;
+  const innerZ = city.worldHalfZ + 20;
+  const outer = Math.max(city.worldHalfX, city.worldHalfZ) + 320;
+  const apronMat = new THREE.MeshStandardMaterial({ color: eraGrade(0xa39f94), roughness: 0.96, metalness: 0.02, flatShading: true });
+  const apronY = -0.35;
+  const slab = (x0: number, x1: number, z0: number, z1: number) => {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.5, z1 - z0), apronMat);
+    s.position.set((x0 + x1) * 0.5, apronY - 0.25, (z0 + z1) * 0.5);
+    s.receiveShadow = true;
+    g.add(s);
+  };
+  slab(-outer, outer, -outer, -innerZ); // north
+  slab(-outer, outer, innerZ, outer); // south
+  slab(-outer, -innerX, -innerZ, innerZ); // west
+  slab(innerX, outer, -innerZ, innerZ); // east
   return g;
 }
 

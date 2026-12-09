@@ -11,12 +11,10 @@ export interface BridgeVisualHandle {
 export interface BuiltCityScene {
   root: THREE.Group;
   secretBeacons: THREE.Mesh[];
-  waypointBeacon: THREE.Group;
-  /** Places/animates the objective beacon and refreshes its name + distance plate (null hides it). */
-  updateWaypoint: (
-    wp: { label: string; x: number; z: number } | null,
+  /** Hides the freight/shop ground rings at the pinned destination, under the player and under parked vehicles. */
+  updateNodeRings: (
+    wp: { x: number; z: number } | null,
     from: { x: number; z: number },
-    t: number,
     vehicles?: readonly { pos: { x: number; z: number } }[]
   ) => void;
   bridgeHandles: Map<string, BridgeVisualHandle>;
@@ -31,6 +29,20 @@ function flatMat(color: number, roughness = 0.82, metalness = 0.08): THREE.MeshS
     metalness,
     flatShading: true,
   });
+}
+
+/**
+ * Marks a material as a thin overlay lying on another opaque surface (a lane dash on the road, the parking
+ * pad on a drivable roof). These sit only 1-4 cm above what they cover, which depth precision cannot
+ * separate at a distance, so they flickered or lost to the surface below depending on draw order. Polygon
+ * offset pulls them toward the camera in depth only (no visible shift). Keep it to small overlays: on a large
+ * surface the offset grows at grazing angles and hides decals above it (the street-lamp light pools).
+ */
+function overlay<T extends THREE.Material>(mat: T, layer: number): T {
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -layer;
+  mat.polygonOffsetUnits = -layer * 2;
+  return mat;
 }
 
 function createSignTexture(title: string, subtitle?: string, bgHex = '#1e3a5f'): THREE.CanvasTexture | null {
@@ -330,7 +342,7 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
   addNeonDressing(group, b);
 
   if (b.roofDriveable) {
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(b.width - 0.8, 0.04, b.depth - 0.8), flatMat(0x52575e, 0.9, 0.05));
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(b.width - 0.8, 0.04, b.depth - 0.8), overlay(flatMat(0x52575e, 0.9, 0.05), 1));
     pad.position.y = b.height + 0.02;
     pad.receiveShadow = true;
     group.add(pad);
@@ -478,7 +490,7 @@ function createCityExitBridgeMesh(br: BridgeDef): { group: THREE.Group; handle: 
   group.add(deck);
 
   // Center yellow dashed markings across bridge
-  const lineMat = flatMat(0xd9be6c, 0.7);
+  const lineMat = overlay(flatMat(0xd9be6c, 0.7), 1);
   for (let dz = -12; dz <= 12; dz += 8) {
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.014, 4.2), lineMat);
     dash.position.set(br.x, 0.032, br.z + dz);
@@ -606,7 +618,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
 
   // 2. Asphalt road network + center dashed markings
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3e, roughness: 0.88, metalness: 0.02 });
-  const lineMat = flatMat(0xd9be6c, 0.7, 0.05);
+  const lineMat = overlay(flatMat(0xd9be6c, 0.7, 0.05), 1);
   for (const road of city.roads) {
     const rMesh = new THREE.Mesh(new THREE.BoxGeometry(road.width, 0.025, road.depth), roadMat);
     rMesh.position.set(road.x, 0.0125, road.z);
@@ -834,153 +846,20 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     }
   };
 
-  // 13. Dynamic Waypoint Beacon: tall pink/gold neon column, a spinning chevron and a
-  // screen-facing destination plate (name + distance) in the HUD palette.
-  const waypointBeacon = new THREE.Group();
-  waypointBeacon.visible = false;
-  const additive = (color: number, opacity: number) =>
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
-  const beamOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 80, 8, 1, true), additive(0xff4f9a, 0.3));
-  beamOuter.position.y = 40;
-  const beamCore = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 80, 6, 1, true), additive(0xffd23f, 0.75));
-  beamCore.position.y = 40;
-  const padRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.8, 0.22, 6, 28),
-    new THREE.MeshBasicMaterial({ color: 0xffd23f, fog: false, toneMapped: false })
-  );
-  padRing.rotation.x = Math.PI / 2;
-  padRing.position.y = 0.18;
-  const padFence = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 1.6, 28, 1, true), additive(0xff4f9a, 0.42));
-  padFence.position.y = 0.8;
-  // Downward chevron, extruded so it reads as a solid neon arrow from any side
-  const chev = new THREE.Shape();
-  chev.moveTo(-1.6, 1.2);
-  chev.lineTo(0, -0.6);
-  chev.lineTo(1.6, 1.2);
-  chev.lineTo(1.6, 0.2);
-  chev.lineTo(0, -1.6);
-  chev.lineTo(-1.6, 0.2);
-  chev.closePath();
-  const chevGeo = new THREE.ExtrudeGeometry(chev, { depth: 0.45, bevelEnabled: false });
-  chevGeo.translate(0, 0, -0.225);
-  const chevMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, fog: false, toneMapped: false, depthTest: false });
-  const marker = new THREE.Group();
-  marker.name = 'wpMarker';
-  const chevA = new THREE.Mesh(chevGeo, chevMat);
-  const chevB = new THREE.Mesh(chevGeo, new THREE.MeshBasicMaterial({ color: 0xff4f9a, fog: false, toneMapped: false, depthTest: false }));
-  chevB.position.y = 1.5;
-  chevB.scale.setScalar(0.8);
-  chevA.renderOrder = chevB.renderOrder = 998;
-  marker.add(chevA, chevB);
-  marker.position.y = 7;
-  waypointBeacon.add(beamOuter, beamCore, padRing, padFence, marker);
-  root.add(waypointBeacon);
-
-  // Destination plate: canvas sprite, constant on-screen size, redrawn only when its text changes
-  let plateKey = '';
-  let plate: THREE.Sprite | null = null;
-  let plateCanvas: HTMLCanvasElement | null = null;
-  let plateTex: THREE.CanvasTexture | null = null;
-  if (typeof document !== 'undefined') {
-    plateCanvas = document.createElement('canvas');
-    plateCanvas.width = 512;
-    plateCanvas.height = 128;
-    plateTex = new THREE.CanvasTexture(plateCanvas);
-    plateTex.colorSpace = THREE.SRGBColorSpace;
-    plate = new THREE.Sprite(new THREE.SpriteMaterial({ map: plateTex, depthTest: false, depthWrite: false, sizeAttenuation: false, fog: false, toneMapped: false, transparent: true }));
-    plate.center.set(0.5, 0);
-    plate.scale.set(0.4, 0.1, 1);
-    plate.position.y = 10.5;
-    plate.renderOrder = 999;
-    waypointBeacon.add(plate);
-  }
-  const drawPlate = (kicker: string, name: string, dist: string) => {
-    if (!plateCanvas || !plateTex) return;
-    const ctx = plateCanvas.getContext('2d');
-    if (!ctx) return;
-    const W = plateCanvas.width;
-    const H = plateCanvas.height;
-    ctx.clearRect(0, 0, W, H);
-    // Hard-edged plate: dark body, pink kicker band, gold side bar, drop shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fillRect(8, 10, W - 8, H - 30);
-    ctx.fillStyle = 'rgba(18,10,32,0.92)';
-    ctx.fillRect(0, 0, W - 8, H - 38);
-    ctx.fillStyle = '#ff4f9a';
-    ctx.fillRect(0, 0, W - 8, 30);
-    ctx.fillStyle = '#ffd23f';
-    ctx.fillRect(0, 0, 10, H - 38);
-    ctx.font = 'bold 26px Bahnschrift, "Arial Narrow", Arial, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#160b24';
-    ctx.fillText(kicker, 22, 16);
-    ctx.textAlign = 'right';
-    ctx.fillText(dist, W - 22, 16);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#ffd23f';
-    const label = name.toUpperCase();
-    let size = 40;
-    ctx.font = `italic 900 ${size}px "Arial Black", Impact, sans-serif`;
-    while (ctx.measureText(label).width > W - 52 && size > 20) {
-      size -= 2;
-      ctx.font = `italic 900 ${size}px "Arial Black", Impact, sans-serif`;
-    }
-    ctx.fillText(label, 22, 61);
-    // Pointer notch under the plate, down toward the chevron
-    ctx.fillStyle = 'rgba(18,10,32,0.92)';
-    ctx.beginPath();
-    ctx.moveTo(W / 2 - 16, H - 38);
-    ctx.lineTo(W / 2 + 16, H - 38);
-    ctx.lineTo(W / 2, H - 14);
-    ctx.fill();
-    plateTex.needsUpdate = true;
-  };
-
-  const updateWaypoint = (
-    wp: { label: string; x: number; z: number } | null,
+  // A ring at the pinned destination, one you are standing on, or one a vehicle is parked over steps aside:
+  // a ring half-hidden under a car body reads as a rendering glitch, not a marker.
+  const updateNodeRings = (
+    wp: { x: number; z: number } | null,
     from: { x: number; z: number },
-    t: number,
     vehicles: readonly { pos: { x: number; z: number } }[] = []
   ) => {
-    // The waypoint pad replaces the static ground ring of the node it marks, so the target never shows two rings.
-    // ...and a ring you are standing on, or one a vehicle is parked over, steps aside: a ring half-hidden under a
-    // car body reads as a rendering glitch, not a marker.
     for (const ring of nodeRings)
       ring.visible =
         (!wp || Math.hypot(ring.position.x - wp.x, ring.position.z - wp.z) > 1.5) &&
         Math.hypot(ring.position.x - from.x, ring.position.z - from.z) > 4.5 &&
         !vehicles.some((v) => Math.hypot(ring.position.x - v.pos.x, ring.position.z - v.pos.z) < 7);
-    if (!wp) {
-      waypointBeacon.visible = false;
-      return;
-    }
-    waypointBeacon.visible = true;
-    waypointBeacon.position.set(wp.x, 0, wp.z);
-    marker.position.y = 7 + Math.sin(t * 2.2) * 0.5;
-    marker.rotation.y = t * 1.4;
-    const dist = Math.hypot(wp.x - from.x, wp.z - from.z);
-    // Standing on the pad: thin the neon column and fence right down so the cargo and dock read through them.
-    const near = Math.min(1, Math.max(0.1, (dist - 3) / 20));
-    (beamOuter.material as THREE.MeshBasicMaterial).opacity = 0.3 * near;
-    (beamCore.material as THREE.MeshBasicMaterial).opacity = 0.75 * near;
-    (padFence.material as THREE.MeshBasicMaterial).opacity = 0.42 * Math.max(0.25, near);
-    if (plate) {
-      plate.visible = dist > 9;
-      // Far away the plate would sit on the vanishing point and hide the road: lift it with distance so it
-      // stays a few degrees above the horizon, hanging off the beam instead of over the street.
-      plate.position.y = 10.5 + Math.min(70, Math.max(0, dist - 30) * 0.16);
-    }
-    const m = /^([A-Z ]+):\s*(.*)$/.exec(wp.label);
-    const kicker = m ? m[1].trim() : 'WAYPOINT';
-    const name = m ? m[2] : wp.label;
-    const distStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)} KM` : `${Math.round(dist / 5) * 5} M`;
-    const key = `${kicker}|${name}|${distStr}`;
-    if (key !== plateKey) {
-      plateKey = key;
-      drawPlate(kicker, name, distStr);
-    }
   };
 
   root.add(buildStreetDressing(city)); // sidewalks, street furniture, entrances, lots, dock clutter (#33)
-  return { root, secretBeacons, waypointBeacon, updateWaypoint, bridgeHandles, rackGroup, updateRacks };
+  return { root, secretBeacons, updateNodeRings, bridgeHandles, rackGroup, updateRacks };
 }

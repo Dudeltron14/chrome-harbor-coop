@@ -13,7 +13,7 @@ import type { VehicleArchetypeId } from '../../data/types';
  *   npm run record -- freight           # -> agent-captures/video/freight.webm
  *   npm run record -- freight --headed
  *   npm run record -- freight --stills=agent-captures/stills   # also save PNG frames at the key beats
- *   npm run record -- freight --fps60      # true 60 fps: one rendered frame per 1/60 s of sim time
+ *   npm run record -- freight --fps60      # true 60 fps: one rendered frame per 1/60 s of sim time (960x540 low-memory; --full for 1280x720)
  *                                          #   -> agent-captures/review-videos/freight-60fps.webm (needs ffmpeg)
  *
  * The page runs paused (`?paused=1`); this script advances the sim in small slices through the
@@ -22,12 +22,23 @@ import type { VehicleArchetypeId } from '../../data/types';
  */
 
 let SLICE_SEC = 0.15; // sim seconds per rendered slice (1/60 in --fps60 mode)
-const W = 1280;
-const H = 720;
+let W = 1280;
+let H = 720;
+/** Low-memory capture (default with --fps60): 960x540, JPEG frames, one lean renderer process. */
+let LITE = false;
+/** --gpu: a visible Edge/Chrome window on the real graphics card (much faster than SwiftShader). */
+let GPU = false;
+/** --clip: capture 60 fps frames only around each loop's key moments; fast-forward the rest. */
+let CLIP = false;
 
 async function launch(headed: boolean): Promise<Browser> {
-  const opts = { headless: !headed, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
-  for (const channel of [undefined, 'msedge', 'chrome'] as const) {
+  const lean = LITE
+    ? ['--renderer-process-limit=1', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--disable-gpu-shader-disk-cache', '--disable-dev-shm-usage']
+    : [];
+  const opts = GPU
+    ? { headless: false, args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', `--window-size=${W},${H + 120}`, ...lean] }
+    : { headless: !headed, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...lean] };
+  for (const channel of (GPU ? ['msedge', 'chrome', undefined] : [undefined, 'msedge', 'chrome']) as (string | undefined)[]) {
     try {
       return await chromium.launch(channel ? { ...opts, channel } : opts);
     } catch {
@@ -40,13 +51,27 @@ async function launch(headed: boolean): Promise<Browser> {
 class Driver {
   private stillN = 0;
   private frameN = 0;
+  /** In --clip mode frames are only captured while this is on (loops switch it with rec()). */
+  private capture = !CLIP;
   constructor(private page: Page, private stillsDir: string | null = null, private framesDir: string | null = null) {}
+
+  /** Start/stop capturing frames (only matters with --clip; otherwise every frame is captured). */
+  rec(on: boolean): void {
+    if (CLIP) this.capture = on;
+  }
+
+  /** Sim seconds per step: 1/60 while capturing 60 fps frames, coarse while fast-forwarding. */
+  get slice(): number {
+    return this.framesDir && !this.capture ? 0.25 : SLICE_SEC;
+  }
 
   /** Wait for the browser to render the current sim state; in --fps60 mode also save it as the next video frame. */
   async frame(): Promise<void> {
+    if (this.framesDir && !this.capture) return; // fast-forwarding between clips: nothing to draw or save
     await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
     if (!this.framesDir) return;
-    await this.page.screenshot({ path: path.join(this.framesDir, `f${String(this.frameN++).padStart(6, '0')}.png`) });
+    const f = path.join(this.framesDir, `f${String(this.frameN++).padStart(6, '0')}.${LITE ? 'jpg' : 'png'}`);
+    await this.page.screenshot(LITE ? { path: f, type: 'jpeg', quality: 88 } : { path: f });
   }
 
   /** Save the current rendered frame as a PNG (only with --stills=<dir>). */
@@ -85,9 +110,10 @@ class Driver {
     let elapsed = 0;
     const maxSec = opts.maxSec ?? 240;
     while (elapsed < maxSec) {
-      const res = await this.run({ cmd: 'goto', target, timeoutSec: SLICE_SEC, fast: opts.fast, radius: opts.radius });
+      const step = this.slice;
+      const res = await this.run({ cmd: 'goto', target, timeoutSec: step, fast: opts.fast, radius: opts.radius });
       const status = (res.result as { status: string }).status;
-      elapsed += SLICE_SEC;
+      elapsed += step;
       if (status !== 'timeout') return status;
       await this.frame();
       if (opts.onSlice && res.obs) await opts.onSlice(elapsed, res.obs);
@@ -96,9 +122,11 @@ class Driver {
   }
 
   async wait(seconds: number): Promise<void> {
-    for (let t = 0; t < seconds; t += SLICE_SEC) {
-      await this.run({ cmd: 'wait', seconds: SLICE_SEC });
+    for (let t = 0; t < seconds; ) {
+      const step = this.slice;
+      await this.run({ cmd: 'wait', seconds: step });
       await this.frame();
+      t += step;
     }
   }
 }
@@ -132,6 +160,7 @@ async function freight(d: Driver): Promise<string[]> {
   const pallet = o.nearby.items.find((i) => i.kind === 'freight_pallet');
   if (!pallet) throw new Error('pallet not found at pickup');
   must(await d.goto(pallet.id, { radius: 2 }), 'walk to pallet');
+  d.rec(true); // clip 1: grab, carry to the rear doors, load
   await press('interact');
   await d.wait(0.3);
   await d.still('pickup');
@@ -148,12 +177,14 @@ async function freight(d: Driver): Promise<string[]> {
   await d.still('loading');
   await d.wait(0.2);
 
+  d.rec(false);
   await d.caption('Back in the van: deliver to the docks');
   // Agents are pushed out of car bodies, so a van's centre is ~3 m from where you can stand at its side.
   must(await d.goto(vanId, { radius: 3.6 }), 'walk back to van');
   await press('enter_exit');
   await d.wait(0.5);
   const before = (await obs()).wallet.clean;
+  d.rec(true); // clip 2: pulling away with the load
   let lastFast = -99;
   let fastShots = 0;
   // the job target disappears the moment the pallet is delivered, so "unknown_target" here means done
@@ -161,6 +192,7 @@ async function freight(d: Driver): Promise<string[]> {
     fast: true,
     maxSec: 300,
     onSlice: async (sec, ob) => {
+      if (sec > 4) d.rec(false);
       // a few frames at speed for the speed-feel check
       const kmh = ob.vehicle?.speedKmh ?? 0;
       if (kmh >= 60 && sec - lastFast > 5 && fastShots < 4) {
@@ -171,6 +203,7 @@ async function freight(d: Driver): Promise<string[]> {
     },
   });
   log.push(`drive to dropoff: ${drive}`);
+  d.rec(true); // clip 3: arrival, unload, payout
   if (drive !== 'arrived' && drive !== 'unknown_target') throw new Error(`drive to dropoff -> ${drive}`);
   // the load comes out once the van has stopped in the bay
   for (let i = 0; i < 60 && (await obs()).wallet.clean <= before; i++) await d.wait(0.1);
@@ -194,6 +227,13 @@ async function freight(d: Driver): Promise<string[]> {
 
 /** Playwright's bundled ffmpeg (png in, VP9 out) or one on PATH. */
 function findFfmpeg(): string {
+  // prefer a full ffmpeg on PATH: Playwright's bundled build can't read image sequences
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return 'ffmpeg';
+  } catch {
+    /* fall back to Playwright's */
+  }
   const root = path.join(os.homedir(), 'AppData', 'Local', 'ms-playwright');
   try {
     for (const d of readdirSync(root)) {
@@ -233,39 +273,48 @@ async function vehicles(d: Driver): Promise<string[]> {
     }
     const id = ((await d.run({ cmd: 'cheat', giveVehicle: arch })).result as string[])[0].replace('vehicle:', '');
     await d.caption(label);
+    d.rec(false);
     const walk = await d.goto(id, { radius: 3.6, maxSec: 20 });
     log.push(`${arch} walk: ${walk}`);
+    d.rec(true); // clip: the parked car, getting in, pulling away
+    await d.wait(0.8);
     await d.still(`${arch}_parked`);
     await press('enter_exit');
     await d.wait(0.6);
-    const drive = await d.goto(dest, { fast: true, maxSec: 7 });
+    const drive = await d.goto(dest, { fast: true, maxSec: CLIP ? 3.5 : 7 });
     log.push(`${arch} drive: ${drive}`);
     await d.still(`${arch}_driving`);
+    d.rec(false);
   }
   return log;
 }
 
-/** Street walkthrough (#33): on foot along several sidewalks and past the freight drop-off, with stills. */
 async function streets(d: Driver): Promise<string[]> {
   const log: string[] = [];
   if ((await d.run({ cmd: 'observe' })).obs!.vehicle) {
     await d.run({ cmd: 'press', button: 'enter_exit' });
     await d.wait(0.6);
   }
-  const stops: [string, string][] = [
-    ['11,-96', 'Chrome Blvd sidewalk: kerbs and street furniture'],
-    ['11,-70', 'Shopfronts: entrances, awnings, lit windows'],
-    ['-30,-33', 'Midtown Cross St'],
-    ['-62,58', 'Waterfront Blvd toward the docks'],
-    ['-76,56', 'Waterfront Cargo Apron: pallets, drums, bollards'],
+  // each stop: get there (fast-forwarded in --clip mode), then a short recorded walk along the sidewalk
+  const stops: [string, string, string][] = [
+    ['11,-100', '11,-86', 'Chrome Blvd sidewalk: kerbs and street furniture'],
+    ['11,-74', '11,-60', 'Shopfronts: entrances, awnings, lit windows'],
+    ['-34,-33', '-20,-33', 'Midtown Cross St'],
+    ['-60,58', '-72,58', 'Waterfront Cargo Apron: pallets, drums, bollards'],
   ];
-  for (const [i, [target, label]] of stops.entries()) {
+  for (const [i, [from, to, label]] of stops.entries()) {
+    d.rec(false);
+    const st = await d.goto(from, { radius: 1.5, maxSec: 60, fast: true });
+    log.push(`${from}: ${st}`);
     await d.caption(label);
-    const st = await d.goto(target, { radius: 1.5, maxSec: 40, fast: true });
-    log.push(`${target}: ${st}`);
-    await d.wait(0.8);
+    d.rec(true);
+    await d.wait(0.5);
+    const walk = await d.goto(to, { radius: 1.2, maxSec: 9, fast: true });
+    log.push(`${to}: ${walk}`);
     await d.still(`street_${i + 1}`);
+    await d.wait(0.4);
   }
+  d.rec(false);
   return log;
 }
 
@@ -278,6 +327,13 @@ async function main(): Promise<void> {
   const stillsArg = argv.find((a) => a.startsWith('--stills='));
   const stillsDir = stillsArg ? path.resolve(stillsArg.slice('--stills='.length)) : null;
   const fps60 = argv.includes('--fps60');
+  GPU = argv.includes('--gpu');
+  CLIP = fps60 && argv.includes('--clip');
+  LITE = argv.includes('--lite') || (fps60 && !argv.includes('--full'));
+  if (LITE) {
+    W = 960;
+    H = 540;
+  }
   const framesDir = fps60 ? path.join(os.tmpdir(), `hh-frames-${name}-${process.pid}`) : null;
   if (framesDir) {
     SLICE_SEC = 1 / 60;
@@ -300,7 +356,8 @@ async function main(): Promise<void> {
     );
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.error('pageerror:', e.message));
-    await page.goto(`${base}/?paused=1&room=rec-${Date.now()}`);
+    // (a cold dev server can take well over 30 s to serve the first load on a busy machine)
+    await page.goto(`${base}/?paused=1&room=rec-${Date.now()}`, { timeout: 120_000 });
     await page.waitForFunction(() => Boolean(window.__HARBOR_HEAT_DEBUG__), null, { timeout: 60_000 });
     await page.evaluate(() => window.__HARBOR_HEAT_DEBUG__!.renderNow());
     const d = new Driver(page, stillsDir, framesDir);
@@ -315,7 +372,7 @@ async function main(): Promise<void> {
       mkdirSync(reviewDir, { recursive: true });
       const file = path.join(reviewDir, `${name}-60fps.webm`);
       const n = readdirSync(framesDir).length;
-      execFileSync(findFfmpeg(), ['-y', '-loglevel', 'error', '-framerate', '60', '-i', path.join(framesDir, 'f%06d.png'), '-c:v', 'libvpx-vp9', '-b:v', '4M', '-deadline', 'realtime', '-cpu-used', '6', '-pix_fmt', 'yuv420p', file]);
+      execFileSync(findFfmpeg(), ['-y', '-loglevel', 'error', '-framerate', '60', '-i', path.join(framesDir, LITE ? 'f%06d.jpg' : 'f%06d.png'), '-c:v', 'libvpx-vp9', '-b:v', '4M', '-deadline', 'realtime', '-cpu-used', '6', '-pix_fmt', 'yuv420p', file]);
       rmSync(framesDir, { recursive: true, force: true });
       console.log(`video (60 fps, ${n} frames, ${(n / 60).toFixed(1)} s): ${file}`);
     } else {
