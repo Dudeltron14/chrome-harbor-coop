@@ -35,8 +35,9 @@ const FOCUS_RAISE = 0.7;
 const FOCUS_BACK = 0.9;
 const FOCUS_AIM = 0.6;
 /** Carry framing (metres): sideways slide and extra boom length while the player carries a pallet. */
-const CARRY_SHIFT = 2.2;
-const CARRY_BACK = 0.5;
+const CARRY_SHIFT = 1.9;
+const CARRY_BACK = -1.3; // closer in, so the load and the braced stance fill more of the frame
+const CARRY_LOWER = 0.7;
 /**
  * A wall closer than this (metres) beside the player puts the lens on the open-side shoulder, tucked in close
  * behind the player (WALL_TUCK metres less shoulder offset), with the aim turned ~12 degrees away from the
@@ -632,7 +633,7 @@ export class CameraRig {
     this.wallK = continuous ? this.wallK + (wallTarget - this.wallK) * ease(3, true) : wallTarget;
     this.footShoulderK = continuous ? this.footShoulderK + (this.footShoulder - this.footShoulderK) * ease(4, true) : this.footShoulder;
 
-    const freeHeight = FOOT_BOOM_UP - agent.pitch * 1.3 + this.nearCarRaise + this.focusK * FOCUS_RAISE + this.wallK * 0.35;
+    const freeHeight = FOOT_BOOM_UP - agent.pitch * 1.3 + this.nearCarRaise + this.focusK * FOCUS_RAISE + this.wallK * 0.35 - this.carryK * CARRY_LOWER;
     const height = freeHeight + (AIM_BOOM_UP - agent.pitch * 0.7 - freeHeight) * aimK;
     let orbitTarget = 0;
     // Backed against a wall the straight-behind boom is mostly blocked: orbit along the wall instead of

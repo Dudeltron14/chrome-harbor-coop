@@ -696,7 +696,7 @@ export class FeedbackFx {
       // chase lens instead of under it
       // straight out of the open rear doors and set down just behind the van (a little kerb-side), in the chase frame
       const back = -1.3; // (negative: forward along the flank, so it lands mid-frame beside the van)
-      const side = 2.4;
+      const side = 3.0; // clear of the swung-open rear door, so its landing ring never runs under the door
       to.set(
         memo.world.x - Math.sin(veh.yaw) * back - Math.cos(veh.yaw) * side,
         veh.pos.y + lift,
@@ -975,7 +975,7 @@ export class FeedbackFx {
         this.zoneMesh.visible = true; // a landing ring round the delivered load (the zone's painted ring hides once you are on it)
         this.zoneMesh.position.set(d.to.x, d.zone.y + 0.02, d.to.z); // a landing ring round the delivered load itself
         // flashes the zone's own painted ring (same outer radius), not a second ring inside it
-        this.zoneMesh.scale.setScalar(1.5 * (1 + 0.06 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
+        this.zoneMesh.scale.setScalar(1.05 * (1 + 0.06 * Math.sin(Math.min(1, zt * 4) * Math.PI))); // hugs the load
         (this.zoneMesh.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.pow(1 - zt, 1.5);
       }
       return true;
