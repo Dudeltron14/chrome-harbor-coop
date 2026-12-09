@@ -29,6 +29,8 @@ const nearestItem = (o: Obs, kind: string) => o.nearby.items.find((i) => i.kind 
 
 interface Scenario {
   name: string;
+  /** World seed; defaults to 1337. Use the seed from an issue's repro to replay it. */
+  seed?: number;
   run: (h: AgentHarness) => void;
 }
 
@@ -106,6 +108,19 @@ const scenarios: Scenario[] = [
       h.wait(0.2);
       expect(h.sim.career.cleanCash > before, 'no freight payout');
       expect(h.sim.career.activeFreightJob === null, 'job should be complete');
+    },
+  },
+  {
+    name: 'ram: a hard crash never knocks the pistol out of the player\'s hands',
+    seed: 7, // issue #50 repro: a gang car rams the crew sedan on the way to the first freight pickup
+    run: (h) => {
+      expect(h.observe().player.hands.some((s) => s.includes('Sidearm')), 'should start holding the pistol');
+      h.menu('accept_freight');
+      arrived(h, 'job', { fast: true });
+      const o = h.observe();
+      expect((o.vehicle?.health ?? 100) < 80, `repro needs a hard crash on the way (sedan health ${o.vehicle?.health})`);
+      expect(o.player.hands.some((s) => s.includes('Sidearm')), `pistol should stay in hand: ${o.player.hands} ${o.events}`);
+      expect(!o.events.some((e) => e.includes('RAM IMPACT') && e.includes('Runner')), `player should not drop anything: ${o.events}`);
     },
   },
   {
@@ -478,7 +493,7 @@ const scenarios: Scenario[] = [
 const filter = process.argv.slice(2).join(' ').toLowerCase();
 let failed = 0;
 for (const sc of scenarios.filter((s) => !filter || s.name.toLowerCase().includes(filter))) {
-  const h = new AgentHarness({ seed: 1337, roomId: `scenario-${sc.name.length}` });
+  const h = new AgentHarness({ seed: sc.seed ?? 1337, roomId: `scenario-${sc.name.length}` });
   const t0 = Date.now();
   try {
     sc.run(h);
