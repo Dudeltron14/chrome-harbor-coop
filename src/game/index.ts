@@ -370,10 +370,11 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       }
       syncItemRig(rig, item, snap.items);
     }
+    gunFx.placeHeldPistols(snap, itemRigs, agentRigs);
     // Carry / trunk placement, pickup + load cues, payout popup, exhaust and tyre puffs
     feedbackFx.update(snap, sim.elapsedSec, itemRigs, vehicleRigs, cameraRig.camera.position);
-    // Pistol in hand, crosshair, shot tracers/flash/sparks/sound
-    gunFx.update(snap, sim.elapsedSec, itemRigs, agentRigs, overlaysVisible && !snap.localVehicle && !gps?.open && !hud.isAnyModalBlockingPointer() && !cameraRig.debugPreset && !cameraRig.freePose);
+    // Crosshair, shot tracers/flash/sparks/sound
+    gunFx.update(snap, sim.elapsedSec, itemRigs, overlaysVisible && !snap.localVehicle && !gps?.open && !hud.isAnyModalBlockingPointer() && !cameraRig.debugPreset && !cameraRig.freePose);
 
     // Sync remote multiplayer peers
     const activePeerIds = new Set(snap.peers.map((p) => p.peerId));
