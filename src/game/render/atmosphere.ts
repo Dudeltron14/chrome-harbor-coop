@@ -41,9 +41,18 @@ function hash(n: number): number {
 
 type Glowable = { emissiveIntensity?: number; opacity?: number };
 const glowRegistry: { target: Glowable; key: 'emissiveIntensity' | 'opacity'; day: number; night: number }[] = [];
+const glowSignatures = new WeakMap<object, string>();
+/**
+ * How a material's glow changes over the day ('' if it never changes). Two materials look the same at every
+ * hour only if their current values and this signature both match; the static batcher keys on it.
+ */
+export function nightGlowSignature(target: object): string {
+  return glowSignatures.get(target) ?? '';
+}
 /** Register a material so its glow follows the day/night cycle. */
 export function glowsAtNight<T extends Glowable>(target: T, key: 'emissiveIntensity' | 'opacity', day: number, night: number): T {
   glowRegistry.push({ target, key, day, night });
+  glowSignatures.set(target, `${glowSignatures.get(target) ?? ''}${key}:${day}>${night};`);
   target[key] = day;
   return target;
 }

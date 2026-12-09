@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { nightGlowSignature } from './atmosphere';
 
 /**
  * Static scene batching: the city is built from hundreds of small boxes, each its own mesh with its own
@@ -58,6 +59,8 @@ function materialKey(m: THREE.Material): string | null {
     m.type, m.color.getHexString(), m.side, m.transparent, m.opacity, m.depthWrite, m.depthTest, m.toneMapped, m.fog,
     m.vertexColors, m.blending, m.alphaTest, m.map?.uuid ?? '-', m.visible,
     m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits,
+    // the scene is batched at its daytime values: materials that only differ after dark must stay apart
+    nightGlowSignature(m),
   ];
   if (m instanceof THREE.MeshStandardMaterial) {
     parts.push(m.roughness, m.metalness, m.flatShading, m.emissive.getHexString(), m.emissiveIntensity, m.emissiveMap?.uuid ?? '-', m.envMapIntensity);
