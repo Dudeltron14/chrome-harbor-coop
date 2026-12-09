@@ -102,7 +102,7 @@ The sound report is a proxy. It reliably catches silence, clipping, late starts,
 
 ## Browser
 
-Playwright's bundled Chromium is used when installed (`npx playwright install chromium`). Otherwise it falls back to installed Edge or Chrome. WebGL runs on SwiftShader, so no GPU is needed; `--headed` uses a real window.
+Playwright's bundled Chromium is used when installed (`npx playwright install chromium`). Otherwise it falls back to installed Edge or Chrome. WebGL runs on SwiftShader, so no GPU is needed; `--headed` uses a real window. SwiftShader can hide GPU-only rendering bugs (a black 3D view on real GPUs once slipped through this way), so check render-pipeline changes with `--headed` or the launcher on a real GPU too.
 
 ## Video of the AI playing
 
