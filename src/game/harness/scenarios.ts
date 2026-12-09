@@ -6,6 +6,9 @@ import { CITY_CONFIG } from '../data/cityConfig';
 import { GameSimulation } from '../sim/simulation';
 import { validateCitySpatialInvariants } from '../sim/spatialValidator';
 import { RACK_CATALOG } from '../data/itemConfig';
+import { gpsCurbPoint, gpsPlaces, gpsRoute, pickGpsPin } from '../render/gpsMinimap';
+import { resolveCityPlacementVec3 } from '../data/sites';
+import { findNearestRoadNode } from '../sim/pathfinding';
 import * as THREE from 'three';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
@@ -44,6 +47,42 @@ interface Scenario {
 }
 
 const scenarios: Scenario[] = [
+  {
+    name: 'gps: the route follows the roads to the pin and detours around a barricaded bridge',
+    run: (h) => {
+      const city = h.sim.city;
+      const places = gpsPlaces(city);
+      const bank = places.find((p) => p.kind === 'heist' && p.label.includes('Bank'));
+      expect(bank, `bank vault missing from the GPS places: ${places.map((p) => p.label)}`);
+      expect(places.some((p) => p.kind === 'hideout'), 'your hideout should be on the map');
+      const from = resolveCityPlacementVec3(city, 'hideout');
+      const linked = (route: { id: string; neighbors: string[] }[]) => route.every((n, i) => i === 0 || route[i - 1].neighbors.includes(n.id));
+
+      const route = gpsRoute(city, from, bank, []);
+      expect(route.length > 1 && linked(route), `route should be a chain of connected road nodes: ${route.map((n) => n.id)}`);
+      const end = route.at(-1)!;
+      const bankRoad = findNearestRoadNode(city, { x: bank.x, y: 0, z: bank.z });
+      expect(end.id === bankRoad.id, `route should end at the bank's road node ${bankRoad.id}, ends at ${end.id}`);
+      // the last leg runs along the road beside the bank, not across a block
+      const curb = gpsCurbPoint(city, bank);
+      expect(city.roads.some((r) => Math.abs(curb.x - r.x) <= r.width / 2 && Math.abs(curb.z - r.z) <= r.depth / 2), `curb point ${JSON.stringify(curb)} should be on a road`);
+      const crossed = route.find((n) => n.bridgeId)?.bridgeId;
+      expect(crossed, 'hideout to bank should cross the canal on a bridge');
+
+      // the bridge it took is barricaded: the route goes round by another bridge
+      const detour = gpsRoute(city, from, bank, [crossed]);
+      expect(detour.length > 1 && linked(detour) && !detour.some((n) => n.bridgeId === crossed), `detour should avoid ${crossed}: ${detour.map((n) => n.id)}`);
+      // every bridge closed: no route at all, rather than a line through the canal
+      expect(gpsRoute(city, from, bank, city.bridges.map((b) => b.id)).length === 0, 'no bridge open should mean no route');
+
+      // clicks: near a named place pins it by name; near only a road pins the road; open water pins nothing
+      expect(pickGpsPin(city, places, bank.x + 3, bank.z - 2, 14, 24)?.label === bank.label, 'a click beside the bank should pin the bank by name');
+      const quiet = city.roadGraph.find((n) => places.every((p) => Math.hypot(p.x - n.x, p.z - n.z) > 40))!;
+      const roadPin = pickGpsPin(city, places, quiet.x + 2, quiet.z, 14, 24);
+      expect(roadPin?.label.startsWith('GPS PIN') && roadPin.x === quiet.x, `a click by a road should pin that road: ${JSON.stringify(roadPin)}`);
+      expect(pickGpsPin(city, places, city.worldHalfX + 300, 0, 14, 24) === null, 'a click off the map should pin nothing');
+    },
+  },
   {
     name: 'placements: spatial validation rejects blocked and disconnected entries',
     run: (h) => {

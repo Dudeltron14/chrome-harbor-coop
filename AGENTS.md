@@ -26,7 +26,7 @@
 
 1. **Navigation = Corner GPS Minimap (ADR-011):**
    - Navigation uses a corner GPS minimap with waypoint pinning and a pathfinding route drawn on the minimap, plus bold 3D neon landmarks, skyline Bridge Status Gantries (Green/Red), and the Top Compass Bar.
-   - The `[M]` folded-paper Scouting Map and the 3D waypoint beam are removed **in the same PR that ships the minimap** — not before. Do not add a second map surface alongside the minimap.
+   - `[M]` expands the minimap into the full-city map. The folded-paper Scouting Map and the 3D waypoint beam are gone (#66). Do not add a second map surface alongside the minimap.
 2. **Automated Verification Required Before Every PR:**
    - `npm run typecheck` — must pass with 0 TypeScript errors.
    - `npm run verify:spatial` — must pass with **0 spatial errors** (building overlaps, ramp crests, bridge clearances, spawns).
@@ -97,7 +97,8 @@ src/
       sceneBuilder.ts         # Procedural low-poly Three.js world & skyline gantries
       entityMeshes.ts         # Procedural vehicle, character, crate, and beacon meshes
       cameraRig.ts            # Chase / Driver / FPS Interior camera + 4-angle verification hooks
-      hud.ts                  # Top Compass Bar, [M] Scouting Map, [P] Burner Phone, [U] Hideout Terminal
+      hud.ts                  # Top Compass Bar, objective marker, [P] Burner Phone, [U] Hideout Terminal
+      gpsMinimap.ts           # Corner GPS minimap + [M] full-city map: road route to the pinned waypoint (ADR-011)
 ```
 
 ---

@@ -23,8 +23,8 @@ New features wait until the existing loops feel good. Live list with issue links
   - [ ] Expand Outskirts from 4 to **8 personal Garage/Hideout Bays** (supporting <8 community members with separate hideouts/wallets).
   - [ ] Add **Harbor Smuggler Airstrip** + **2–3 Offshore Islands/Barges** & rooftop drop zones.
   - [ ] Update `spatialValidator.ts` with runway clearance & landing pad checks (`0 errors`).
-- [ ] **Corner GPS Minimap (ADR-011)**
-  - [ ] Corner minimap with waypoint pinning and pathfinding route; remove the `[M]` Scouting Map and 3D waypoint beam in the same PR.
+- [x] **Corner GPS Minimap (ADR-011)**
+  - [x] Corner minimap with waypoint pinning and pathfinding route; remove the `[M]` Scouting Map and 3D waypoint beam in the same PR.
 - [ ] **Schedule I Core Loop**
   - [ ] Burner-Deck `[P]` incoming NPC text orders with timers & custom drop locations.
   - [ ] Alley dead-drop stash boxes (leave cash/supplies, pick up stock, restock runners).
