@@ -5,6 +5,10 @@ import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
 import { CITY_CONFIG } from '../data/cityConfig';
 import { GameSimulation } from '../sim/simulation';
+import { buildSolidColliders, querySupportSurface } from '../sim/math';
+import { createNorthExchange } from '../data/northExchange';
+import { stepAgentOnFoot } from '../sim/agentPhysics';
+import { stepVehiclePhysics } from '../sim/vehiclePhysics';
 import { validateCitySpatialInvariants } from '../sim/spatialValidator';
 import { ITEM_TEMPLATES, RACK_CATALOG } from '../data/itemConfig';
 import { gpsCurbPoint, gpsPlaces, gpsRoute, pickGpsPin } from '../render/gpsMinimap';
@@ -14,7 +18,7 @@ import * as THREE from 'three';
 import { createItem } from '../sim/itemSystem';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
-import { BUST_FINE_PER_HEAT, buyFrontBusiness, EXPOSURE_MAX, IMPOUND_FEE, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
+import { BUST_FINE_PER_HEAT, buyFrontBusiness, EXPOSURE_MAX, IMPOUND_FEE, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean, saveCareerToStorage } from '../modes/economy';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -48,6 +52,117 @@ interface Scenario {
 }
 
 const scenarios: Scenario[] = [
+  {
+    name: 'north exchange: patrons can enter quick stops and leave through the stockroom',
+    run: (h) => {
+      const city = createNorthExchange(h.sim.city);
+      const colliders = buildSolidColliders(city);
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      const shops = city.sites.filter((site) => site.district === 'North Exchange' && site.tierHint === 'quick_stop');
+      expect(shops.length === 3, 'North Exchange should have three walkable shops');
+      for (const shop of shops) {
+        const front = shop.nodes.front_entry;
+        const rear = shop.nodes.back_entry;
+        foot.yaw = front.yaw;
+        foot.pos = { x: front.x, y: front.baseY, z: front.z + 1.5 };
+        foot.vel = { x: 0, y: 0, z: 0 };
+        let visited = false;
+        for (let i = 0; i < 450 && foot.pos.z > rear.z - 1; i++) {
+          stepAgentOnFoot(foot, input, city, colliders, 1 / 60);
+          visited ||= foot.insideBuildingId === shop.id;
+        }
+        expect(visited && foot.pos.z <= rear.z - 1 && foot.insideBuildingId === null, `should walk through both doors of ${shop.id}`);
+      }
+    },
+  },
+  {
+    name: 'north exchange: streets and garage-to-rooftop route pass spatial checks',
+    run: (h) => {
+      const city = createNorthExchange(h.sim.city);
+      const report = validateCitySpatialInvariants(city);
+      expect(report.passed, report.issues.map((issue) => issue.message).join('\n'));
+      const roof = city.sites.find(({ id }) => id === 'exchange_roof')!.nodes.terrace;
+      expect(querySupportSurface(city, roof.x, roof.z, roof.baseY).surfaceId === 'exchange_roof', 'terrace needs driveable support');
+      const spawn = resolveCityPlacementVec3(city, 'exchange_playtest_start');
+      const preview = new GameSimulation('scenario-north-exchange', undefined, city);
+      try {
+        const spawned = preview.getLocalVehicle()?.pos;
+        expect(spawned?.x === spawn.x && spawned.z === spawn.z, 'the preview should start at its Site');
+      } finally {
+        preview.dispose();
+      }
+
+      const destination = resolveCityPlacementVec3(city, 'hideout');
+      const garage = city.decks.find(({ id }) => id === 'exchange_garage_deck')!;
+      const route = gpsRoute(city, { x: garage.x, y: garage.topY, z: garage.z }, destination, []);
+      expect(route[0]?.z === roof.z && route[3]?.id === 'exchange_terrace_road', 'GPS should lead off the deck via the terrace descent');
+      const car = h.sim.getLocalVehicle()!;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 0.4 };
+      const ramp = city.ramps.find(({ id }) => id === 'exchange_garage_ramp')!;
+      const drive = (yaw: number, done: () => boolean) => {
+        car.yaw = yaw;
+        car.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 600 && !done(); i++) stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+        expect(done(), `car stalled at ${JSON.stringify(car.pos)}`);
+      };
+      car.pos = { x: ramp.x, y: ramp.baseY, z: ramp.z + ramp.length / 2 + 4 };
+      drive(Math.PI, () => car.pos.z <= roof.z);
+      expect(Math.abs(car.pos.y - roof.baseY) < 0.1, 'car should climb from the street onto the garage deck');
+      drive(Math.PI / 2, () => car.pos.x >= roof.x);
+      expect(Math.abs(car.pos.y - roof.baseY) < 0.1, 'car should cross the connector onto the terrace');
+      const descent = city.ramps.find(({ id }) => id === 'exchange_terrace_return')!;
+      drive(0, () => car.pos.z > descent.z + descent.length / 2 + 1);
+      expect(car.pos.y < 0.15, 'car should return to street height');
+
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: ramp.x, y: ramp.baseY, z: ramp.z + ramp.length / 2 + 2 };
+      const walk = (yaw: number, done: () => boolean) => {
+        foot.yaw = yaw;
+        foot.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 900 && !done(); i++) {
+          stepAgentOnFoot(foot, { ...input, throttle: 1 }, city, colliders, 1 / 60);
+        }
+        expect(done(), `pedestrian stalled at ${JSON.stringify(foot.pos)}`);
+      };
+      walk(Math.PI, () => foot.pos.z <= roof.z);
+      walk(Math.PI / 2, () => foot.pos.x >= roof.x);
+      expect(Math.abs(foot.pos.y - roof.baseY) < 0.1, 'pedestrian should reach the terrace');
+      walk(0, () => foot.pos.z > descent.z + descent.length / 2 + 1);
+      expect(foot.pos.y < 0.15, 'pedestrian should return to street height');
+
+      const jump = city.ramps.find(({ id }) => id === 'exchange_drop_ramp')!;
+      car.pos = { x: jump.x, y: jump.baseY, z: jump.z + jump.length / 2 + 2 };
+      let launched = false;
+      drive(Math.PI, () => {
+        launched ||= !car.grounded;
+        return launched && car.grounded;
+      });
+      expect(car.pos.z < jump.z - jump.length / 2 && car.pos.y < 0.15, 'short jump should land on the lower recovery lane');
+      const northStreet = city.roads.find(({ id }) => id === 'exchange_cross_2')!;
+      drive(Math.PI, () => car.pos.z <= northStreet.z);
+      expect(car.grounded && car.pos.y < 0.15, 'short jump recovery should lead back to the street');
+
+    },
+  },
+  {
+    name: 'terrain: support follows both mesh triangles and treats water separately',
+    run: () => {
+      const terrain = { minX: 0, minZ: 0, cellSize: 4, columns: 2, rows: 2, heights: [0, 4, 4, 0] };
+      const city = { ...CITY_CONFIG, terrain, waterY: 0.5, bridges: [], decks: [], ramps: [], buildings: [] };
+      const lower = querySupportSurface(city, 1, 1, 5);
+      const upper = querySupportSurface(city, 3, 3, 5);
+      expect(lower.y === 2 && lower.normal.x < 0 && lower.normal.z < 0, 'first triangle supports at its own slope');
+      expect(upper.y === 2 && upper.normal.x > 0 && upper.normal.z > 0, 'second triangle supports at its own slope');
+      expect(querySupportSurface(city, 0, 0, 5).isWater, 'submerged terrain should return water');
+      expect(querySupportSurface(city, 5, 5, 5).isWater, 'outside the heightfield should return water');
+      const invalid = validateCitySpatialInvariants({ ...city, terrain: { ...terrain, heights: [0] } });
+      expect(invalid.issues.some((issue) => issue.code === 'INVALID_HEIGHTFIELD'), 'incomplete heightfield should fail spatial verification');
+    },
+  },
   {
     name: 'gps: the route follows the roads to the pin and detours around a barricaded bridge',
     run: (h) => {
@@ -724,6 +839,31 @@ const scenarios: Scenario[] = [
       } finally {
         if (real) Object.defineProperty(globalThis, 'localStorage', real);
         else delete g.localStorage;
+      }
+    },
+  },
+  {
+    name: 'north exchange: preview progress uses a separate career save',
+    run: () => {
+      const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const saved = new Map<string, string>();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) },
+      });
+      try {
+        const regular = loadCareerFromStorage();
+        regular.cleanCash = 9000;
+        saveCareerToStorage(regular);
+        const preview = loadCareerFromStorage(1, 'north-exchange');
+        expect(preview.cleanCash !== regular.cleanCash, 'the preview should start with a fresh career');
+        preview.cleanCash = 1000;
+        saveCareerToStorage(preview);
+        expect(loadCareerFromStorage(1, 'north-exchange').cleanCash === 1000, 'preview progress should reload');
+        expect(loadCareerFromStorage().cleanCash === 9000, 'preview progress should leave the regular career intact');
+      } finally {
+        if (real) Object.defineProperty(globalThis, 'localStorage', real);
+        else delete (globalThis as { localStorage?: unknown }).localStorage;
       }
     },
   },

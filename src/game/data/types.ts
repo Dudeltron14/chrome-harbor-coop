@@ -25,11 +25,12 @@ export type DoorSide = 'north' | 'south' | 'east' | 'west';
 
 export interface InteriorDef {
   doorSide: DoorSide;
+  secondaryDoorSide?: DoorSide;
   doorWidth: number;
   doorHeight: number;
   wallThickness: number;
   floorColor: number;
-  role: 'hideout' | 'bank_vault' | 'fence' | 'lab' | 'front_shop';
+  role: 'hideout' | 'bank_vault' | 'fence' | 'lab' | 'front_shop' | 'quick_stop';
   label: string;
 }
 
@@ -225,7 +226,7 @@ export interface RoadDef {
 
 export interface PropDef {
   id: string;
-  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad';
+  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter';
   x: number;
   baseY: number;
   z: number;
@@ -260,6 +261,10 @@ export interface RoadGraphNode {
 }
 
 export interface CityConfig {
+  gpsExits?: Record<string, { roadNodeId: string; via: Vec3[] }>;
+  wayfindingSigns?: { label: string; sublabel: string; pos: Vec3; baseY: number; yaw: number; width: number; color: string }[];
+  initialDrivePlacementId?: string;
+  terrain?: import('./terrain').Heightfield;
   sites: import('./sites').Site[];
   placements: Record<string, import('./placements').Placement>;
   name: string;

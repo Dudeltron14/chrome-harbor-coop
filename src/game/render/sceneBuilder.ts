@@ -206,25 +206,42 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     group.add(glow);
   };
 
-  if (intr.doorSide === 'north') addDoorWallNS(-hd + t * 0.5);
+  const openings = [intr.doorSide, intr.secondaryDoorSide];
+  if (openings.includes('north')) addDoorWallNS(-hd + t * 0.5);
   else addWall(0, h * 0.5, -hd + t * 0.5, b.width, h, t);
 
-  if (intr.doorSide === 'south') addDoorWallNS(hd - t * 0.5);
+  if (openings.includes('south')) addDoorWallNS(hd - t * 0.5);
   else addWall(0, h * 0.5, hd - t * 0.5, b.width, h, t);
 
-  if (intr.doorSide === 'west') addDoorWallEW(-hw + t * 0.5);
+  if (openings.includes('west')) addDoorWallEW(-hw + t * 0.5);
   else addWall(-hw + t * 0.5, h * 0.5, 0, t, h, b.depth);
 
-  if (intr.doorSide === 'east') addDoorWallEW(hw - t * 0.5);
+  if (openings.includes('east')) addDoorWallEW(hw - t * 0.5);
   else addWall(hw - t * 0.5, h * 0.5, 0, t, h, b.depth);
 
-  addNeonDressing(group, b);
+  if (intr.role !== 'quick_stop') addNeonDressing(group, b);
   const interiorLight = new THREE.PointLight(b.accentColor ?? 0xffc878, 18, 26, 1.6);
   interiorLight.position.set(0, Math.min(h - 0.8, 3.6), 0);
   group.add(interiorLight);
 
   // Role-specific interior landmarks
-  if (intr.role === 'bank_vault') {
+  if (intr.role === 'quick_stop') {
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(b.width - 1.2, 0.25, 2), flatMat(b.accentColor ?? b.color, 0.72));
+    canopy.position.set(0, intr.doorHeight + 0.46, hd + 0.85);
+    canopy.castShadow = true;
+    group.add(canopy);
+    const signWidth = Math.min(7.2, b.width - 2);
+    const sign = createNeonSign(b.name, b.accentColor ?? b.color, signWidth);
+    sign.position.set(0, canopy.position.y + 0.15 + signWidth / 8, hd + 0.15);
+    group.add(sign);
+    const windowWidth = (b.width - intr.doorWidth) * 0.5 - 1.1;
+    const glass = flatMat(0x263c46, 0.42, 0.25);
+    for (const side of [-1, 1]) {
+      const window = new THREE.Mesh(new THREE.BoxGeometry(windowWidth, 1.7, 0.14), glass);
+      window.position.set(side * (intr.doorWidth / 2 + (windowWidth + 1.1) / 2), 1.7, hd + 0.02);
+      group.add(window);
+    }
+  } else if (intr.role === 'bank_vault') {
     const vaultDoor = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 0.6), flatMat(0x475569, 0.35, 0.75));
     vaultDoor.position.set(0, 1.7, -hd + 2.2);
     const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.1, 8, 12), flatMat(0xf5b700, 0.3, 0.8));
@@ -567,6 +584,28 @@ function createCityExitBridgeMesh(br: BridgeDef): { group: THREE.Group; handle: 
   return { group, handle: { statusBarMat, barricadeGroup } };
 }
 
+function addHeightfield(root: THREE.Group, field: NonNullable<CityConfig['terrain']>): void {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let row = 0; row < field.rows; row++) {
+    for (let column = 0; column < field.columns; column++) {
+      const cell = row * field.columns + column;
+      positions.push(field.minX + column * field.cellSize, field.heights[cell], field.minZ + row * field.cellSize);
+      if (row + 1 < field.rows && column + 1 < field.columns) {
+        const below = cell + field.columns;
+        indices.push(cell, below, cell + 1, cell + 1, below, below + 1);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const ground = new THREE.Mesh(geometry, flatMat(0x9a9992, 0.94, 0.02));
+  ground.receiveShadow = true;
+  root.add(ground);
+}
+
 export function buildCityScene(city: CityConfig): BuiltCityScene {
   const root = new THREE.Group();
   const secretBeacons: THREE.Mesh[] = [];
@@ -574,25 +613,27 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
 
   const fullW = city.worldHalfX * 2 + 40;
 
-  // 1. TWO-ZONE GROUND SLABS separated cleanly by the Harbor Canal (z in [canalMinZ, canalMaxZ])
-  const cityDepth = city.canalMinZ - (-city.worldHalfZ - 20);
-  const cityGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, cityDepth), flatMat(0x9a9992, 0.94, 0.02));
-  cityGround.position.set(0, -1.2, -city.worldHalfZ - 20 + cityDepth * 0.5);
-  cityGround.receiveShadow = true;
-  root.add(cityGround);
+  if (city.terrain) {
+    addHeightfield(root, city.terrain);
+  } else {
+    const cityDepth = city.canalMinZ - (-city.worldHalfZ - 20);
+    const cityGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, cityDepth), flatMat(0x9a9992, 0.94, 0.02));
+    cityGround.position.set(0, -1.2, -city.worldHalfZ - 20 + cityDepth * 0.5);
+    cityGround.receiveShadow = true;
 
-  const outskirtsDepth = city.worldHalfZ + 20 - city.canalMaxZ;
-  const outskirtsGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, outskirtsDepth), flatMat(0xb2a996, 0.95, 0.02));
-  outskirtsGround.position.set(0, -1.2, city.canalMaxZ + outskirtsDepth * 0.5);
-  outskirtsGround.receiveShadow = true;
-  root.add(outskirtsGround);
+    const outskirtsDepth = city.worldHalfZ + 20 - city.canalMaxZ;
+    const outskirtsGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, outskirtsDepth), flatMat(0xb2a996, 0.95, 0.02));
+    outskirtsGround.position.set(0, -1.2, city.canalMaxZ + outskirtsDepth * 0.5);
+    outskirtsGround.receiveShadow = true;
+    root.add(cityGround, outskirtsGround);
+  }
 
   // Harbor Canal Blue Water Plane (strictly tucked inside perimeter seawalls)
   const canalWater = new THREE.Mesh(
-    new THREE.BoxGeometry(city.worldHalfX * 2, 0.6, city.canalMaxZ - city.canalMinZ + 4),
+    new THREE.BoxGeometry(city.worldHalfX * 2, 0.6, city.terrain ? city.worldHalfZ * 2 : city.canalMaxZ - city.canalMinZ + 4),
     new THREE.MeshStandardMaterial({ color: 0x0b2a4a, roughness: 0.18, metalness: 0.6, emissive: 0x0a3a66, emissiveIntensity: 0.55 })
   );
-  canalWater.position.set(0, city.waterY - 0.3, (city.canalMinZ + city.canalMaxZ) * 0.5);
+  canalWater.position.set(0, city.waterY - 0.3, city.terrain ? 0 : (city.canalMinZ + city.canalMaxZ) * 0.5);
   root.add(canalWater);
 
   // Canal Landing Apron stripe on South Outskirts Shore opposite Secret Canal Stunt Crossing (x=62, z=104..116)
@@ -683,6 +724,28 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   // 3. Street Gantries
   for (const g of city.gantries) {
     root.add(createStreetGantryMesh(g));
+  }
+  for (const sign of city.wayfindingSigns ?? []) {
+    const texture = createSignTexture(sign.label, sign.sublabel, sign.color);
+    if (!texture) continue;
+    const faceHeight = sign.width / 3.4;
+    const group = new THREE.Group();
+    group.position.set(sign.pos.x, sign.baseY, sign.pos.z);
+    group.rotation.y = sign.yaw;
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(sign.width, faceHeight),
+      new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
+    );
+    board.position.y = sign.pos.y - sign.baseY;
+    group.add(board);
+    const postHeight = board.position.y - faceHeight * 0.25;
+    const steel = flatMat(0x465056, 0.7);
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, postHeight, 0.11), steel);
+      post.position.set(side * sign.width * 0.37, postHeight / 2, -0.09);
+      group.add(post);
+    }
+    root.add(group);
   }
 
   // 4. Buildings (solid towers + 5 hollow walkable Hero Interiors)
@@ -805,6 +868,20 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
           leg.position.set(prop.x + lx * (prop.width * 0.44), prop.baseY + legH * 0.5, prop.z + lz * (prop.depth * 0.4));
           root.add(leg);
         }
+      }
+    } else if (prop.kind === 'planter') {
+      const frameHeight = prop.height * 0.5;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(prop.width, frameHeight, prop.depth), flatMat(prop.color, 0.9));
+      frame.position.set(prop.x, prop.baseY + frameHeight / 2, prop.z);
+      frame.castShadow = true;
+      root.add(frame);
+      const leaves = flatMat(0x4d6045, 0.92);
+      for (const side of [-1, 0, 1]) {
+        const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.52, 0), leaves);
+        shrub.position.set(prop.x + side * prop.width * 0.27, prop.baseY + frameHeight, prop.z);
+        shrub.scale.set(1.35, 0.8, 0.8);
+        shrub.castShadow = true;
+        root.add(shrub);
       }
     } else {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(prop.width, prop.height, prop.depth), flatMat(prop.color, 0.82, 0.12));

@@ -3,6 +3,7 @@ import { FREIGHT_JOBS, REAL_ESTATE_TIERS, WORK_WEEK_RENT } from '../data/economy
 import type { CareerEconomyState, CityConfig, ItemKind, UtilityToolId } from '../data/types';
 
 const STORAGE_KEY = 'harbor_heat_save_v1';
+const careerStorageKeys = new WeakMap<CareerEconomyState, string>();
 /** Saves written before the Harbor Heat '86 rename; read once so nobody loses progress. */
 const LEGACY_STORAGE_KEY = 'chrome_harbor_sandbox_v1';
 
@@ -43,10 +44,17 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
   };
 }
 
-export function loadCareerFromStorage(bayIndex = 1): CareerEconomyState {
+export function loadCareerFromStorage(bayIndex = 1, profile?: string): CareerEconomyState {
+  const key = profile ? `${STORAGE_KEY}:${profile}` : STORAGE_KEY;
+  const career = readCareerFromStorage(bayIndex, key);
+  careerStorageKeys.set(career, key);
+  return career;
+}
+
+function readCareerFromStorage(bayIndex: number, key: string): CareerEconomyState {
   if (typeof localStorage === 'undefined') return createInitialCareerState(bayIndex);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+    const raw = localStorage.getItem(key) ?? (key === STORAGE_KEY ? localStorage.getItem(LEGACY_STORAGE_KEY) : null);
     if (!raw) return createInitialCareerState(bayIndex);
     const parsed = JSON.parse(raw) as Partial<CareerEconomyState> & { syndicateDebt?: number; ownedVehicleArchetypes?: unknown };
     // Migrate pre-rename saves (Syndicate Debt -> Loan Shark Debt)
@@ -176,7 +184,7 @@ export function takeFromStash(state: CareerEconomyState): { ok: boolean; msg: st
 export function saveCareerToStorage(state: CareerEconomyState): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(careerStorageKeys.get(state) ?? STORAGE_KEY, JSON.stringify(state));
   } catch {
     // ignore quota errors
   }

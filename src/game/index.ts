@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createNorthExchange } from './data/northExchange';
 import type { DebugAngleId, DebugTargetId, PlayerInput } from './data/types';
 import { CameraRig } from './render/cameraRig';
 import { easeObjectFade, OCCLUDER_ALPHA } from './render/occlusionFade';
@@ -80,12 +81,14 @@ export interface FrameStat {
 
 export function mountHarborHeatGame(container: HTMLElement): () => void {
   const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room') || 'harbor-heat-01';
-  const wsUrl = params.get('ws') || undefined;
+  const preview = params.get('district') === 'north-exchange';
+  const careerProfile = preview ? 'north-exchange' : undefined;
+  const roomId = preview ? 'harbor-heat-north-exchange' : params.get('room') || 'harbor-heat-01';
+  const wsUrl = preview ? undefined : params.get('ws') || undefined;
   const showDebug = params.get('debug') === '1';
 
   // 1. Initialize Simulation
-  const sim = new GameSimulation(roomId, wsUrl);
+  const sim = new GameSimulation(roomId, wsUrl, preview ? createNorthExchange() : undefined, careerProfile);
 
   // 2. Three.js WebGL Renderer with warm golden-hour harbor atmosphere
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

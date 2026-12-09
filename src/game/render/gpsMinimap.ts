@@ -1,5 +1,6 @@
 import type { CityConfig, RoadGraphNode, Vec3 } from '../data/types';
 import { resolveCityPlacementVec3 } from '../data/sites';
+import { querySupportSurface } from '../sim/math';
 import { findConnectedRoadPath, findNearestRoadNode } from '../sim/pathfinding';
 
 /**
@@ -18,8 +19,19 @@ export interface GpsPlace extends Waypoint {
 
 /** The road route from `from` to the waypoint, avoiding closed bridges; empty when no connected route exists. */
 export function gpsRoute(city: CityConfig, from: Vec3, waypoint: { x: number; z: number }, closedBridgeIds: string[]): RoadGraphNode[] {
-  const start = findNearestRoadNode(city, from);
-  return findConnectedRoadPath(city, { x: start.x, y: 0, z: start.z }, { x: waypoint.x, y: 0, z: waypoint.z }, closedBridgeIds) ?? [];
+  const exit = gpsExit(city, from);
+  const start = exit ? city.roadGraph.find((node) => node.id === exit.roadNodeId) : findNearestRoadNode(city, from);
+  if (!start) return [];
+  const route = findConnectedRoadPath(city, { x: start.x, y: 0, z: start.z }, { x: waypoint.x, y: 0, z: waypoint.z }, closedBridgeIds);
+  if (!route) return [];
+  const approach = exit?.via.map((point, index): RoadGraphNode => ({
+    ...point, id: `${start.id}-approach-${index}`, zone: start.zone, neighbors: [],
+  }));
+  return approach ? [...approach, ...route] : route;
+}
+
+function gpsExit(city: CityConfig, from: Vec3) {
+  return city.gpsExits?.[querySupportSurface(city, from.x, from.z, from.y).surfaceId];
 }
 
 /**
@@ -312,7 +324,7 @@ export class GpsMinimap {
 
     if (waypoint) {
       const start = findNearestRoadNode(city, player);
-      const key = JSON.stringify([start?.id, waypoint.x, waypoint.z, closedBridges]);
+      const key = JSON.stringify([start?.id, gpsExit(city, player), waypoint.x, waypoint.z, closedBridges]);
       if (key !== this.routeKey) {
         this.route = gpsRoute(city, player, waypoint, closedBridges);
         this.routeKey = key;
