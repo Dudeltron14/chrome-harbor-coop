@@ -100,6 +100,8 @@ const CHOP_SHOP_COOLDOWN_SEC = 90;
 /** Chop shop is a small side payout: stolen cars are easy to come by. */
 const CHOP_PAY_CLEAN = 150;
 const CHOP_PAY_DIRTY = 350;
+/** Integrity (percentage points) a freight pallet loses per metre carried on foot, so a van or truck trunk always pays better. */
+const PALLET_HAND_CARRY_LOSS_PER_M = 0.12;
 /** Loose e-waste scattered around the city and Outskirts; scoop with a Community Service bag from City Hall. */
 const LITTER_SPOTS = [
   { x: -16, z: 42 },
@@ -722,13 +724,15 @@ export class GameSimulation {
     }
 
     if (input.enterExitVehicle) {
-      const res = tryToggleEnterExitVehicle(local, this.vehicles);
+      const res = tryToggleEnterExitVehicle(local, this.vehicles, this.items);
       if (res.action === 'entered' && res.vehicle) {
         this.sandbox.pushEvent(`Entered ${res.vehicle.label}`, 'info');
       } else if (res.action === 'exited') {
         this.sandbox.pushEvent('On foot — [E] interact/trunk/heist, [G] drop, [X] mask, [F] car', 'info');
       } else if (res.action === 'locked') {
         this.sandbox.pushEvent('Vehicle is locked!', 'alert');
+      } else if (res.action === 'bulk' && res.item) {
+        this.sandbox.pushEvent(`${res.item.label} is too big for the cabin. Load it in the trunk first.`, 'alert');
       }
     }
 
@@ -850,7 +854,8 @@ export class GameSimulation {
             victim.botHostileToLocal = true;
           }
         }
-        if (hit.impactSpeed > 10.0) {
+        // A hard ram shakes loot loose from bot drivers only; players never lose what's in their hands to a ram
+        if (hit.impactSpeed > 10.0 && victim.isBot) {
           const spilled = spillOneItemOnImpact(victim, this.items);
           if (spilled) this.sandbox.pushEvent(`RAM IMPACT! ${victim.name} dropped ${spilled.label}!`, 'gold');
         }
@@ -872,8 +877,18 @@ export class GameSimulation {
           }
         }
       } else if (a.isLocal) {
+        const before = { ...a.pos };
         stepAgentOnFoot(a, input, this.city, activeColliders, dt, holdingBulk ? 0.78 : 1.0);
         pushAgentOutOfVehicles(a, this.vehicles);
+        if (holdingBulk) {
+          const carried = distXZ(before, a.pos);
+          for (const sid of a.slots) {
+            const it = sid ? this.items.find((i) => i.id === sid) : undefined;
+            if (it?.kind === 'freight_pallet' && it.freightIntegrity !== undefined) {
+              it.freightIntegrity = Math.max(25, it.freightIntegrity - carried * PALLET_HAND_CARRY_LOSS_PER_M);
+            }
+          }
+        }
       }
     }
 
@@ -1456,7 +1471,12 @@ export class GameSimulation {
         if (!fj.pickedUp && pallet) {
           fj.pickedUp = true;
           if (dropoff) this.career.pinnedWaypoint = { label: `DELIVER: ${dropoff.name}`, x: dropoff.x, z: dropoff.z };
-          this.sandbox.pushEvent(`FREIGHT PALLET LOADED! Drive smoothly to ${dropoff?.name ?? 'destination'}!`, 'success');
+          this.sandbox.pushEvent(
+            pallet.holderId === local.id
+              ? `PALLET IN HAND! Load it into a van or truck trunk [E at the rear], then drive to ${dropoff?.name ?? 'destination'}.`
+              : `FREIGHT PALLET LOADED! Drive smoothly to ${dropoff?.name ?? 'destination'}!`,
+            'success'
+          );
         } else if (fj.pickedUp && pallet && dropoff && distXZ(local.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + 2.5) {
           const integrity = Math.max(0.25, (pallet.freightIntegrity ?? 100) / 100);
           const pay = Math.round(fj.payoutClean * integrity);

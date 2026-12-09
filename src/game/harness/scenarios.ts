@@ -29,6 +29,8 @@ const nearestItem = (o: Obs, kind: string) => o.nearby.items.find((i) => i.kind 
 
 interface Scenario {
   name: string;
+  /** World seed; defaults to 1337. Use the seed from an issue's repro to replay it. */
+  seed?: number;
   run: (h: AgentHarness) => void;
 }
 
@@ -150,6 +152,49 @@ const scenarios: Scenario[] = [
       before = cash();
       h.menu('repair_respray');
       expect(cash() === before && sedan.health === 40, `repaired a car ${Math.round(Math.hypot(sedan.pos.x - me.pos.x, sedan.pos.z - me.pos.z))} m away`);
+    },
+  },
+  {
+    name: 'freight: a pallet in hand cannot ride in the sedan cabin',
+    run: (h) => {
+      h.menu('accept_freight');
+      expect(h.observe().job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(h.observe().job)}`);
+      arrived(h, 'job', { fast: true }); // drive the starter sedan to the pickup
+      const sedanId = h.observe().vehicle!.id;
+      h.press('enter_exit');
+      const pallet = nearestItem(h.observe(), 'freight_pallet');
+      expect(pallet, 'pallet not spawned at pickup');
+      arrived(h, pallet.id, { radius: 2 });
+      h.press('interact');
+      let o = h.observe();
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
+      expect(o.events.some((e) => e.includes('PALLET IN HAND')) && !o.events.some((e) => e.includes('PALLET LOADED')), `pickup should not claim the pallet is loaded: ${o.events}`);
+      arrived(h, sedanId, { radius: 2.5 });
+      h.press('enter_exit');
+      o = h.observe();
+      expect(o.player.mode === 'on_foot', 'should stay on foot while holding the pallet');
+      expect(o.events.some((e) => e.includes('Load it in the trunk first')), `refusal message missing: ${o.events}`);
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet should stay in hand');
+      // Walking it all the way still delivers, but for less than a trunk run would pay
+      const contract = h.sim.career.activeFreightJob!.payoutClean;
+      const before = h.sim.career.cleanCash;
+      arrived(h, 'job', { timeoutSec: 240 });
+      h.wait(0.2);
+      const paid = h.sim.career.cleanCash - before;
+      expect(paid > 0 && paid < contract * 0.8, `hand delivery should pay under 80% of $${contract}, paid $${paid}`);
+    },
+  },
+  {
+    name: 'ram: a hard crash never knocks the pistol out of the player\'s hands',
+    seed: 7, // issue #50 repro: a gang car rams the crew sedan on the way to the first freight pickup
+    run: (h) => {
+      expect(h.observe().player.hands.some((s) => s.includes('Sidearm')), 'should start holding the pistol');
+      h.menu('accept_freight');
+      arrived(h, 'job', { fast: true });
+      const o = h.observe();
+      expect((o.vehicle?.health ?? 100) < 80, `repro needs a hard crash on the way (sedan health ${o.vehicle?.health})`);
+      expect(o.player.hands.some((s) => s.includes('Sidearm')), `pistol should stay in hand: ${o.player.hands} ${o.events}`);
+      expect(!o.events.some((e) => e.includes('RAM IMPACT') && e.includes('Runner')), `player should not drop anything: ${o.events}`);
     },
   },
   {
@@ -522,7 +567,7 @@ const scenarios: Scenario[] = [
 const filter = process.argv.slice(2).join(' ').toLowerCase();
 let failed = 0;
 for (const sc of scenarios.filter((s) => !filter || s.name.toLowerCase().includes(filter))) {
-  const h = new AgentHarness({ seed: 1337, roomId: `scenario-${sc.name.length}` });
+  const h = new AgentHarness({ seed: sc.seed ?? 1337, roomId: `scenario-${sc.name.length}` });
   const t0 = Date.now();
   try {
     sc.run(h);
