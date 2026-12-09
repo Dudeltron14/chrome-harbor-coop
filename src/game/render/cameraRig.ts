@@ -834,8 +834,8 @@ export class CameraRig {
         this.hidesLocalBody = false;
         // Chase preset: high and far enough that the car fills about the bottom quarter of the frame and the
         // lane, traffic and junction ahead read over its roof. As speed rises (relative to the car's own top
-        // speed) the lens drops lower and tucks in closer behind the bumper while the field of view opens wide,
-        // so the road rushes past the frame edges; the aim slides further up the road (look-ahead).
+        // speed) the lens trails slightly further back and lower, the field of view widens a little and the aim
+        // slides further up the road (look-ahead), the way a GTA chase camera behaves.
         const spec = VEHICLE_ARCHETYPES[localVehicle.archetype];
         const vehH = spec?.height ?? 1.5;
         const vehL = spec?.length ?? 4.6;
@@ -844,8 +844,9 @@ export class CameraRig {
         this.chaseSpeedK = prevFrame === 'chase' ? this.chaseSpeedK + (speedTarget - this.chaseSpeedK) * (1 - Math.exp(-2.2 * dt)) : speedTarget;
         const sk = this.chaseSpeedK;
         const sk2 = sk * sk;
-        const dist = 3.6 + vehL * 0.95 - sk2 * 1.5;
-        const height = vehH + 1.95 + vehL * 0.2 - sk2 * 1.05;
+        // GTA-style: at speed the lens trails a little further back and settles slightly lower; no tuck-in.
+        const dist = 3.6 + vehL * 0.95 + sk2 * 0.9;
+        const height = vehH + 1.95 + vehL * 0.2 - sk2 * 0.35;
         const ahead = 12 + vehL * 0.6 + sk * 12;
         // Lean into turns: the lens swings out a little to the outside of the bend and rolls with it
         const yawRate = prevFrame === 'chase' && dt > 0 ? wrapAngle(localVehicle.yaw - this.lastChaseYaw) / dt : 0;
@@ -857,10 +858,10 @@ export class CameraRig {
         const swing = -this.chaseLean * 0.9; // trail to the outside of the bend
         targetPos.set(localVehicle.pos.x - vFwdX * dist + sideX * swing, localVehicle.pos.y + height, localVehicle.pos.z - vFwdZ * dist + sideZ * swing);
         targetLook.set(localVehicle.pos.x + vFwdX * ahead, localVehicle.pos.y - 0.5 + sk * 0.9, localVehicle.pos.z + vFwdZ * ahead);
-        // Speed feel: the lens opens up hard with speed (and more on boost) and a road shake creeps in near top
-        // speed; a hard hit kicks the shake briefly.
-        this.fovTarget = BASE_FOV + sk2 * 17 + sk * 3 + (localVehicle.boosting ? 6 : 0);
-        const shakeTarget = 0.05 * sk2 * (localVehicle.grounded ? 1 : 0.3) + 0.16 * Math.min(1, localVehicle.impactFlash) + (localVehicle.boosting ? 0.03 : 0);
+        // A hard hit kicks the shake briefly.
+        // GTA-style: a modest widening with speed and only a faint road shake (no hard FOV punch).
+        this.fovTarget = BASE_FOV + sk2 * 6 + (localVehicle.boosting ? 4 : 0);
+        const shakeTarget = 0.015 * sk2 * (localVehicle.grounded ? 1 : 0.3) + 0.16 * Math.min(1, localVehicle.impactFlash) + (localVehicle.boosting ? 0.03 : 0);
         this.shakeAmp += (shakeTarget - this.shakeAmp) * (1 - Math.exp(-(shakeTarget > this.shakeAmp ? 14 : 4) * dt));
         this.shakeTime += dt;
         // Teleports, respawns and resets snap instead of sweeping the lens across town.

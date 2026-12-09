@@ -37,8 +37,6 @@ const WORLD_BILLS = 8;
 const DROP_SEC = 1.0;
 const DROP_STAY_SEC = 6;
 /** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
-/** Most world-space speed lines alive at once. */
-const SPEED_LINE_MAX = 90;
 const BULK_CARRY_FWD = 0.54;
 const BULK_CARRY_UP = 0.6; // held low against the thighs, hanging from straight arms, not up at the chest
 
@@ -405,10 +403,6 @@ export class FeedbackFx {
   private flash: { at: THREE.Vector3; t0: number } | null = null;
   private speedK = 0;
   private speedBoost = 0;
-  /** World-space speed lines: thin bright bars hung beside and along the road that the car rushes past. */
-  private speedLines!: THREE.InstancedMesh;
-  private speedLineState: { x: number; y: number; z: number; yaw: number; t: number; life: number; len: number }[] = [];
-  private speedLineSpawn = 0;
   private localCar: { pos: THREE.Vector3; yaw: number } | null = null;
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
@@ -418,14 +412,6 @@ export class FeedbackFx {
   constructor(scene: THREE.Scene, container: HTMLElement) {
     this.scene = scene;
     scene.add(this.puffs.mesh);
-    this.speedLines = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.04, 0.04, 1),
-      new THREE.MeshBasicMaterial({ color: 0xfff1d6, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
-      SPEED_LINE_MAX
-    );
-    this.speedLines.frustumCulled = false;
-    this.speedLines.count = 0;
-    scene.add(this.speedLines);
     const ringGeo = new THREE.RingGeometry(0.82, 1, 48);
     ringGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < 4; i++) {
@@ -512,66 +498,10 @@ export class FeedbackFx {
     this.speedK += (target - this.speedK) * k;
     this.speedBoost += ((car?.boosting ? 1 : 0) - this.speedBoost) * k;
     this.localCar = car ? { pos: new THREE.Vector3(car.pos.x, car.pos.y, car.pos.z), yaw: car.yaw } : null;
-    this.stepSpeedLines(car, dt);
     this.detectPayout(snap, simSec);
     this.updateDrops(snap, simSec);
     this.updateLight(snap, simSec, vehicleRigs);
   }
-
-  /**
-   * World-anchored speed lines. Above ~40 km/h thin bright bars appear ahead of the car, beside the road (kerb
-   * height up to lamp height) and low along the road edges, lie along the direction of travel and stay put in the
-   * world, so the car rushes past them and they converge on the vanishing point like real motion. Their number
-   * and length grow with speed.
-   */
-  private stepSpeedLines(car: VehicleState | undefined, dt: number): void {
-    const lines = this.speedLineState;
-    const v = car ? Math.abs(car.speed) : 0;
-    const k = Math.max(0, Math.min(1, (v - 11) / 14)); // 40 km/h .. 90 km/h
-    if (car && k > 0 && dt > 0) {
-      this.speedLineSpawn += dt * (14 + 70 * k);
-      const fx = Math.sin(car.yaw);
-      const fz = Math.cos(car.yaw);
-      while (this.speedLineSpawn >= 1 && lines.length < SPEED_LINE_MAX) {
-        this.speedLineSpawn -= 1;
-        const ahead = 8 + Math.random() * 26;
-        const side = (Math.random() < 0.5 ? -1 : 1) * (2.6 + Math.random() * 5.5);
-        const low = Math.random() < 0.4;
-        lines.push({
-          x: car.pos.x + fx * ahead + fz * side,
-          y: car.pos.y + (low ? 0.06 + Math.random() * 0.2 : 0.5 + Math.random() * 2.6),
-          z: car.pos.z + fz * ahead - fx * side,
-          yaw: car.yaw,
-          t: 0,
-          life: 0.45 + Math.random() * 0.3,
-          len: (1.2 + v * 0.14) * (0.7 + Math.random() * 0.6),
-        });
-      }
-      if (this.speedLineSpawn > 1) this.speedLineSpawn = 1;
-    }
-    const m = this.speedMat4;
-    let n = 0;
-    for (let i = lines.length - 1; i >= 0; i--) {
-      const l = lines[i];
-      l.t += dt;
-      if (l.t >= l.life) {
-        lines.splice(i, 1);
-        continue;
-      }
-      const f = Math.sin((l.t / l.life) * Math.PI); // grows in, then shrinks away
-      this.speedQuat.setFromAxisAngle(this.up, l.yaw);
-      this.speedScale.set(1, 1, Math.max(0.01, l.len * f));
-      this.speedPos.set(l.x, l.y, l.z);
-      m.compose(this.speedPos, this.speedQuat, this.speedScale);
-      this.speedLines.setMatrixAt(n++, m);
-    }
-    this.speedLines.count = n;
-    this.speedLines.instanceMatrix.needsUpdate = true;
-  }
-  private readonly speedMat4 = new THREE.Matrix4();
-  private readonly speedQuat = new THREE.Quaternion();
-  private readonly speedScale = new THREE.Vector3();
-  private readonly speedPos = new THREE.Vector3();
 
   /** Call after the camera has its final pose for the frame: puffs face the lens, toast/payout/speed pass. */
   public updateOverlay(camera: THREE.Camera, simSec: number): void {
@@ -588,24 +518,11 @@ export class FeedbackFx {
 
   // ---- speed ---------------------------------------------------------------------------------------------
 
-  private updateSpeedPass(camera: THREE.Camera, simSec: number, aspect: number): void {
-    const k = this.speedK;
-    const u = this.speedPass.uniforms;
-    const blur = Math.max(0, k - 0.3) / 0.7;
-    u.strength.value = 0; // no smear on the buildings: the colour-matched streaks carry the speed
-    u.streak.value = Math.min(1, Math.max(0, (k - 0.3) / 0.55)) + 0.4 * this.speedBoost;
-    u.time.value = simSec * 1.4;
-    u.aspect.value = aspect;
-    this.speedPass.enabled = u.strength.value > 0.002 || u.streak.value > 0.01;
-    const car = this.localCar;
-    if (car && this.speedPass.enabled) {
-      // vanishing point: a spot far up the road ahead of the car
-      const p = this.tmp.set(car.pos.x + Math.sin(car.yaw) * 60, car.pos.y + 1, car.pos.z + Math.cos(car.yaw) * 60).project(camera);
-      const c = u.center.value as THREE.Vector2;
-      if (p.z < 1) c.set(Math.min(0.8, Math.max(0.2, p.x * 0.5 + 0.5)), Math.min(0.8, Math.max(0.3, p.y * 0.5 + 0.5)));
-      else c.set(0.5, 0.55);
-    }
+  private updateSpeedPass(_camera: THREE.Camera, _simSec: number, _aspect: number): void {
+    // No screen-space speed effects (no streaks, lines or blur): speed reads through the chase camera, as in GTA.
+    this.speedPass.enabled = false;
   }
+
 
   // ---- toast ---------------------------------------------------------------------------------------------
 
