@@ -44,6 +44,9 @@ const arrivalSite: Site = {
   id: 'exchange_garage_apron', district: DISTRICT, tierHint: 'exterior',
   nodes: { arrival: { x: 42, baseY: 0.05, z: SOUTH - 94, yaw: Math.PI } },
 };
+const terraceExit = 'exchange_terrace_road';
+const terraceCenter = { x: 65, y: 4, z: SOUTH - 134 };
+const terraceDescent = { x: 65, y: 4, z: SOUTH - 124 };
 
 export function addDowntownPrototype(city: CityConfig): CityConfig {
   const roads = [...city.roads];
@@ -66,6 +69,10 @@ export function addDowntownPrototype(city: CityConfig): CityConfig {
         ...(j < 2 ? [`exchange_${i}_${j + 1}`] : []),
         ...(i === 0 && j === 0 ? ['n_nc'] : []),
       ];
+      if (j === 1 && i < 2) {
+        const across = neighbors.indexOf(`exchange_${1 - i}_1`);
+        neighbors[across] = terraceExit;
+      }
       roadGraph.push({ id: `exchange_${i}_${j}`, x, z: SOUTH - j * PITCH, zone: 'city', neighbors });
       if (i < 2 && j < 2) {
         const cx = x + PITCH / 2;
@@ -81,6 +88,7 @@ export function addDowntownPrototype(city: CityConfig): CityConfig {
       }
     }
   }
+  roadGraph.push({ id: terraceExit, x: 65, z: SOUTH - PITCH, zone: 'city', neighbors: ['exchange_0_1', 'exchange_1_1'] });
   roads.push({ id: 'exchange_connector', name: 'North Exchange Approach', x: 0, z: -152, width: 18, depth: 40, orientation: 'ns' });
 
   return addExchangeTerrain({
@@ -89,6 +97,19 @@ export function addDowntownPrototype(city: CityConfig): CityConfig {
     districts: [...city.districts, { id: 'dist_north_exchange', name: DISTRICT, zone: 'city', minX: -10, maxX: 178, minZ: SOUTH - 2 * PITCH - STREET / 2, maxZ: SOUTH + STREET / 2, color: '#e1b580' }],
     roads,
     roadGraph,
+    gpsExits: {
+      ...city.gpsExits,
+      exchange_garage_deck: { roadNodeId: terraceExit, via: [{ x: 47, y: 4, z: terraceCenter.z }, terraceCenter, terraceDescent] },
+      exchange_walkover: { roadNodeId: terraceExit, via: [terraceCenter, terraceDescent] },
+      exchange_roof: { roadNodeId: terraceExit, via: [terraceDescent] },
+      exchange_terrace_return: { roadNodeId: terraceExit, via: [] },
+    },
+    wayfindingSigns: [
+      ...(city.wayfindingSigns ?? []),
+      { label: 'TERRACE  →', sublabel: 'STREET EXIT VIA ROOF', pos: { x: 48.5, y: 6.05, z: SOUTH - 139 }, baseY: 4, yaw: 0, width: 4.8, color: '#20434b' },
+      { label: 'STUNT DROP', sublabel: 'RECOVERY LANE BELOW', pos: { x: 36, y: 5.65, z: SOUTH - 144 }, baseY: 4, yaw: 0, width: 3.25, color: '#664121' },
+      { label: '↓  STREET EXIT', sublabel: 'EXCHANGE CROSS STREET', pos: { x: 68.9, y: 5.8, z: SOUTH - 124.7 }, baseY: 4, yaw: Math.PI, width: 4.2, color: '#20434b' },
+    ],
     buildings: [...city.buildings, ...buildings],
     sites: [...city.sites, ...sites, arrivalSite],
     placements: {

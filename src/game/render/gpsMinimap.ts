@@ -1,5 +1,6 @@
 import type { CityConfig, RoadGraphNode, Vec3 } from '../data/types';
 import { findConnectedRoadPath, findNearestRoadNode } from '../sim/pathfinding';
+import { querySupportSurface } from '../sim/math';
 
 type Waypoint = { label: string; x: number; z: number };
 
@@ -16,6 +17,8 @@ export class GpsMinimap {
   private scale = 1;
   private panX = 0;
   private panZ = 0;
+  private player?: Vec3;
+  private waypoint: Waypoint | null = null;
   private drag?: { id: number; x: number; y: number; panX: number; panZ: number };
   private dragged = false;
 
@@ -168,17 +171,37 @@ export class GpsMinimap {
   }
 
   private zoomBy(direction: number): void {
+    if (this.open && this.zoom === 1 && direction > 0 && this.player) {
+      const focus = this.waypoint ?? this.player;
+      this.panX = (this.player.x + focus.x) / 2;
+      this.panZ = (this.player.z + focus.z) / 2;
+      const { width, height } = this.canvas;
+      const fit = Math.min(width / (2 * this.city.worldHalfX), height / (2 * this.city.worldHalfZ));
+      const maxScale = Math.min(
+        (width - 48) / Math.max(1, Math.abs(this.player.x - focus.x)),
+        (height - 48) / Math.max(1, Math.abs(this.player.z - focus.z)),
+      );
+      this.zoom = Math.max(1, Math.min(2, maxScale / fit));
+      return;
+    }
     this.zoom = Math.max(1, Math.min(this.open ? 5 : 3, this.zoom + direction));
+    if (this.zoom === 1) {
+      this.panX = 0;
+      this.panZ = 0;
+    }
   }
 
   draw(player: Vec3, yaw: number, waypoint: Waypoint | null, closedBridges: string[]): void {
+    this.player = player;
+    this.waypoint = waypoint;
     const { canvas, context: ctx, city } = this;
     const width = canvas.width;
     const height = canvas.height;
-    const scale = Math.min(width / (2 * city.worldHalfX), height / (2 * city.worldHalfZ)) * this.zoom;
+    const overviewScale = Math.min(width / (2 * city.worldHalfX), height / (2 * city.worldHalfZ));
+    const scale = (this.open ? overviewScale : 0.85) * this.zoom;
     this.scale = scale;
-    this.centerX = this.open ? this.panX : (this.zoom === 1 ? 0 : player.x);
-    this.centerZ = this.open ? this.panZ : (this.zoom === 1 ? 0 : player.z);
+    this.centerX = this.open ? this.panX : player.x;
+    this.centerZ = this.open ? this.panZ : player.z;
     const mapX = (x: number) => width / 2 + (x - this.centerX) * scale;
     const mapZ = (z: number) => height / 2 + (z - this.centerZ) * scale;
     const box = (x: number, z: number, w: number, d: number) => ctx.fillRect(mapX(x - w / 2), mapZ(z - d / 2), w * scale, d * scale);
@@ -224,10 +247,14 @@ export class GpsMinimap {
     }
 
     if (waypoint) {
-      const start = findNearestRoadNode(city, player);
+      const surface = querySupportSurface(city, player.x, player.z, player.y);
+      const exit = Math.abs(surface.y - player.y) < 0.5 ? city.gpsExits?.[surface.surfaceId] : undefined;
+      const exitNode = exit && city.roadGraph.find(({ id }) => id === exit.roadNodeId);
+      const start = exitNode ?? findNearestRoadNode(city, player);
       const key = JSON.stringify([start?.id, waypoint.x, waypoint.z, closedBridges]);
       if (key !== this.routeKey) {
-        this.route = findConnectedRoadPath(city, player, { ...waypoint, y: 0 }, closedBridges) ?? [];
+        const roadStart = start ? { x: start.x, y: 0, z: start.z } : player;
+        this.route = findConnectedRoadPath(city, roadStart, { ...waypoint, y: 0 }, closedBridges) ?? [];
         this.routeKey = key;
       }
       if (this.route.length) {
@@ -235,6 +262,9 @@ export class GpsMinimap {
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(mapX(player.x), mapZ(player.z));
+        if (exitNode) {
+          for (const point of exit.via) ctx.lineTo(mapX(point.x), mapZ(point.z));
+        }
         for (const node of this.route) ctx.lineTo(mapX(node.x), mapZ(node.z));
         ctx.stroke();
       }

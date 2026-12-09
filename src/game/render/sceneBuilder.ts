@@ -691,6 +691,28 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   for (const g of city.gantries) {
     root.add(createStreetGantryMesh(g));
   }
+  for (const sign of city.wayfindingSigns ?? []) {
+    const texture = createSignTexture(sign.label, sign.sublabel, sign.color);
+    if (!texture) continue;
+    const faceHeight = sign.width / 3.4;
+    const group = new THREE.Group();
+    group.position.set(sign.pos.x, sign.baseY, sign.pos.z);
+    group.rotation.y = sign.yaw;
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(sign.width, faceHeight),
+      new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
+    );
+    board.position.y = sign.pos.y - sign.baseY;
+    group.add(board);
+    const postHeight = board.position.y - faceHeight * 0.25;
+    const steel = flatMat(0x465056, 0.7);
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, postHeight, 0.11), steel);
+      post.position.set(side * sign.width * 0.37, postHeight / 2, -0.09);
+      group.add(post);
+    }
+    root.add(group);
+  }
 
   // 4. Buildings (solid towers + 5 hollow walkable Hero Interiors)
   for (const b of city.buildings) {
