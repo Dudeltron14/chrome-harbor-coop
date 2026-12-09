@@ -445,7 +445,9 @@ export class CameraRig {
         side = (v.pos.x - agent.pos.x) * Math.cos(agent.yaw) - (v.pos.z - agent.pos.z) * Math.sin(agent.yaw);
       }
     }
-    // A positive offset swings the lens toward -right (cos yaw, -sin yaw), i.e. away from a car on the +right side.
+    // `side` > 0: the car is on the player's left ((cos yaw, -sin yaw) is the left-hand side). A positive yaw
+    // offset turns the facing toward the left, so the boom behind the player swings toward their right-rear:
+    // +1 moves the lens away from a car on the left, -1 away from a car on the right.
     return side < 0 ? -1 : 1;
   }
 
@@ -457,7 +459,7 @@ export class CameraRig {
       const d = Math.hypot(v.pos.x - agent.pos.x, v.pos.z - agent.pos.z);
       if (d < best) {
         best = d;
-        side = (v.pos.x - agent.pos.x) * Math.cos(agent.yaw) - (v.pos.z - agent.pos.z) * Math.sin(agent.yaw);
+        side = -(v.pos.x - agent.pos.x) * Math.cos(agent.yaw) + (v.pos.z - agent.pos.z) * Math.sin(agent.yaw);
       }
     }
     return side;
@@ -501,8 +503,9 @@ export class CameraRig {
     const yaw = agent.yaw + offset;
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
-    const rx = Math.cos(yaw);
-    const rz = -Math.sin(yaw);
+    // The player's right-hand side (see stepAgentOnFoot): shoulder +1 is the right shoulder.
+    const rx = -Math.cos(yaw);
+    const rz = Math.sin(yaw);
     const freeRight = (FOOT_BOOM_RIGHT + this.focusK * FOCUS_SHIFT - this.wallK * WALL_TUCK) * this.footShoulderK + this.nearCarShift;
     const freeBack = FOOT_BOOM_BACK + this.focusK * FOCUS_BACK + (this.nearCarRaise / NEAR_CAR_RAISE) * NEAR_CAR_BACK;
     const right = freeRight + (AIM_BOOM_RIGHT * this.footShoulderK - freeRight) * this.aimK;
@@ -539,14 +542,14 @@ export class CameraRig {
   }
 
   /**
-   * Free distance (metres, up to `reach`) beside the player's head toward `side` (+1 = the r vector side),
+   * Free distance (metres, up to `reach`) beside the player's head toward `side` (+1 = the right-hand side),
    * used to put the over-the-shoulder lens on the open side of a wall. `yawOffset` measures in the frame of a
    * lens orbited around the player instead of the player's own facing.
    */
   private sideRoom(agent: AgentState, side: number, reach: number, world: CameraCollisionWorld, yawOffset = 0, besideBoom = true): number {
     const yaw = agent.yaw + yawOffset;
-    const rx = Math.cos(yaw) * side;
-    const rz = -Math.sin(yaw) * side;
+    const rx = -Math.cos(yaw) * side;
+    const rz = Math.sin(yaw) * side;
     const fx = Math.sin(yaw);
     const fz = Math.cos(yaw);
     let room = reach;
@@ -628,7 +631,7 @@ export class CameraRig {
     const focusTarget = hasFocus && aimK < 0.5 ? 1 : 0;
     if (hasFocus) this.focusPos.lerp(this.scratch3, this.focusK > 0.02 && continuous ? ease(5, true) : 1);
     this.focusK = continuous ? this.focusK + (focusTarget - this.focusK) * ease(focusTarget > this.focusK ? 2.5 : 1.8, true) : focusTarget;
-    const focusLat = (this.focusPos.x - agent.pos.x) * Math.cos(agent.yaw) - (this.focusPos.z - agent.pos.z) * Math.sin(agent.yaw);
+    const focusLat = -(this.focusPos.x - agent.pos.x) * Math.cos(agent.yaw) + (this.focusPos.z - agent.pos.z) * Math.sin(agent.yaw);
 
     // 4. Shoulder: away from a car at the player's side, else the open side of a wall, else the target's side.
     let wallTarget = 0;
@@ -694,8 +697,8 @@ export class CameraRig {
     const camYaw = agent.yaw + this.footYawOffset;
     const cfx = Math.sin(camYaw);
     const cfz = Math.cos(camYaw);
-    const crx = Math.cos(camYaw);
-    const crz = -Math.sin(camYaw);
+    const crx = -Math.cos(camYaw);
+    const crz = Math.sin(camYaw);
     this.footBoomPos(agent, this.footYawOffset, height, targetPos);
     // Aim a little past the shoulder side so the player sits just off centre (~0.55 m off the sight line);
     // a lens slid sideways off a car aims back across by the same amount so the player stays in the centre

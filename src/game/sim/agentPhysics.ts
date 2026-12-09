@@ -119,8 +119,15 @@ export function stepAgentOnFoot(
     }
   }
 
+  if (agent.grounded) agent.lastGroundY = agent.pos.y;
   const before = { x: agent.pos.x, z: agent.pos.z };
-  resolveHorizontalCollisions(agent.pos, AGENT_RADIUS, AGENT_HEIGHT, colliders);
+  // Walls are judged from the take-off height while airborne: a jump never clears anything (a bridge
+  // barricade, a rail, a wall) that the player couldn't have stepped onto from where they jumped, and so
+  // never lands them inside a box.
+  const probe = { x: agent.pos.x, y: Math.min(agent.pos.y, agent.lastGroundY ?? agent.pos.y), z: agent.pos.z };
+  resolveHorizontalCollisions(probe, AGENT_RADIUS, AGENT_HEIGHT, colliders);
+  agent.pos.x = probe.x;
+  agent.pos.z = probe.z;
   // Pushed back by a wall: drop the velocity into it so the player slides along instead of sticking.
   const px = agent.pos.x - before.x;
   const pz = agent.pos.z - before.z;

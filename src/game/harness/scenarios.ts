@@ -1,3 +1,5 @@
+import { CameraRig } from '../render/cameraRig';
+import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
 import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
 
@@ -220,7 +222,8 @@ const scenarios: Scenario[] = [
       const lastShot = () => s.shotEvents[s.shotEvents.length - 1];
 
       // 1. Crosshair aim: a camera ray from behind/above the player's shoulder onto the bot's chest.
-      const cam = { x: me.pos.x - fwd.x * 2.5 + fwd.z * 0.85, y: me.pos.y + 1.8, z: me.pos.z - fwd.z * 2.5 - fwd.x * 0.85 };
+      // Right-hand side of forward (fx, fz) is (-fz, fx), like the aim camera's right shoulder.
+      const cam = { x: me.pos.x - fwd.x * 2.5 - fwd.z * 0.85, y: me.pos.y + 1.8, z: me.pos.z - fwd.z * 2.5 + fwd.x * 0.85 };
       const chest = { x: bot.pos.x, y: bot.pos.y + 1.2, z: bot.pos.z };
       const d = { x: chest.x - cam.x, y: chest.y - cam.y, z: chest.z - cam.z };
       const n = Math.hypot(d.x, d.y, d.z);
@@ -251,6 +254,23 @@ const scenarios: Scenario[] = [
       h.press('fire');
       expect(lastShot().hit === 'world' && bot.health === 62, `the wall should stop the bullet (hit ${lastShot().hit}, bot ${bot.health} HP)`);
 
+      // 3b. Pressed flat against that wall (the muzzle is inside it): still blocked, no shooting around it.
+      me.pos = { x: cx, y: 0, z: wall.minZ - 0.5 };
+      me.vel = { x: 0, y: 0, z: 0 };
+      h.wait(0.4);
+      h.press('fire');
+      expect(lastShot().hit === 'world' && bot.health === 62, `a wall the player is pressed against should stop the bullet (hit ${lastShot().hit}, bot ${bot.health} HP)`);
+
+      // 3c. Point-blank: a target 0.9 m and 0.3 m in front (inside the muzzle reach) still takes the hit.
+      me.pos = { x: cx, y: 0, z: wall.minZ - 12 };
+      for (const gap of [0.9, 0.3]) {
+        bot.pos = { x: cx, y: 0, z: me.pos.z + gap };
+        const hp: number = bot.health;
+        h.wait(0.4);
+        h.press('fire');
+        expect(lastShot().hit === 'agent' && bot.health === Math.max(0, hp - 38), `point-blank shot at ${gap} m should hit (hit ${lastShot().hit}, bot ${bot.health} HP)`);
+      }
+
       // 4. Clicking with empty hands draws the pistol instead of firing.
       h.wait(0.4);
       h.press('slot_2');
@@ -264,6 +284,87 @@ const scenarios: Scenario[] = [
       h.wait(0.4);
       h.press('fire');
       expect(lastShot().kind === 'dry', 'empty pistol should dry-fire');
+    },
+  },
+  {
+    name: 'pistol: raised decks and bridges stop bullets fired down through them',
+    run: (h) => {
+      const s = h.sim;
+      h.press('enter_exit');
+      const me = s.getLocalAgent();
+      const bot = s.agents.find((a) => a.isBot && a.alive);
+      expect(bot, 'no bot to use as a target');
+      const car = s.vehicles.find((v) => v.driverId === bot.id);
+      if (car) car.driverId = null;
+      bot.vehicleId = null;
+      // Player on the deck, the target on the street below it. Control: pick a spot where, without floor
+      // slabs, the line of fire reaches the bot (no wall, pillar or parked car in the way), so the deck
+      // floor is the only thing left to stop the real shot.
+      me.vel = { x: 0, y: 0, z: 0 };
+      bot.health = 100;
+      let eye = { x: 0, y: 0, z: 0 };
+      let dir = { x: 0, y: -1, z: 0 };
+      let deck: (typeof s.city.decks)[number] | null = null;
+      search: for (const dk of s.city.decks.filter((d) => d.topY > 2)) {
+        for (const [ox, oz] of [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2], [2, -2], [-2, 2]]) {
+          if (Math.abs(ox) > dk.width / 2 - 0.5 || Math.abs(oz) > dk.depth / 2 - 0.5) continue;
+          me.pos = { x: dk.x, y: dk.topY, z: dk.z };
+          bot.pos = { x: dk.x + ox, y: 0, z: dk.z + oz };
+          eye = { x: me.pos.x, y: me.pos.y + 1.55, z: me.pos.z };
+          const d = { x: bot.pos.x - eye.x, y: 1.2 - eye.y, z: bot.pos.z - eye.z };
+          const n = Math.hypot(d.x, d.y, d.z);
+          dir = { x: d.x / n, y: d.y / n, z: d.z / n };
+          const open = castRay({ colliders: s.staticColliders, vehicles: s.vehicles, agents: s.agents, ignoreAgentId: me.id }, eye, dir, 90);
+          if (open.kind === 'agent' && open.agent?.id === bot.id) {
+            deck = dk;
+            break search;
+          }
+        }
+      }
+      expect(deck, 'no raised deck with a clear line of fire to the street for the control ray');
+      expect(buildShotFloorBoxes(s.city).length >= s.city.decks.length, 'every deck needs a floor slab');
+      s.step({ ...createEmptyPlayerInput(), fireSidearm: true, aimOrigin: eye, aimDir: dir }, 1 / 60);
+      h.wait(0.1);
+      const shot = s.shotEvents[s.shotEvents.length - 1];
+      expect(shot.hit === 'world' && bot.health === 100, `the deck floor should stop the bullet (hit ${shot.hit}, bot ${bot.health} HP)`);
+      expect(Math.abs(shot.to.y - deck.topY) < 0.05, `impact should be on the deck surface (y ${shot.to.y.toFixed(2)} vs ${deck.topY})`);
+    },
+  },
+  {
+    name: 'on foot: a running jump cannot clear a bridge lockdown barricade',
+    run: (h) => {
+      const s = h.sim;
+      h.press('enter_exit');
+      const me = s.getLocalAgent();
+      const br = s.city.bridges.find((b) => b.id === 'bridge_exit_central');
+      expect(br, 'central exit bridge missing');
+      s.career.blockedBridgeIds = [br.id];
+      const front = (br.gantryZ ?? br.z) - 0.8; // barricade face toward the player
+      me.pos = { x: br.x, y: br.topY, z: front - 3.2 };
+      me.vel = { x: 0, y: 0, z: 0 };
+      me.yaw = 0; // facing +Z, at the barricade
+      h.wait(0.3);
+      h.hold({ throttle: 1, sprint: true }, 0.25);
+      h.press('jump');
+      h.hold({ throttle: 1, sprint: true }, 1.5);
+      expect(me.pos.z < front, `jumped through the roadblock: z ${me.pos.z.toFixed(2)} past ${front.toFixed(2)}`);
+      expect(s.career.blockedBridgeIds.includes(br.id), 'bridge should still be blocked');
+    },
+  },
+  {
+    name: 'camera: on-foot and aim lens ride the right shoulder',
+    run: (h) => {
+      const rig = new CameraRig(16 / 9);
+      const me = { ...h.sim.getLocalAgent(), pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, vehicleId: null, insideBuildingId: null, pitch: 0 };
+      for (const yaw of [0, Math.PI, 1.1]) {
+        for (const aiming of [false, true]) {
+          const agent = { ...me, yaw, aiming };
+          for (let i = 0; i < 120; i++) rig.update(agent, null, h.sim.vehicles[0], 1 / 60);
+          const c = rig.camera.position;
+          const right = -c.x * Math.cos(yaw) + c.z * Math.sin(yaw); // lens offset along the player's right-hand side
+          expect(right > 0.5, `yaw ${yaw.toFixed(1)} aiming=${aiming}: lens should be over the right shoulder (offset ${right.toFixed(2)} m)`);
+        }
+      }
     },
   },
 ];

@@ -1,6 +1,6 @@
-import type { AgentState, Vec3, VehicleState } from '../data/types';
+import type { AgentState, CityConfig, RampDef, Vec3, VehicleState } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
-import type { SolidBox } from './math';
+import { sampleRampSurface, type SolidBox } from './math';
 
 /** Upright cylinder used as a person's hitbox (metres). */
 export const AGENT_HIT_RADIUS = 0.38;
@@ -16,7 +16,10 @@ export interface RayHit {
 }
 
 export interface RayWorld {
+  /** Walls, props, barricades, and walkable floor slabs (see buildShotFloorBoxes) */
   colliders: readonly SolidBox[];
+  /** Sloped ramp surfaces, tested by sampling along the ray */
+  ramps?: readonly RampDef[];
   vehicles: readonly VehicleState[];
   agents: readonly AgentState[];
   /** Never hit this agent (the shooter) */
@@ -47,10 +50,11 @@ function rayAabb(o: Vec3, d: Vec3, minX: number, maxX: number, minY: number, max
   return t0 > 0 ? t0 : null;
 }
 
-/** First entry of the ray into an upright cylinder, or null. */
+/** First entry of the ray into an upright cylinder (0 when it starts inside: point-blank), or null. */
 function rayCylinder(o: Vec3, d: Vec3, cx: number, cz: number, y0: number, y1: number, r: number, maxT: number): number | null {
   const ox = o.x - cx;
   const oz = o.z - cz;
+  if (ox * ox + oz * oz <= r * r && o.y >= y0 && o.y <= y1) return 0;
   const a = d.x * d.x + d.z * d.z;
   if (a < 1e-9) return null; // straight up/down: never mind
   const b = 2 * (ox * d.x + oz * d.z);
@@ -71,7 +75,7 @@ function rayCylinder(o: Vec3, d: Vec3, cx: number, cz: number, y0: number, y1: n
 export function castRay(world: RayWorld, origin: Vec3, dir: Vec3, maxDist: number, minDist = 0): RayHit {
   let best: RayHit = { t: maxDist, point: at(origin, dir, maxDist), kind: 'none', agent: null, vehicle: null };
   const consider = (t: number | null, kind: RayHit['kind'], agent: AgentState | null, vehicle: VehicleState | null) => {
-    if (t === null || t < minDist || t >= best.t) return;
+    if (t === null || t < minDist || t >= best.t || (t === best.t && best.kind !== 'none')) return;
     best = { t, point: at(origin, dir, t), kind, agent, vehicle };
   };
 
@@ -102,10 +106,61 @@ export function castRay(world: RayWorld, origin: Vec3, dir: Vec3, maxDist: numbe
     consider(rayCylinder(origin, dir, a.pos.x, a.pos.z, a.pos.y, a.pos.y + AGENT_HIT_HEIGHT, AGENT_HIT_RADIUS, best.t), 'agent', a, null);
   }
 
-  // Ground plane (street level). Raised decks and ramps are not modelled here; walls and props are.
+  // Ground plane (street level); raised decks and bridges are slabs in `colliders`, ramps are sampled.
   if (dir.y < -1e-6) consider(-origin.y / dir.y, 'world', null, null);
+  for (const r of world.ramps ?? []) consider(rayRamp(origin, dir, r, Math.min(best.t, maxDist)), 'world', null, null);
 
   return best;
+}
+
+/** Where the ray first passes down through a ramp's sloped surface, or null (0.25 m steps, then bisection). */
+function rayRamp(o: Vec3, d: Vec3, r: RampDef, maxT: number): number | null {
+  // Skip ramps the ray passes nowhere near (distance in plan view from the ramp centre to the ray).
+  const reach = Math.hypot(r.length, r.width) * 0.5 + 0.5;
+  const hz = Math.hypot(d.x, d.z);
+  if (hz > 1e-6) {
+    const tc = ((r.x - o.x) * d.x + (r.z - o.z) * d.z) / (hz * hz);
+    const t = Math.max(0, Math.min(maxT, tc));
+    if (Math.hypot(o.x + d.x * t - r.x, o.z + d.z * t - r.z) > reach) return null;
+  } else if (Math.hypot(o.x - r.x, o.z - r.z) > reach) {
+    return null;
+  }
+  const above = (t: number): number | null => {
+    const hit = sampleRampSurface(r, o.x + d.x * t, o.z + d.z * t);
+    return hit ? o.y + d.y * t - hit.y : null;
+  };
+  const step = 0.25;
+  let prevT = 0;
+  let prev = above(0);
+  for (let t = step; t <= maxT + 1e-6; t += step) {
+    const cur = above(t);
+    if (prev !== null && cur !== null && prev > 0 && cur <= 0) {
+      let a = prevT;
+      let b = t;
+      for (let i = 0; i < 12; i++) {
+        const m = (a + b) * 0.5;
+        const v = above(m);
+        if (v !== null && v > 0) a = m;
+        else b = m;
+      }
+      return b;
+    }
+    prevT = t;
+    prev = cur;
+  }
+  return null;
+}
+
+/** Garage deck and bridge floors as thin solid slabs, so bullets stop on (and under) them. */
+export function buildShotFloorBoxes(city: CityConfig): SolidBox[] {
+  const out: SolidBox[] = [];
+  for (const d of city.decks) {
+    out.push({ id: `${d.id}_floor`, minX: d.x - d.width * 0.5, maxX: d.x + d.width * 0.5, minY: d.topY - Math.max(0.15, d.thickness), maxY: d.topY, minZ: d.z - d.depth * 0.5, maxZ: d.z + d.depth * 0.5 });
+  }
+  for (const br of city.bridges) {
+    out.push({ id: `${br.id}_floor`, minX: br.x - br.lengthX * 0.5, maxX: br.x + br.lengthX * 0.5, minY: br.topY - Math.max(0.15, br.thickness), maxY: br.topY, minZ: br.z - br.widthZ * 0.5, maxZ: br.z + br.widthZ * 0.5 });
+  }
+  return out;
 }
 
 function at(o: Vec3, d: Vec3, t: number): Vec3 {

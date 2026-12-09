@@ -39,7 +39,7 @@ import {
   pushAgentOutOfVehicles,
   tryToggleEnterExitVehicle,
 } from './agentPhysics';
-import { castRay } from './ballistics';
+import { buildShotFloorBoxes, castRay } from './ballistics';
 import { computeBotVehicleInput } from './botAI';
 import {
   cashInCarriedItems,
@@ -115,6 +115,8 @@ const LITTER_SPOTS = [
 export class GameSimulation {
   public readonly city: CityConfig = CITY_CONFIG;
   public readonly staticColliders: SolidBox[];
+  /** Static colliders plus deck and bridge floor slabs: everything a bullet can hit that never moves */
+  private readonly shotColliders: SolidBox[];
   public readonly spatialReport: SpatialValidationReport;
   public readonly sandbox = new SandboxSession();
   public readonly roomSync: RoomSyncAdapter;
@@ -141,6 +143,7 @@ export class GameSimulation {
 
   constructor(roomId = 'harbor-heat-01', wsUrl?: string) {
     this.staticColliders = buildSolidColliders(this.city);
+    this.shotColliders = [...this.staticColliders, ...buildShotFloorBoxes(this.city)];
     this.spatialReport = validateCitySpatialInvariants(this.city);
 
     this.roomSync = new RoomSyncAdapter(
@@ -954,7 +957,8 @@ export class GameSimulation {
 
     const barricades = buildBridgeBarricadeColliders(this.city, this.career.blockedBridgeIds);
     const rayWorld = {
-      colliders: barricades.length > 0 ? [...this.staticColliders, ...barricades] : this.staticColliders,
+      colliders: barricades.length > 0 ? [...this.shotColliders, ...barricades] : this.shotColliders,
+      ramps: this.city.ramps,
       vehicles: this.vehicles,
       agents: this.agents,
       ignoreAgentId: local.id,
@@ -976,18 +980,25 @@ export class GameSimulation {
     }
     const aimHit = castRay(rayWorld, origin, dir, SIDEARM_RANGE + minDist, minDist);
 
-    // 2. The bullet: muzzle -> aim point. Aiming behind the player (camera pointed back at them) fires straight ahead.
-    let bx = aimHit.point.x - muzzle.x;
-    let by = aimHit.point.y - muzzle.y;
-    let bz = aimHit.point.z - muzzle.z;
-    if (bx * fx + bz * fz < 0.2) {
-      bx = fx;
-      by = 0;
-      bz = fz;
+    // 2. The bullet: from the shooter's chest (inside their own body, so never already inside a wall they are
+    // pressed against, nor past a target standing point-blank) to the aim point. An aim point at or behind the
+    // chest along the aim (something between the lens and the player, e.g. a target at point-blank range) fires
+    // along the aim direction itself, at full range.
+    const chest = { x: local.pos.x, y: local.pos.y + 1.4, z: local.pos.z };
+    let bx = aimHit.point.x - chest.x;
+    let by = aimHit.point.y - chest.y;
+    let bz = aimHit.point.z - chest.z;
+    let range = SIDEARM_RANGE;
+    if (bx * dir.x + by * dir.y + bz * dir.z < 0.2) {
+      bx = dir.x;
+      by = dir.y;
+      bz = dir.z;
+    } else if (aimHit.kind !== 'none') {
+      range = Math.min(SIDEARM_RANGE, Math.hypot(bx, by, bz) + 0.05);
     }
     const blen = Math.hypot(bx, by, bz) || 1;
     const bdir = { x: bx / blen, y: by / blen, z: bz / blen };
-    const hit = castRay(rayWorld, muzzle, bdir, Math.min(SIDEARM_RANGE, aimHit.kind === 'none' ? SIDEARM_RANGE : blen + 0.05));
+    const hit = castRay(rayWorld, chest, bdir, range);
 
     const hitTarget = hit.kind === 'agent' ? hit.agent : null;
     let killed = false;
