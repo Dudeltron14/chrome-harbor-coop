@@ -1034,8 +1034,17 @@ export function createItemRig(item: ItemEntity): ItemRig {
       root.add(label, stripe);
     }
   } else if (item.kind === 'garbage_bag') {
-    const bag = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), flatMat(0x1e293b, 0.75, 0.15));
-    root.add(bag);
+    // a squat, lumpy black bin bag resting on the ground, with its tied neck on top
+    const bagMat = flatMat(0x1c2420, 0.45, 0.1);
+    const bag = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), bagMat);
+    bag.scale.set(1, 0.78, 0.92);
+    bag.position.y = 0.02; // (bags spawn with their origin 0.2 m above the ground)
+    bag.rotation.y = 0.4;
+    const neck = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 5), bagMat);
+    neck.position.y = 0.3;
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), flatMat(0xe6c34a, 0.6, 0));
+    tie.position.y = 0.27;
+    root.add(bag, neck, tie);
   } else if (item.kind === 'sidearm') {
     const slide = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.28), flatMat(0x1f2937, 0.35, 0.7));
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.08), flatMat(0x3f3f46, 0.8));
