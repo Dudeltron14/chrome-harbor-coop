@@ -746,12 +746,12 @@ export class GameHUD {
     const W = host.clientWidth;
     const H = host.clientHeight;
     camera.updateMatrixWorld();
-    const view = this.projVec.set(wp.x, 5, wp.z).applyMatrix4(camera.matrixWorldInverse);
+    const view = this.projVec.set(wp.x, 1.5, wp.z).applyMatrix4(camera.matrixWorldInverse);
     const behind = view.z > -0.5;
     let nx: number;
     let ny: number;
     if (!behind) {
-      const ndc = this.projVec.set(wp.x, 5, wp.z).project(camera);
+      const ndc = this.projVec.set(wp.x, 1.5, wp.z).project(camera);
       if (Math.abs(ndc.x) < 0.92 && Math.abs(ndc.y) < 0.9) {
         // In view: a pin over the spot (the 3D waypoint beam is gone, ADR-011)
         const distStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)} KM` : `${Math.round(dist)} M`;
@@ -759,7 +759,7 @@ export class GameHUD {
         this.edgeArrow.style.display = 'flex';
         this.edgeArrow.style.left = `${(((ndc.x + 1) / 2) * W).toFixed(0)}px`;
         this.edgeArrow.style.top = `${(((1 - ndc.y) / 2) * H).toFixed(0)}px`;
-        setHtml(this.edgeArrow, `<span class="sr-edge-arrow"><svg viewBox="0 0 24 24"><path d="M12 22 L3 5 L12 9.5 L21 5 Z" fill="currentColor"/></svg></span><span class="sr-edge-dist"><span class="sr-edge-name">${esc(wp.label.replace(/^[A-Z ]+:\s*/, ''))}</span>${distStr}</span>`);
+        setHtml(this.edgeArrow, `<span class="sr-edge-arrow"><svg viewBox="0 0 24 24"><path d="M12 22 L3 5 L12 9.5 L21 5 Z" fill="currentColor"/></svg></span><span class="sr-edge-dist"><span class="sr-edge-name">${esc(wp.label.replace(/^[A-Z ]+:\s*/, ''))}</span> · ${distStr}</span>`);
         return;
       }
       nx = ndc.x;
@@ -856,7 +856,7 @@ export class GameHUD {
       .sr-banner-head { padding: 7px 12px 6px; background: #e0173f; color: #fff; font: italic 900 17px/1 var(--hh-display); letter-spacing: 0.06em; text-shadow: 2px 2px 0 #5c0718; }
       .sr-banner-tail { padding: 7px 12px 6px; background: #160b24; color: var(--hh-gold); font: 700 14px/1.15 var(--hh-label); letter-spacing: 0.12em; display: flex; align-items: center; }
       .sr-edge { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; color: var(--hh-pink); }
-      .sr-edge-pin { transform: translate(-50%, -100%); flex-direction: column-reverse; } .sr-edge-name { display: block; font-size: 13px; color: var(--hh-gold, #ffd23f); text-transform: uppercase; margin-bottom: 2px; }
+      .sr-edge-pin { transform: translate(-50%, -100%); flex-direction: column-reverse; } .sr-edge-name { color: var(--hh-gold); text-transform: uppercase; }
       .sr-edge-arrow { display: block; width: 38px; height: 38px; filter: drop-shadow(0 0 4px rgba(255,79,154,0.95)) drop-shadow(2px 2px 0 #160b24); animation: sr-pulse 1s ease-in-out infinite; }
       .sr-edge-arrow svg { display: block; width: 100%; height: 100%; }
       .sr-edge-dist { white-space: nowrap; font: 700 12px/1 var(--hh-label); letter-spacing: 0.08em; color: #fff; background: rgba(22,11,36,0.92); border-left: 3px solid var(--hh-pink); padding: 3px 5px 2px; }

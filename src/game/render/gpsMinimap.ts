@@ -101,11 +101,12 @@ export class GpsMinimap {
     Object.assign(canvas.style, {
       position: 'absolute',
       right: '16px',
-      bottom: '118px',
+      bottom: '128px',
       width: 'clamp(112px, 17vw, 230px)',
       height: 'auto',
-      border: '1px solid #918470',
-      boxShadow: '0 4px 18px #0008',
+      border: '1px solid #05020a',
+      borderTop: '3px solid #45d6ff',
+      boxShadow: '4px 4px 0 rgba(5,2,10,0.6)',
       zIndex: '2',
       cursor: 'crosshair',
     });
@@ -114,7 +115,8 @@ export class GpsMinimap {
     this.context = canvas.getContext('2d')!;
     container.appendChild(canvas);
 
-    this.overlay.className = 'sr-gps-overlay';
+    // styled like the HUD's own modals (the .sr-hud palette and .sr-btn buttons)
+    this.overlay.className = 'sr-hud sr-gps-overlay';
     this.overlay.setAttribute('aria-labelledby', 'sr-gps-title');
     Object.assign(this.overlay.style, {
       width: 'min(920px, 94vw, 120vh)',
@@ -122,18 +124,20 @@ export class GpsMinimap {
       maxHeight: 'none',
       padding: '12px',
       boxSizing: 'border-box',
-      color: '#f9f3e6',
-      background: '#202524',
-      border: '1px solid #918470',
-      boxShadow: '0 0 0 100vmax #0008',
-      font: '14px system-ui, sans-serif',
+      color: 'var(--hh-ink)',
+      background: 'rgba(17, 10, 31, 0.97)',
+      border: '1px solid #05020a',
+      borderTop: '4px solid var(--hh-gold)',
+      borderRadius: '0',
+      boxShadow: '6px 6px 0 rgba(5,2,10,0.6), 0 0 0 100vmax #0008',
+      font: '600 13px var(--hh-label)',
     });
     const toolbar = document.createElement('header');
     Object.assign(toolbar.style, { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' });
     const title = document.createElement('strong');
     title.id = 'sr-gps-title';
-    title.textContent = 'Harbor City';
-    title.style.marginRight = 'auto';
+    title.textContent = 'HARBOR CITY — GPS';
+    Object.assign(title.style, { marginRight: 'auto', color: 'var(--hh-gold)', letterSpacing: '0.1em', font: '700 14px var(--hh-label)' });
     toolbar.append(title);
     for (const [label, action] of [
       ['Zoom out', () => this.zoomBy(-1)],
@@ -142,16 +146,16 @@ export class GpsMinimap {
     ] as const) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = label;
-      Object.assign(button.style, { background: '#333b37', color: 'inherit', border: '1px solid #767f71', padding: '4px 8px', cursor: 'pointer' });
+      button.textContent = label.toUpperCase();
+      button.className = 'sr-btn sr-btn-sm';
       button.addEventListener('click', action);
       toolbar.append(button);
     }
     const help = document.createElement('p');
     help.textContent = 'Drag to pan · Scroll to zoom · Click a place or road to pin · Right-click to clear';
-    Object.assign(help.style, { margin: '0 0 8px', color: '#c7c4b8' });
+    Object.assign(help.style, { margin: '0 0 8px', color: 'var(--hh-dim)' });
     const legend = document.createElement('p');
-    Object.assign(legend.style, { margin: '8px 0 0', color: '#c7c4b8', display: 'flex', gap: '14px', flexWrap: 'wrap', fontSize: '12.5px' });
+    Object.assign(legend.style, { margin: '8px 0 0', color: 'var(--hh-dim)', display: 'flex', gap: '14px', flexWrap: 'wrap', fontSize: '12.5px' });
     legend.innerHTML = [
       ['#f08a3c', '▲', 'Heist target'],
       ['#5ec8e5', '■', 'Front business'],
@@ -287,27 +291,6 @@ export class GpsMinimap {
       box(bridge.x, bridge.z, bridge.lengthX, bridge.widthZ);
     }
 
-    if (this.open) {
-      // district names first: they claim their space, and place names that would collide wait for a zoom-in
-      const taken: Rect[] = [];
-      ctx.textAlign = 'center';
-      ctx.font = '600 13px system-ui, sans-serif';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#202524';
-      ctx.fillStyle = '#f9f3e6';
-      for (const district of city.districts) {
-        const x = mapX((district.minX + district.maxX) / 2);
-        const z = mapZ(district.minZ) + 16;
-        const halfWidth = ctx.measureText(district.name).width / 2 + 3;
-        const label = { left: x - halfWidth, right: x + halfWidth, top: z - 12, bottom: z + 4 };
-        if (label.left < 0 || label.right > width || z < 14 || z > height || overlaps(taken, label)) continue;
-        taken.push(label);
-        ctx.strokeText(district.name, x, z);
-        ctx.fillText(district.name, x, z);
-      }
-      this.drawPlaces(mapX, mapZ, width, height, taken);
-    }
-
     if (waypoint) {
       const start = findNearestRoadNode(city, player);
       const key = JSON.stringify([start?.id, waypoint.x, waypoint.z, closedBridges]);
@@ -316,13 +299,18 @@ export class GpsMinimap {
         this.routeKey = key;
       }
       if (this.route.length) {
-        ctx.strokeStyle = '#ffd15b';
-        ctx.lineWidth = this.open ? 3 : 2.5;
         ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(mapX(player.x), mapZ(player.z));
         for (const node of this.route) ctx.lineTo(mapX(node.x), mapZ(node.z));
         ctx.lineTo(mapX(waypoint.x), mapZ(waypoint.z));
+        // dark casing under the gold line so the route reads on pale roads
+        ctx.strokeStyle = '#202524';
+        ctx.lineWidth = this.open ? 6 : 6.5;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffd15b';
+        ctx.lineWidth = this.open ? 3.5 : 4;
         ctx.stroke();
       }
       ctx.beginPath();
@@ -342,6 +330,52 @@ export class GpsMinimap {
         ctx.fill();
         ctx.stroke();
       }
+    }
+
+    if (this.open) {
+      // district names first: they claim their space, and place names that would collide wait for a zoom-in
+      const taken: Rect[] = [];
+      ctx.textAlign = 'center';
+      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#202524';
+      ctx.fillStyle = '#f9f3e6';
+      for (const district of city.districts) {
+        const x = mapX((district.minX + district.maxX) / 2);
+        const z = mapZ(district.minZ) + 16;
+        const halfWidth = ctx.measureText(district.name).width / 2 + 3;
+        const label = { left: x - halfWidth, right: x + halfWidth, top: z - 12, bottom: z + 4 };
+        if (label.left < 0 || label.right > width || z < 14 || z > height || overlaps(taken, label)) continue;
+        taken.push(label);
+        ctx.strokeText(district.name, x, z);
+        ctx.fillText(district.name, x, z);
+      }
+      // exit bridge status, as the paper map had it
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      for (const bridge of city.bridges) {
+        if (bridge.kind !== 'city_exit') continue;
+        const closed = closedBridges.includes(bridge.id);
+        const x = mapX(bridge.x);
+        const y = mapZ(bridge.z) + 4;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#202524';
+        ctx.strokeText(closed ? 'BLOCKED' : 'OPEN', x, y);
+        ctx.fillStyle = closed ? '#ef705d' : '#bfe8d4';
+        ctx.fillText(closed ? 'BLOCKED' : 'OPEN', x, y);
+      }
+      this.drawPlaces(mapX, mapZ, width, height, taken);
+    }
+
+    if (!this.open) {
+      // north marker for the corner map
+      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#202524';
+      ctx.strokeText('N', width - 12, 16);
+      ctx.fillStyle = '#f9f3e6';
+      ctx.fillText('N', width - 12, 16);
     }
 
     // player arrow: points where you face. Forward is (sin yaw, cos yaw) in x/z, so yaw 0 faces +z (south, down
@@ -365,12 +399,11 @@ export class GpsMinimap {
 
   private drawPlaces(mapX: (x: number) => number, mapZ: (z: number) => number, width: number, height: number, taken: Rect[]): void {
     const ctx = this.context;
-    ctx.font = '600 11px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    for (const place of this.places) {
-      const x = mapX(place.x);
-      const y = mapZ(place.z);
-      if (x < -8 || y < -8 || x > width + 8 || y > height + 8) continue;
+    const shown = this.places
+      .map((place) => ({ place, x: mapX(place.x), y: mapZ(place.z) }))
+      .filter(({ x, y }) => x >= -8 && y >= -8 && x <= width + 8 && y <= height + 8);
+    // markers first, each claiming its spot, so no name is written over another place's marker
+    for (const { place, x, y } of shown) {
       const { color, shape } = PLACE_STYLE[place.kind];
       ctx.fillStyle = color;
       ctx.strokeStyle = '#202524';
@@ -392,12 +425,20 @@ export class GpsMinimap {
       }
       ctx.fill();
       ctx.stroke();
-      // names only where they don't collide (zooming in reveals the rest)
+      taken.push({ left: x - 7, right: x + 7, top: y - 7, bottom: y + 7 });
+    }
+    // then names, right of the marker or else left of it, only where they fit (zooming in reveals the rest)
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    for (const { place, x, y } of shown) {
       const w = ctx.measureText(place.label).width;
-      const label = { left: x + 9, right: x + 9 + w, top: y - 6, bottom: y + 6 };
-      if (label.right > width || overlaps(taken, label)) continue;
+      const right = { left: x + 9, right: x + 9 + w, top: y - 6, bottom: y + 6 };
+      const left = { left: x - 9 - w, right: x - 9, top: y - 6, bottom: y + 6 };
+      const label = [right, left].find((r) => r.left >= 0 && r.right <= width && !overlaps(taken, r));
+      if (!label) continue;
       taken.push(label);
       ctx.lineWidth = 3;
+      ctx.strokeStyle = '#202524';
       ctx.strokeText(place.label, label.left, y + 4);
       ctx.fillStyle = '#f9f3e6';
       ctx.fillText(place.label, label.left, y + 4);
