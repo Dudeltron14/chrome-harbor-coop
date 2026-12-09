@@ -30,7 +30,6 @@ export interface HudCallbacks {
   onEquipRamBumper: () => void;
   onPayDebt: () => void;
   onEndDay: () => void;
-  onPinWaypoint: (wp: { label: string; x: number; z: number } | null) => void;
 }
 
 /** Event-feed lines are shown for this long after they appear, fading out over the last EVENT_FADE_SEC. */
@@ -161,12 +160,8 @@ export class GameHUD {
   private helpModal: HTMLDivElement;
   private phoneModal: HTMLDivElement;
   private hideoutModal: HTMLDivElement;
-  private mapModal: HTMLDivElement;
-  private mapCanvas: HTMLCanvasElement;
   private debugBar: HTMLDivElement;
 
-  public mapOpen = false;
-  public mapGlance = false;
   public phoneOpen = false;
   public hideoutOpen = false;
   private helpVisible = false;
@@ -255,34 +250,6 @@ export class GameHUD {
     this.bottomRight.className = 'sr-panel sr-bottom-right';
     this.root.appendChild(this.bottomRight);
 
-    // === DIEGETIC FOLDED-PAPER SCOUTING MAP [M] ===
-    this.mapModal = document.createElement('div');
-    this.mapModal.className = 'sr-modal sr-map-modal';
-    this.mapModal.style.display = 'none';
-    this.mapModal.innerHTML = `
-      <div class="sr-modal-head">
-        <span>HARBOR CITY — FOLDED SCOUTING MAP (Click to pin callout)</span>
-        <button class="sr-btn sr-btn-sm" id="sr-map-close">CLOSE [M]</button>
-      </div>
-    `;
-    this.mapCanvas = document.createElement('canvas');
-    this.mapCanvas.width = 680;
-    this.mapCanvas.height = 510;
-    this.mapCanvas.className = 'sr-map-canvas';
-    this.mapModal.appendChild(this.mapCanvas);
-    const mapLegend = document.createElement('div');
-    mapLegend.className = 'sr-map-legend';
-    mapLegend.innerHTML = `
-      <span><b style="color:#22c55e">■</b> Open Bridge / Canal Stunt</span>
-      <span><b style="color:#ef4444">■</b> Roadblocked Bridge</span>
-      <span><b style="color:#f97316">▲</b> Heist Target / Chop Shop</span>
-      <span><b style="color:#38bdf8">◆</b> Freight / Front Business</span>
-    `;
-    this.mapModal.appendChild(mapLegend);
-    this.root.appendChild(this.mapModal);
-    this.mapModal.querySelector('#sr-map-close')?.addEventListener('click', () => this.toggleMap(false));
-    this.mapCanvas.addEventListener('click', (ev) => this.handleMapClick(ev));
-
     // === 1980s BRICK PHONE [P] ===
     this.phoneModal = document.createElement('div');
     this.phoneModal.className = 'sr-modal sr-phone-modal';
@@ -350,7 +317,7 @@ export class GameHUD {
         <div><b>G</b></div><div>Drop / Toss held item</div>
         <div><b>T</b></div><div>Hand Off held item to a nearby driver</div>
         <div><b>X</b></div><div>Toggle Ski Mask (hides your face; Police flag masked suspects in the City)</div>
-        <div><b>P / M / U</b></div><div>Burner Phone [P] · Paper Scouting Map [M] · Hideout Terminal [U]</div>
+        <div><b>P / M / U</b></div><div>Burner Phone [P] · GPS World Map [M] · Hideout Terminal [U]</div>
         <div><b>1 / 2 / 3 · C / R</b></div><div>Switch Hand Slots · Camera Mode · Recover (when Heat = 0)</div>
       </div>
       <div class="sr-help-tip">TIP: Cross any GREEN-gantry City Exit Bridge back into Outskirts to clear Heat, or launch a fast Coupe off the Secret Canal Stunt Crossing (East Waterfront)!</div>
@@ -360,7 +327,7 @@ export class GameHUD {
   }
 
   public isAnyModalBlockingPointer(): boolean {
-    return this.phoneOpen || this.hideoutOpen || (this.mapOpen && !this.mapGlance) || this.helpVisible;
+    return this.phoneOpen || this.hideoutOpen || this.helpVisible;
   }
 
   public setVisible(visible: boolean): void {
@@ -383,14 +350,6 @@ export class GameHUD {
   public toggleDebugBar(): void {
     this.debugVisible = !this.debugVisible;
     this.debugBar.style.display = this.debugVisible ? 'flex' : 'none';
-  }
-
-  public toggleMap(force?: boolean, glance = false): void {
-    this.mapOpen = force !== undefined ? force : !this.mapOpen;
-    this.mapGlance = glance && this.mapOpen;
-    this.mapModal.style.display = this.mapOpen ? 'block' : 'none';
-    this.mapModal.classList.toggle('sr-map-glance', this.mapGlance);
-    if (this.mapOpen && this.latestSnap) this.drawScoutingMap(this.latestSnap);
   }
 
   public togglePhone(force?: boolean): void {
@@ -418,119 +377,6 @@ export class GameHUD {
     }
     this.hideoutModal.style.display = this.hideoutOpen ? 'block' : 'none';
     if (this.hideoutOpen && this.latestSnap) this.renderHideoutModal(this.latestSnap);
-  }
-
-  private handleMapClick(ev: MouseEvent): void {
-    const rect = this.mapCanvas.getBoundingClientRect();
-    const u = (ev.clientX - rect.left) / rect.width;
-    const v = (ev.clientY - rect.top) / rect.height;
-    const wx = (u * 2 - 1) * this.city.worldHalfX;
-    const wz = (v * 2 - 1) * this.city.worldHalfZ;
-    this.callbacks.onPinWaypoint({ label: `PIN (${Math.round(wx)}, ${Math.round(wz)})`, x: wx, z: wz });
-    if (this.latestSnap) this.drawScoutingMap(this.latestSnap);
-  }
-
-  private drawScoutingMap(snap: SimSnapshot): void {
-    const ctx = this.mapCanvas.getContext('2d');
-    if (!ctx) return;
-    const W = this.mapCanvas.width;
-    const H = this.mapCanvas.height;
-    const toX = (x: number) => ((x + this.city.worldHalfX) / (this.city.worldHalfX * 2)) * W;
-    const toY = (z: number) => ((z + this.city.worldHalfZ) / (this.city.worldHalfZ * 2)) * H;
-
-    // Folded-paper warm parchment background
-    ctx.fillStyle = '#e8dfc8';
-    ctx.fillRect(0, 0, W, H);
-
-    // Harbor Canal water strip
-    ctx.fillStyle = '#3b7ea1';
-    ctx.fillRect(0, toY(this.city.canalMinZ), W, toY(this.city.canalMaxZ) - toY(this.city.canalMinZ));
-
-    // District tint blocks
-    for (const d of this.city.districts) {
-      ctx.fillStyle = `${d.color}22`;
-      ctx.strokeStyle = `${d.color}88`;
-      ctx.lineWidth = 1.5;
-      const rx = toX(d.minX);
-      const ry = toY(d.minZ);
-      const rw = toX(d.maxX) - rx;
-      const rh = toY(d.maxZ) - ry;
-      ctx.fillRect(rx, ry, rw, rh);
-      ctx.strokeRect(rx, ry, rw, rh);
-      ctx.fillStyle = '#1f2937';
-      ctx.font = 'bold 10px monospace';
-      ctx.fillText(d.name, rx + 5, ry + 13);
-    }
-
-    // Roads
-    ctx.fillStyle = '#475569';
-    for (const r of this.city.roads) {
-      const rx = toX(r.x - r.width * 0.5);
-      const ry = toY(r.z - r.depth * 0.5);
-      ctx.fillRect(rx, ry, toX(r.x + r.width * 0.5) - rx, toY(r.z + r.depth * 0.5) - ry);
-    }
-
-    // 3 City Exit Bridges (Green = Open, Red = Blocked!)
-    for (const br of this.city.bridges) {
-      if (br.kind !== 'city_exit') continue;
-      const blocked = snap.career.blockedBridgeIds.includes(br.id);
-      ctx.fillStyle = blocked ? '#ef4444' : '#22c55e';
-      const rx = toX(br.x - br.lengthX * 0.5);
-      const ry = toY(br.z - br.widthZ * 0.5);
-      ctx.fillRect(rx, ry, toX(br.x + br.lengthX * 0.5) - rx, toY(br.z + br.widthZ * 0.5) - ry);
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 9px monospace';
-      ctx.fillText(blocked ? 'BLOCKED' : 'OPEN', rx - 6, ry + 24);
-    }
-
-    // Secret Canal Stunt Crossing marker
-    const stunt = this.city.ramps.find((r) => r.id === 'ramp_canal_stunt');
-    if (stunt) {
-      ctx.fillStyle = '#16a34a';
-      ctx.fillRect(toX(stunt.x) - 5, toY(stunt.z) - 5, 10, 10);
-      ctx.font = 'bold 9px monospace';
-      ctx.fillText('STUNT JUMP', toX(stunt.x) + 8, toY(stunt.z) + 3);
-    }
-
-    // Heist Nodes
-    for (const hn of this.city.heistNodes) {
-      ctx.fillStyle = '#ea580c';
-      ctx.beginPath();
-      ctx.arc(toX(hn.x), toY(hn.z), 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#7c2d12';
-      ctx.font = '9px monospace';
-      ctx.fillText(`T${hn.tier} ${hn.name.split(' ')[0]}`, toX(hn.x) + 6, toY(hn.z) + 3);
-    }
-
-    // Front Businesses & Freight Nodes
-    for (const fb of this.city.frontBusinesses) {
-      const owned = snap.career.ownedFrontIds.includes(fb.id);
-      ctx.fillStyle = owned ? '#0284c7' : '#38bdf8';
-      ctx.fillRect(toX(fb.x) - 4, toY(fb.z) - 4, 8, 8);
-    }
-
-    // Pinned Waypoint
-    if (snap.career.pinnedWaypoint) {
-      const wp = snap.career.pinnedWaypoint;
-      ctx.strokeStyle = '#2563eb';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(toX(wp.x), toY(wp.z), 8, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Local Player Arrow (only inside Scouting Map—never a corner HUD minimap!)
-    const px = toX(snap.localAgent.pos.x);
-    const py = toY(snap.localAgent.pos.z);
-    ctx.fillStyle = '#111827';
-    ctx.beginPath();
-    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.arc(px, py, 3.2, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   private renderPhoneModal(snap: SimSnapshot): void {
@@ -840,8 +686,6 @@ export class GameHUD {
       `);
     }
 
-    if (this.mapOpen) this.drawScoutingMap(snap);
-
     // Live-refresh Hideout & Brick Phone modals whenever relevant state changes (no stale UI!)
     if (this.hideoutOpen || this.phoneOpen) {
       const c = snap.career;
@@ -894,22 +738,28 @@ export class GameHUD {
       return;
     }
     const dist = Math.hypot(wp.x - snap.localAgent.pos.x, wp.z - snap.localAgent.pos.z);
-    if (dist < 14) {
-      // Already on top of it: the beacon pad and the prompt take over
+    if (dist < 6) {
+      // Already on top of it: the job prompt takes over
       this.edgeArrow.style.display = 'none';
       return;
     }
     const W = host.clientWidth;
     const H = host.clientHeight;
     camera.updateMatrixWorld();
-    const view = this.projVec.set(wp.x, 5, wp.z).applyMatrix4(camera.matrixWorldInverse);
+    const view = this.projVec.set(wp.x, 1.5, wp.z).applyMatrix4(camera.matrixWorldInverse);
     const behind = view.z > -0.5;
     let nx: number;
     let ny: number;
     if (!behind) {
-      const ndc = this.projVec.set(wp.x, 5, wp.z).project(camera);
+      const ndc = this.projVec.set(wp.x, 1.5, wp.z).project(camera);
       if (Math.abs(ndc.x) < 0.92 && Math.abs(ndc.y) < 0.9) {
-        this.edgeArrow.style.display = 'none';
+        // In view: a pin over the spot (the 3D waypoint beam is gone, ADR-011)
+        const distStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)} KM` : `${Math.round(dist)} M`;
+        this.edgeArrow.classList.add('sr-edge-pin');
+        this.edgeArrow.style.display = 'flex';
+        this.edgeArrow.style.left = `${(((ndc.x + 1) / 2) * W).toFixed(0)}px`;
+        this.edgeArrow.style.top = `${(((1 - ndc.y) / 2) * H).toFixed(0)}px`;
+        setHtml(this.edgeArrow, `<span class="sr-edge-arrow"><svg viewBox="0 0 24 24"><path d="M12 22 L3 5 L12 9.5 L21 5 Z" fill="currentColor"/></svg></span><span class="sr-edge-dist"><span class="sr-edge-name">${esc(wp.label.replace(/^[A-Z ]+:\s*/, ''))}</span> · ${distStr}</span>`);
         return;
       }
       nx = ndc.x;
@@ -939,10 +789,11 @@ export class GameHUD {
     const py = cy + uy * t;
     const angle = (Math.atan2(uy, ux) * 180) / Math.PI;
     const distStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)} KM` : `${Math.round(dist)} M`;
+    this.edgeArrow.classList.remove('sr-edge-pin');
     this.edgeArrow.style.display = 'flex';
     this.edgeArrow.style.left = `${px.toFixed(0)}px`;
     this.edgeArrow.style.top = `${py.toFixed(0)}px`;
-    this.edgeArrow.innerHTML = `<span class="sr-edge-arrow" style="transform:rotate(${angle.toFixed(1)}deg)"><svg viewBox="0 0 24 24"><path d="M22 12 L5 3 L9.5 12 L5 21 Z" fill="currentColor"/></svg></span><span class="sr-edge-dist">${distStr}</span>`;
+    setHtml(this.edgeArrow, `<span class="sr-edge-arrow" style="transform:rotate(${angle.toFixed(1)}deg)"><svg viewBox="0 0 24 24"><path d="M22 12 L5 3 L9.5 12 L5 21 Z" fill="currentColor"/></svg></span><span class="sr-edge-dist">${distStr}</span>`);
   }
 
   private injectStyles(): void {
@@ -1005,6 +856,7 @@ export class GameHUD {
       .sr-banner-head { padding: 7px 12px 6px; background: #e0173f; color: #fff; font: italic 900 17px/1 var(--hh-display); letter-spacing: 0.06em; text-shadow: 2px 2px 0 #5c0718; }
       .sr-banner-tail { padding: 7px 12px 6px; background: #160b24; color: var(--hh-gold); font: 700 14px/1.15 var(--hh-label); letter-spacing: 0.12em; display: flex; align-items: center; }
       .sr-edge { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; color: var(--hh-pink); }
+      .sr-edge-pin { transform: translate(-50%, -100%); flex-direction: column-reverse; } .sr-edge-name { color: var(--hh-gold); text-transform: uppercase; } .sr-edge-pin .sr-edge-dist { font-size: 14px; padding: 4px 7px 3px; } .sr-edge-pin .sr-edge-arrow { color: var(--hh-gold); width: 44px; height: 44px; filter: drop-shadow(0 0 0 #160b24) drop-shadow(0 0 2px #160b24) drop-shadow(0 0 6px rgba(255,210,63,0.9)) drop-shadow(2px 2px 0 #160b24); } .sr-edge-pin .sr-edge-dist { border-left-color: var(--hh-gold); }
       .sr-edge-arrow { display: block; width: 38px; height: 38px; filter: drop-shadow(0 0 4px rgba(255,79,154,0.95)) drop-shadow(2px 2px 0 #160b24); animation: sr-pulse 1s ease-in-out infinite; }
       .sr-edge-arrow svg { display: block; width: 100%; height: 100%; }
       .sr-edge-dist { white-space: nowrap; font: 700 12px/1 var(--hh-label); letter-spacing: 0.08em; color: #fff; background: rgba(22,11,36,0.92); border-left: 3px solid var(--hh-pink); padding: 3px 5px 2px; }
@@ -1090,10 +942,6 @@ export class GameHUD {
       .sr-fill-green { background: linear-gradient(90deg, #1fbf85, #4ff0b0); }
       .sr-modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: auto; background: rgba(17, 10, 31, 0.97); border: 1px solid #05020a; border-top: 4px solid var(--hh-gold); border-radius: 0; padding: 14px 16px; box-shadow: 6px 6px 0 rgba(5,2,10,0.6), 0 18px 50px rgba(0,0,0,0.5); }
       .sr-modal-head { display: flex; justify-content: space-between; align-items: center; font: 700 13px/1.2 var(--hh-label); color: var(--hh-gold); margin-bottom: 10px; letter-spacing: 0.1em; }
-      .sr-map-modal { width: 716px; }
-      .sr-map-glance { opacity: 0.82; pointer-events: none; }
-      .sr-map-canvas { width: 100%; height: auto; border: 2px solid #8c7a5b; cursor: crosshair; display: block; }
-      .sr-map-legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 11.5px; color: #cbd5e1; }
       .sr-phone-modal { width: 430px; border-top-color: var(--hh-mint); }
       .sr-phone-screen { background: #0f2419; border: 1px solid #10b981; padding: 8px 10px; font-family: var(--hh-mono); font-size: 11px; color: #6ee7b7; margin-bottom: 10px; }
       .sr-phone-actions { display: flex; flex-direction: column; gap: 6px; }
