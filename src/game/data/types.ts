@@ -390,6 +390,10 @@ export interface AgentState {
   health: number;
   alive: boolean;
   shootCooldown: number;
+  /** Holding aim (right mouse) on foot: tighter camera, slower walk, gun raised */
+  aiming?: boolean;
+  /** Standing on a surface (false mid-jump or falling) */
+  grounded?: boolean;
   botState?: 'patrol' | 'chase' | 'flee' | 'return_safe' | 'police_pursuit' | 'freight_route' | 'raid';
   botPath?: string[];
   botHostileToLocal?: boolean;
@@ -484,9 +488,31 @@ export interface PlayerInput {
   trade: boolean;
   toggleMask: boolean;
   fireSidearm: boolean;
+  /** Jump on foot (Space) */
+  jump: boolean;
+  /** Aim on foot (hold right mouse) */
+  aim: boolean;
+  /**
+   * Where the player is aiming: the camera position and its centre-of-screen direction (unit vector). Shots land
+   * where the crosshair points. Null (headless harness) aims along the agent's yaw and pitch instead.
+   */
+  aimOrigin: Vec3 | null;
+  aimDir: Vec3 | null;
   recover: boolean;
   lockCar: boolean;
   selectSlot: number | null;
+}
+
+/** One pistol shot (or dry-fire click) for the renderer to play back: tracer, muzzle flash, impact, sound. */
+export interface ShotEvent {
+  seq: number;
+  shooterId: string;
+  kind: 'shot' | 'dry';
+  from: Vec3;
+  to: Vec3;
+  hit: 'agent' | 'vehicle' | 'world' | 'none';
+  targetId: string | null;
+  killed: boolean;
 }
 
 export type DebugTargetId =

@@ -1,3 +1,4 @@
+import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
 
 /**
@@ -169,6 +170,100 @@ const scenarios: Scenario[] = [
       const before = h.sim.career.dirtyCash;
       h.press('interact');
       expect(h.sim.career.dirtyCash === before + 5000, `hideout banked ${h.sim.career.dirtyCash - before}`);
+    },
+  },
+  {
+    name: 'on foot: D strafes right, movement eases in, Space jumps and lands',
+    run: (h) => {
+      h.press('enter_exit');
+      h.hold({ throttle: 1 }, 1.5); // step clear of the sedan
+      h.wait(0.5);
+      const me = h.sim.getLocalAgent();
+      // Easing: one tick of W is well short of full walking speed.
+      h.hold({ throttle: 1 }, 1 / 60);
+      const v1 = Math.hypot(me.vel.x, me.vel.z);
+      expect(v1 > 0.1 && v1 < 2, `first-tick speed should ease in, got ${v1.toFixed(2)} m/s`);
+      h.wait(0.5);
+      // D = +strafe = the player's right-hand side, (-cos yaw, sin yaw) for forward (sin yaw, cos yaw).
+      const start = { ...me.pos };
+      h.hold({ strafe: 1 }, 0.6);
+      const moved = (me.pos.x - start.x) * -Math.cos(me.yaw) + (me.pos.z - start.z) * Math.sin(me.yaw);
+      expect(moved > 1.5, `D should strafe right, moved ${moved.toFixed(2)} m along the right-hand side`);
+      h.wait(0.5);
+      const ground = me.pos.y;
+      const grounded = () => me.grounded; // read fresh: the sim changes it between checks
+      h.press('jump'); // 1 tick + 0.1 s
+      expect(me.pos.y > ground + 0.4 && grounded() === false, `Space should jump (y ${me.pos.y.toFixed(2)} vs ground ${ground.toFixed(2)})`);
+      h.wait(1.2);
+      expect(Math.abs(me.pos.y - ground) < 0.06 && grounded() === true, `should land again (y ${me.pos.y.toFixed(2)})`);
+    },
+  },
+  {
+    name: 'pistol: hits the target under the crosshair, walls stop bullets, click draws the gun',
+    run: (h) => {
+      const s = h.sim;
+      h.press('enter_exit');
+      h.hold({ throttle: 1 }, 1.5);
+      h.wait(0.5);
+      const me = s.getLocalAgent();
+      const fwd = { x: Math.sin(me.yaw), z: Math.cos(me.yaw) };
+      // Setup: pull a bot out of traffic and stand it 10 m in front of the player.
+      const bot = s.agents.find((a) => a.isBot && !a.isPolice && a.alive);
+      expect(bot, 'no bot to use as a target');
+      const car = s.vehicles.find((v) => v.driverId === bot.id);
+      if (car) car.driverId = null;
+      bot.vehicleId = null;
+      bot.pos = { x: me.pos.x + fwd.x * 10, y: me.pos.y, z: me.pos.z + fwd.z * 10 };
+      bot.health = 100;
+      const gun = s.items.find((i) => i.kind === 'sidearm' && i.holderId === me.id);
+      expect(gun, 'player should hold the starter sidearm');
+      const lastShot = () => s.shotEvents[s.shotEvents.length - 1];
+
+      // 1. Crosshair aim: a camera ray from behind/above the player's shoulder onto the bot's chest.
+      const cam = { x: me.pos.x - fwd.x * 2.5 + fwd.z * 0.85, y: me.pos.y + 1.8, z: me.pos.z - fwd.z * 2.5 - fwd.x * 0.85 };
+      const chest = { x: bot.pos.x, y: bot.pos.y + 1.2, z: bot.pos.z };
+      const d = { x: chest.x - cam.x, y: chest.y - cam.y, z: chest.z - cam.z };
+      const n = Math.hypot(d.x, d.y, d.z);
+      const ammo = gun.ammo ?? 0;
+      s.step({ ...createEmptyPlayerInput(), fireSidearm: true, aimOrigin: cam, aimDir: { x: d.x / n, y: d.y / n, z: d.z / n } }, 1 / 60);
+      h.wait(0.1);
+      expect(lastShot()?.kind === 'shot' && lastShot().hit === 'agent' && lastShot().targetId === bot.id, `aimed shot should hit the bot: ${JSON.stringify(lastShot())}`);
+      expect(bot.health === 62 && gun.ammo === ammo - 1, `bot health ${bot.health}, ammo ${gun.ammo}`);
+
+      // 2. A miss: aiming 90 degrees away hits nothing near the bot.
+      h.wait(0.4);
+      h.hold({ turnDeg: 90 }, 0.3);
+      h.press('fire');
+      expect(lastShot().hit !== 'agent' && bot.health === 62, `shot to the side must not hit the bot (${lastShot().hit})`);
+
+      // 3. Walls stop bullets: player and bot on opposite sides of a building.
+      const wall = s.staticColliders
+        .filter((b) => !b.isBarricade && b.maxY > 4 && b.maxX - b.minX > 6 && b.maxZ - b.minZ > 6)
+        .sort((a, b) => Math.hypot((a.minX + a.maxX) / 2 - me.pos.x, (a.minZ + a.maxZ) / 2 - me.pos.z) - Math.hypot((b.minX + b.maxX) / 2 - me.pos.x, (b.minZ + b.maxZ) / 2 - me.pos.z))[0];
+      expect(wall, 'no building to test against');
+      const cx = (wall.minX + wall.maxX) / 2;
+      me.pos = { x: cx, y: 0, z: wall.minZ - 3 };
+      me.vel = { x: 0, y: 0, z: 0 };
+      me.yaw = 0; // facing +Z, into the building
+      me.pitch = 0;
+      bot.pos = { x: cx, y: 0, z: wall.maxZ + 3 };
+      h.wait(0.4);
+      h.press('fire');
+      expect(lastShot().hit === 'world' && bot.health === 62, `the wall should stop the bullet (hit ${lastShot().hit}, bot ${bot.health} HP)`);
+
+      // 4. Clicking with empty hands draws the pistol instead of firing.
+      h.wait(0.4);
+      h.press('slot_2');
+      const shots = s.shotEvents.length;
+      const ammoBefore = gun.ammo;
+      h.press('fire');
+      expect(me.activeSlot === 0 && gun.ammo === ammoBefore && s.shotEvents.length === shots, 'fire with an empty hand should draw the pistol, not shoot');
+
+      // 5. Empty magazine: a dry click, no shot.
+      gun.ammo = 0;
+      h.wait(0.4);
+      h.press('fire');
+      expect(lastShot().kind === 'dry', 'empty pistol should dry-fire');
     },
   },
 ];

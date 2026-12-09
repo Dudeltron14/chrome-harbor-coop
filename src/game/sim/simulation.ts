@@ -3,6 +3,7 @@ import { GANGS, PLAYER_CREW_COLORS, RACK_CATALOG, UTILITY_TOOL_SHOP } from '../d
 import type {
   ActiveHeistProgress,
   AgentState,
+  ShotEvent,
   CareerEconomyState,
   CityConfig,
   GangId,
@@ -38,6 +39,7 @@ import {
   pushAgentOutOfVehicles,
   tryToggleEnterExitVehicle,
 } from './agentPhysics';
+import { castRay } from './ballistics';
 import { computeBotVehicleInput } from './botAI';
 import {
   cashInCarriedItems,
@@ -84,11 +86,16 @@ export interface SimSnapshot {
   peerCount: number;
   isHost: boolean;
   wsConnected: boolean;
+  shotEvents: ShotEvent[];
 }
 
 const HIDEOUT_BAY_ID = 'bldg_hideout_bay1';
 const FENCE_ID = 'bldg_fence';
 const LOCAL_AGENT_ID = 'local_runner';
+/** 9mm sidearm: seconds between shots, damage per hit (bots have 100 HP), max range in metres */
+const SIDEARM_COOLDOWN_SEC = 0.3;
+const SIDEARM_DAMAGE = 38;
+const SIDEARM_RANGE = 90;
 const CHOP_SHOP_COOLDOWN_SEC = 90;
 /** Chop shop is a small side payout: stolen cars are easy to come by. */
 const CHOP_PAY_CLEAN = 150;
@@ -118,6 +125,12 @@ export class GameSimulation {
   public items: ItemEntity[] = [];
   public activeHeist: ActiveHeistProgress | null = null;
   public elapsedSec = 0;
+  /** Recent pistol shots (newest last, capped) for the renderer: tracer, muzzle flash, impact, sound */
+  public shotEvents: ShotEvent[] = [];
+  private shotSeq = 0;
+  /** A click that lands during the pistol's cooldown still fires once the cooldown ends (seconds left) */
+  private fireBufferSec = 0;
+  private fireBufferInput: { origin: PlayerInput['aimOrigin']; dir: PlayerInput['aimDir'] } | null = null;
 
   private triggeredSecrets: Set<string> = new Set();
   private heistCooldowns: Map<string, number> = new Map();
@@ -702,9 +715,17 @@ export class GameSimulation {
       this.handleLocalHandOff(local);
     }
 
-    if (input.fireSidearm && !local.vehicleId) {
-      this.handleFireSidearm(local);
+    if (local.vehicleId) {
+      this.fireBufferSec = 0;
+    } else if (input.fireSidearm) {
+      this.fireBufferSec = 0.18;
+      this.fireBufferInput = { origin: input.aimOrigin, dir: input.aimDir };
     }
+    if (this.fireBufferSec > 0 && local.shootCooldown <= 0 && this.fireBufferInput) {
+      this.fireBufferSec = 0;
+      this.handleFireSidearm(local, this.fireBufferInput.origin, this.fireBufferInput.dir);
+    }
+    this.fireBufferSec = Math.max(0, this.fireBufferSec - dt);
     if (local.shootCooldown > 0) local.shootCooldown = Math.max(0, local.shootCooldown - dt);
 
     // 2. Step all vehicles
@@ -894,46 +915,91 @@ export class GameSimulation {
     );
   }
 
-  private handleFireSidearm(local: AgentState): void {
+  /**
+   * One pistol shot. The aim ray (camera through the crosshair, or the agent's own yaw/pitch for the headless
+   * harness) finds the point under the crosshair; the bullet then flies from the muzzle to that point, so a
+   * wall or car between the gun and the target still stops it. Clicking without the pistol in hand draws it
+   * from another slot instead of firing.
+   */
+  private handleFireSidearm(local: AgentState, aimOrigin: PlayerInput['aimOrigin'], aimDir: PlayerInput['aimDir']): void {
     const held = getActiveItem(local, this.items);
-    if (!held || held.kind !== 'sidearm') return;
+    if (!held || held.kind !== 'sidearm') {
+      const gunSlot = local.slots.findIndex((id) => id !== null && this.items.find((i) => i.id === id)?.kind === 'sidearm');
+      if (gunSlot >= 0) {
+        local.activeSlot = gunSlot;
+        local.shootCooldown = 0.25; // draw time
+        this.sandbox.pushEvent('Drew the 9mm Sidearm.', 'info');
+      } else {
+        local.shootCooldown = 0.6;
+        this.sandbox.pushEvent('No gun in hand. Buy a 9mm at the Hideout Terminal [U].', 'info');
+      }
+      return;
+    }
     if (local.shootCooldown > 0) return;
+
+    const fx = Math.sin(local.yaw);
+    const fz = Math.cos(local.yaw);
+    // Gun hand: in front of the right shoulder (right-hand side is (-cos yaw, sin yaw), see stepAgentOnFoot)
+    const muzzle = { x: local.pos.x + fx * 0.62 - Math.cos(local.yaw) * 0.22, y: local.pos.y + 1.42, z: local.pos.z + fz * 0.62 + Math.sin(local.yaw) * 0.22 };
+
     if ((held.ammo ?? 0) <= 0) {
-      this.sandbox.pushEvent('Click! 9mm Pistol magazine empty.', 'alert');
+      local.shootCooldown = 0.3;
+      this.sandbox.pushEvent('Click! 9mm magazine empty. Refill at the Hideout Terminal [U].', 'alert');
+      this.pushShotEvent({ shooterId: local.id, kind: 'dry', from: muzzle, to: muzzle, hit: 'none', targetId: null, killed: false });
       return;
     }
 
     held.ammo = (held.ammo ?? 1) - 1;
-    local.shootCooldown = 0.34;
-    // Recoil kick
-    local.pitch = Math.min(0.65, local.pitch + 0.055);
+    local.shootCooldown = SIDEARM_COOLDOWN_SEC;
 
-    // Hitscan ray in agent facing direction (max 34m)
-    const fx = Math.sin(local.yaw);
-    const fz = Math.cos(local.yaw);
-    let hitTarget: AgentState | null = null;
-    let bestD = 34;
-    for (const a of this.agents) {
-      if (a.id === local.id || !a.alive) continue;
-      const dx = a.pos.x - local.pos.x;
-      const dz = a.pos.z - local.pos.z;
-      const proj = dx * fx + dz * fz;
-      if (proj < 0.8 || proj > bestD) continue;
-      const perp = Math.abs(dx * fz - dz * fx);
-      if (perp < 1.35) {
-        bestD = proj;
-        hitTarget = a;
-      }
+    const barricades = buildBridgeBarricadeColliders(this.city, this.career.blockedBridgeIds);
+    const rayWorld = {
+      colliders: barricades.length > 0 ? [...this.staticColliders, ...barricades] : this.staticColliders,
+      vehicles: this.vehicles,
+      agents: this.agents,
+      ignoreAgentId: local.id,
+    };
+
+    // 1. What is under the crosshair?
+    let origin = aimOrigin;
+    let dir = aimDir;
+    let minDist = 0;
+    if (!origin || !dir || !Number.isFinite(dir.x + dir.y + dir.z + origin.x + origin.y + origin.z)) {
+      const cp = Math.cos(local.pitch);
+      origin = { x: local.pos.x, y: local.pos.y + 1.55, z: local.pos.z };
+      dir = { x: fx * cp, y: Math.sin(local.pitch), z: fz * cp };
+    } else {
+      const n = Math.hypot(dir.x, dir.y, dir.z) || 1;
+      dir = { x: dir.x / n, y: dir.y / n, z: dir.z / n };
+      // The camera sits behind the player: ignore anything between the lens and the player's body.
+      minDist = Math.max(0, (local.pos.x - origin.x) * dir.x + (local.pos.y + 1.4 - origin.y) * dir.y + (local.pos.z - origin.z) * dir.z);
     }
+    const aimHit = castRay(rayWorld, origin, dir, SIDEARM_RANGE + minDist, minDist);
 
+    // 2. The bullet: muzzle -> aim point. Aiming behind the player (camera pointed back at them) fires straight ahead.
+    let bx = aimHit.point.x - muzzle.x;
+    let by = aimHit.point.y - muzzle.y;
+    let bz = aimHit.point.z - muzzle.z;
+    if (bx * fx + bz * fz < 0.2) {
+      bx = fx;
+      by = 0;
+      bz = fz;
+    }
+    const blen = Math.hypot(bx, by, bz) || 1;
+    const bdir = { x: bx / blen, y: by / blen, z: bz / blen };
+    const hit = castRay(rayWorld, muzzle, bdir, Math.min(SIDEARM_RANGE, aimHit.kind === 'none' ? SIDEARM_RANGE : blen + 0.05));
+
+    const hitTarget = hit.kind === 'agent' ? hit.agent : null;
+    let killed = false;
     if (hitTarget) {
-      hitTarget.health = Math.max(0, hitTarget.health - 38);
+      hitTarget.health = Math.max(0, hitTarget.health - SIDEARM_DAMAGE);
       hitTarget.botHostileToLocal = true;
       if (hitTarget.health <= 0) {
+        killed = true;
         hitTarget.alive = false;
         // Detach dead driver from their vehicle so it doesn't permanently lock!
         if (hitTarget.vehicleId) {
-          const deadCar = this.vehicles.find((v) => v.id === hitTarget!.vehicleId);
+          const deadCar = this.vehicles.find((v) => v.id === hitTarget.vehicleId);
           if (deadCar && deadCar.driverId === hitTarget.id) deadCar.driverId = null;
           hitTarget.vehicleId = null;
         }
@@ -945,13 +1011,25 @@ export class GameSimulation {
       } else {
         this.sandbox.pushEvent(`SHOT HIT ${hitTarget.name} (${Math.round(hitTarget.health)} HP)`, 'gold');
       }
-    } else {
-      this.sandbox.pushEvent(`Fired 9mm Pistol (${held.ammo} rounds left).`, 'info');
     }
+    this.pushShotEvent({
+      shooterId: local.id,
+      kind: 'shot',
+      from: muzzle,
+      to: hit.point,
+      hit: hit.kind,
+      targetId: hitTarget?.id ?? hit.vehicle?.id ?? null,
+      killed,
+    });
 
     if (!isInOutskirts(this.city, local.pos.z)) {
       this.addHeat(2, 'Gunfire reported in public district!');
     }
+  }
+
+  private pushShotEvent(ev: Omit<ShotEvent, 'seq'>): void {
+    this.shotEvents.push({ ...ev, seq: ++this.shotSeq });
+    if (this.shotEvents.length > 16) this.shotEvents.shift();
   }
 
   private handleLocalInteract(local: AgentState): void {
@@ -1506,6 +1584,7 @@ export class GameSimulation {
       peerCount: this.roomSync.peers.size + 1,
       isHost: this.roomSync.isHost,
       wsConnected: this.roomSync.wsConnected,
+      shotEvents: this.shotEvents,
     };
   }
 
