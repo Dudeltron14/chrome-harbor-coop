@@ -146,3 +146,24 @@ This document records every locked design decision made for **Harbor Heat '86** 
   - Make one player's browser the host over a relay (rejected: the world ends when the host leaves, and the host is easy to spoof).
   - Run everything on the server, players' own vehicles included (rejected for now: driving would need client-side prediction to feel good).
   - Rooms with a fresh join code per session, like *Clutch Up* (rejected: the town would reset each session).
+
+---
+
+## ADR-016: Map Rebuild & Site/Placement
+- **Status:** Proposed
+- **Decision:** Rebuild Harbor City from hand-authored terrain, roads, blocks and landmarks. Expand parameterized building archetypes deterministically into meshes, colliders, Sites and validation data. Bind gameplay features explicitly to named nodes on Sites. Migrate the current map first, preserving feature locations and behavior. Prototype block scale and one complete vertical route together. See [Map Spec](MAP_SPEC.md).
+- **Rationale:** Explicit placement keeps game systems portable between layouts. Testing streets and elevated routes together lets the player experience determine their scale.
+
+---
+
+## ADR-017: Cash-Out Ladder
+- **Status:** Proposed
+- **Decision:** Provide Sites for local cash-outs at the pawn shop and fence van stops, a mid-range cash-out at the container port berth, and long-range cash-outs via the airstrip and hangars. Later issues define buyers, schedules and off-map flights.
+- **Rationale:** Each distance gives players a different trip through the city. Individual income paths remain self-contained.
+
+---
+
+## ADR-018: Hideout Areas & Raids
+- **Status:** Proposed
+- **Decision:** Give each player an individual starter garage and offer neighbouring units in upgrade areas. Author gates, chokepoints, cover and rooftop overwatch for defensive play. Implement raid behavior in a later issue.
+- **Rationale:** Friends can settle next door while owning their own space. The layouts give each area a distinct set of approaches and defensive positions.

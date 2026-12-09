@@ -2,6 +2,9 @@ import { CameraRig } from '../render/cameraRig';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
 import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
+import { CITY_CONFIG } from '../data/cityConfig';
+import { GameSimulation } from '../sim/simulation';
+import { validateCitySpatialInvariants } from '../sim/spatialValidator';
 import { RACK_CATALOG } from '../data/itemConfig';
 
 /**
@@ -36,6 +39,60 @@ interface Scenario {
 }
 
 const scenarios: Scenario[] = [
+  {
+    name: 'placements: spatial validation rejects blocked and disconnected entries',
+    run: (h) => {
+      const city = h.sim.city;
+      const blocked = validateCitySpatialInvariants({
+        ...city,
+        props: [...city.props, {
+          id: 'fence_approach_obstruction', kind: 'crate', width: 2, depth: 2, height: 2, color: 0, solid: true,
+          ...city.sites.find((site) => site.id === city.placements.fence.siteId)!.nodes.front_entry,
+        }],
+      });
+      expect(blocked.issues.some(({ code }) => code === 'SITE_ENTRY_BLOCKED'), 'should reject a crate in the entrance');
+      const disconnected = validateCitySpatialInvariants({
+        ...city,
+        roadGraph: city.roadGraph.map((node) => ({ ...node, neighbors: [] })),
+      });
+      expect(disconnected.issues.some(({ code }) => code === 'SITE_ENTRY_UNREACHABLE'), 'should reject a disconnected entrance');
+    },
+  },
+  {
+    name: 'placements: spatial validation rejects missing Sites and nodes',
+    run: (h) => {
+      const city = h.sim.city;
+      const report = validateCitySpatialInvariants({
+        ...city,
+        placements: {
+          ...city.placements,
+          fence: { ...city.placements.fence, nodeId: 'missing_node' },
+          spawn_police_1: { ...city.placements.spawn_police_1, siteId: 'missing_site' },
+        },
+      });
+      expect(!report.passed, 'invalid placements should fail spatial validation');
+      const invalidFeatures = report.issues.filter((issue) => issue.code === 'INVALID_PLACEMENT').map((issue) => issue.entityId);
+      expect(invalidFeatures.includes('fence') && invalidFeatures.includes('spawn_police_1'), 'report should identify both invalid placements');
+    },
+  },
+  {
+    name: 'placements: the simulation resolves features against the running map',
+    run: () => {
+      const base = CITY_CONFIG;
+      const source = base.sites.find((site) => site.id === base.placements.litter_waterfront.siteId)!.nodes.pickup;
+      const moved = { ...source, x: source.x + 3, z: source.z - 2 };
+      const city = {
+        ...base,
+        sites: [...base.sites, { id: 'scenario_litter_site', district: 'Scenario', tierHint: 'exterior' as const, nodes: { pickup: moved } }],
+        placements: { ...base.placements, litter_waterfront: { siteId: 'scenario_litter_site', nodeId: 'pickup' } },
+      };
+      const sim = new GameSimulation('scenario-running-map', undefined, city);
+      const bags = sim.items.filter((item) => item.kind === 'garbage_bag');
+      const at = (p: { x: number; z: number }) => bags.some((bag) => Math.hypot(bag.pos.x - p.x, bag.pos.z - p.z) < 0.01);
+      expect(at(moved), 'litter should spawn at the running map\'s placement');
+      expect(!at(source), 'litter should not fall back to the default Site');
+    },
+  },
   {
     name: 'boot: fresh career, spatial OK, starter kit',
     run: (h) => {
@@ -522,16 +579,16 @@ const scenarios: Scenario[] = [
   {
     name: 'pistol: steep shots from above hit through the top of the head; straight-down shots too',
     run: (h) => {
-      const bot = { ...h.sim.agents.find((a) => a.isBot)!, id: 'cap_test_bot', alive: true, vehicleId: null, pos: { x: 2.5, y: 0, z: 0 } };
+      const bot = { ...h.sim.agents.find((a) => a.isBot)!, id: 'cap_test_bot', alive: true, vehicleId: null, pos: { x: 2.5, y: 0, z: 0 } }; // synthetic fixture
       const world = { colliders: [], vehicles: [], agents: [bot], ignoreAgentId: null };
       // From a deck 10 m up, 2.5 m out: the ray meets the body's side only above head height, so it must
       // enter through the top cap.
       const from = { x: 0, y: 10, z: 0 };
-      const d = { x: 2.5, y: 1.6 - 10, z: 0 };
+      const d = { x: 2.5, y: 1.6 - 10, z: 0 }; // synthetic fixture
       const n = Math.hypot(d.x, d.y, d.z);
       const hit = castRay(world, from, { x: d.x / n, y: d.y / n, z: d.z / n }, 50);
       expect(hit.kind === 'agent' && Math.abs(hit.point.y - 1.8) < 0.01, `steep shot should enter the top of the head (hit ${hit.kind} at y ${hit.point.y.toFixed(2)})`);
-      const down = castRay(world, { x: 2.5, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 50);
+      const down = castRay(world, { x: 2.5, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 50); // synthetic fixture
       expect(down.kind === 'agent', `straight-down shot onto the head should hit (hit ${down.kind})`);
     },
   },
@@ -588,7 +645,7 @@ const scenarios: Scenario[] = [
       const world = { getColliders: () => [], getVehicles: () => vehicles, groundAt: () => 0 };
       const me = { ...h.sim.getLocalAgent(), pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, vehicleId: null, insideBuildingId: null, pitch: 0, yaw: Math.PI };
       // Facing -Z, the right-hand side is +X. A sedan parks 1.9 m to the right, alongside.
-      const car = { ...base, id: 'cam_test_car', driverId: null, pos: { x: 1.9, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0 };
+      const car = { ...base, id: 'cam_test_car', driverId: null, pos: { x: 1.9, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0 }; // synthetic fixture
       const settle = (rig: CameraRig, agent: typeof me, frames: number) => {
         for (let i = 0; i < frames; i++) rig.update(agent, null, base, 1 / 60);
       };
@@ -600,10 +657,10 @@ const scenarios: Scenario[] = [
       const normalPosition = free.camera.position.clone();
       const normalRotation = free.camera.quaternion.clone();
       const truck = { ...car, archetype: 'truck' as const, ownerId: me.id, yaw: Math.PI };
-      vehicles.push({ ...truck, trunkOpen: true, pos: { x: 0, y: 0, z: -7 } });
+      vehicles.push({ ...truck, trunkOpen: true, pos: { x: 0, y: 0, z: -7 } }); // synthetic fixture
       settle(free, { ...me, aiming: false }, 120);
       expect(free.camera.position.distanceTo(normalPosition) < 0.2 && free.camera.quaternion.angleTo(normalRotation) < 0.03, 'an open truck ahead should preserve the walking view until the player reaches it');
-      vehicles[0] = { ...truck, trunkOpen: false, pos: { x: 0, y: 0, z: -4.45 } };
+      vehicles[0] = { ...truck, trunkOpen: false, pos: { x: 0, y: 0, z: -4.45 } }; // synthetic fixture
       settle(free, { ...me, aiming: false }, 120);
       expect(free.camera.position.distanceTo(normalPosition) < 0.2, 'a closed truck should preserve the walking view up close');
       expect(!free.occludingVehicleIds.has(car.id), 'the truck ahead should stay visible');
