@@ -502,6 +502,16 @@ const scenarios: Scenario[] = [
       expect(launderAtFront(warm, city, 'front_laundromat', () => 0.2).raided === true && warm.activeRaid?.frontId === 'front_laundromat', 'heat 2 at 12% per level: a 0.2 roll should bring a raid');
       const lucky = { ...c, heat: 1 };
       expect(launderAtFront(lucky, city, 'front_laundromat', () => 0.2).raided === false, 'heat 1 at 12%: a 0.2 roll should pass');
+      // a raid nobody holds goes through the books: the drop's clean cash leaves the Bank and the counter shuts
+      const live = h.sim.career;
+      Object.assign(live, { ownedFrontIds: ['front_laundromat'], launderedTodayByFront: {}, activeRaid: null, dirtyCash: 4000, bankCash: 0, heat: 2 });
+      const drop = launderAtFront(live, city, 'front_laundromat', () => 0);
+      const stake = Math.round(4000 * city.frontBusinesses.find((f) => f.id === 'front_laundromat')!.launderRate);
+      expect(drop.raided === true && live.bankCash === stake, `forced raid on a $4,000 drop: bank ${live.bankCash}`);
+      h.wait(60); // far from the front (at the hideout), so nobody holds it
+      const bankAfter = () => live.bankCash;
+      expect(live.activeRaid === null && bankAfter() === 0, `an unheld raid should seize the drop's $${stake} from the Bank, bank ${bankAfter()}`);
+      expect(live.launderedTodayByFront.front_laundromat === FRONT_DAILY_LAUNDER_CAP, 'the counter should be shut for the day');
     },
   },
   {

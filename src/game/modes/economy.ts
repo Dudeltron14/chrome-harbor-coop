@@ -208,10 +208,18 @@ export function tickCareerEconomy(
   if (state.activeRaid && state.activeRaid.active) {
     state.activeRaid.timeRemainingSec -= dt;
     if (state.activeRaid.timeRemainingSec <= 0) {
+      const raid = state.activeRaid;
       const loss = Math.min(state.dirtyCash, 4500);
       state.dirtyCash -= loss;
-      pushEvent(`RAID COMPLETED at ${state.activeRaid.frontName}! Seized $${loss.toLocaleString()} Dirty Cash.`, 'alert');
+      // A raid brought on by a laundering drop goes through the front's books: the drop's clean cash is seized
+      // from the Bank and the counter is shut for the rest of the day.
+      const books = Math.min(raid.stakeClean ?? 0, state.bankCash);
+      state.bankCash -= books;
+      if (raid.stakeClean !== undefined) state.launderedTodayByFront[raid.frontId] = FRONT_DAILY_LAUNDER_CAP;
+      const seized = [loss > 0 ? `$${loss.toLocaleString()} Dirty Cash` : '', books > 0 ? `$${books.toLocaleString()} laundered cash from the Bank` : ''].filter(Boolean);
+      pushEvent(`RAID COMPLETED at ${raid.frontName}! Seized ${seized.length ? seized.join(' and ') : 'nothing'}${raid.stakeClean !== undefined ? ' · counter shut for today' : ''}.`, 'alert');
       state.activeRaid = null;
+      saveCareerToStorage(state);
     }
   } else if (state.ownedFrontIds.length > 0 && state.heat >= 3 && !inOutskirts && Math.random() < dt * 0.012) {
     const frontId = state.ownedFrontIds[Math.floor(Math.random() * state.ownedFrontIds.length)];
@@ -417,7 +425,7 @@ export function launderAtFront(
   state.launderedTodayByFront[frontId] = done + amount;
   let raided = false;
   if (state.heat > 0 && !state.activeRaid && roll() < front.raidRiskPerDrop * state.heat) {
-    state.activeRaid = { frontId: front.id, frontName: front.name, x: front.x, z: front.z, timeRemainingSec: 55, active: true };
+    state.activeRaid = { frontId: front.id, frontName: front.name, x: front.x, z: front.z, timeRemainingSec: 55, active: true, stakeClean: cleanOut };
     raided = true;
   }
   saveCareerToStorage(state);
@@ -425,7 +433,7 @@ export function launderAtFront(
   return {
     ok: true,
     raided,
-    msg: `Laundered $${amount.toLocaleString()} Dirty -> +$${cleanOut.toLocaleString()} Clean to the Bank (${Math.round(front.launderRate * 100)}%) · $${left.toLocaleString()} left today${raided ? ' · THE COPS NOTICED: RAID INCOMING' : ''}`,
+    msg: `Laundered $${amount.toLocaleString()} Dirty -> +$${cleanOut.toLocaleString()} Clean to the Bank (${Math.round(front.launderRate * 100)}%) · $${left.toLocaleString()} left today${raided ? ` · THE COPS NOTICED: RAID INCOMING. Hold the front or lose the $${cleanOut.toLocaleString()}` : ''}`,
   };
 }
 

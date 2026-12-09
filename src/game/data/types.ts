@@ -430,6 +430,8 @@ export interface ActiveRaidState {
   z: number;
   timeRemainingSec: number;
   active: boolean;
+  /** A raid brought on by a laundering drop: the clean cash that drop made, seized from the Bank if the raid succeeds */
+  stakeClean?: number;
 }
 
 export interface FreightJobState {
