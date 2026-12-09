@@ -1459,10 +1459,12 @@ export class GameSimulation {
       lv.trunkOpen = false;
       local.vehicleId = null;
       if (lv.isPersonalOwned && lv.ownerId === local.id) {
-        // each car already in the lot pushes the next one a bay further along the strip
-        const bay = this.vehicles.filter((v) => v.impounded).length;
+        // take the first bay along the strip that no car is standing in (impounded, or released but not yet collected)
         const lot = resolveCityPlacementVec3(this.city, 'impound_lot');
-        lv.pos = { x: lot.x, y: lot.y, z: lot.z + bay * IMPOUND_BAY_SPACING };
+        const bayZ = (bay: number) => lot.z + bay * IMPOUND_BAY_SPACING;
+        let bay = 0;
+        while (this.vehicles.some((v) => v !== lv && Math.hypot(v.pos.x - lot.x, v.pos.z - bayZ(bay)) < IMPOUND_BAY_SPACING / 2)) bay++;
+        lv.pos = { x: lot.x, y: lot.y, z: bayZ(bay) };
         lv.yaw = findPlacement(this.city.sites, this.city.placements.impound_lot)?.node.yaw ?? 0;
         lv.impounded = true;
         impounded = lv;
@@ -1698,7 +1700,6 @@ export class GameSimulation {
     return 'The pallet is still in your van · drive it onto the dock, or carry it here from the rear doors [E]';
   }
 
-  /** On foot at the Clearing House Bank's front door */
   /** On foot at the precinct front desk while one of your cars is in the impound lot */
   private impoundedCarAtCounter(local: AgentState): VehicleState | undefined {
     if (local.vehicleId || !this.city.placements.impound_counter) return undefined;
@@ -1706,6 +1707,7 @@ export class GameSimulation {
     return this.vehicles.find((v) => v.impounded && v.ownerId === local.id);
   }
 
+  /** On foot at the Clearing House Bank's front door */
   private atBankCounter(local: AgentState): boolean {
     if (local.vehicleId || !this.city.placements.bank_counter) return false;
     return distXZ(local.pos, resolveCityPlacementVec3(this.city, 'bank_counter')) < 3.5;

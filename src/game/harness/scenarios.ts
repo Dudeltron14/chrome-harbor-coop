@@ -586,6 +586,25 @@ const scenarios: Scenario[] = [
       arrived(h, car.id, { radius: 2.5 });
       h.press('enter_exit');
       expect(h.sim.getLocalVehicle()?.id === car.id, 'a released car can be driven away');
+
+      // #78 review: a second impounded car never lands on a car already standing in the lot
+      const gap = (a: { pos: { x: number; z: number } }, b: { pos: { x: number; z: number } }) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
+      const bust = () => (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
+      h.press('enter_exit'); // the released sedan stays in its bay, uncollected
+      const vanId = h.cheatGiveVehicle('van');
+      const van = h.sim.vehicles.find((v) => v.id === vanId)!;
+      arrived(h, van.id, { radius: 2.5 });
+      h.press('enter_exit');
+      c.heat = 1;
+      bust();
+      expect(van.impounded && gap(van, car) > 5, `the van should take a free bay, ${gap(van, car).toFixed(1)} m from the sedan`);
+      // drive the sedan off, get busted in it again: it must not land on the van
+      arrived(h, car.id, { radius: 2.5 });
+      h.press('enter_exit');
+      h.cheatTeleport(desk.x + 40, desk.z);
+      c.heat = 1;
+      bust();
+      expect(car.impounded && van.impounded && gap(car, van) > 5, `two impounded cars should not share a bay: ${gap(car, van).toFixed(1)} m apart`);
     },
   },
   {
