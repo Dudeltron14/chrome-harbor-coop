@@ -653,7 +653,7 @@ export function addOccludedSilhouette(rig: AgentRig): void {
  * Hands on the two sides of a bulk load held in front of the body, fingers in the pallet's fork pockets
  * (see BULK_CARRY_* in feedbackFx: shoulder -> hand is (0.23 out, -0.43 down, 0.36 forward)).
  */
-const BULK_ARM_PITCH = -0.7;
+const BULK_ARM_PITCH = -0.5;
 const BULK_ARM_SPREAD = 0.39;
 
 /**
@@ -675,7 +675,7 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
   rig.leftLeg.rotation.x = -swing;
   // bob twice per stride, lean slightly into the run
   rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving;
-  rig.body.rotation.x = bulkCarry ? -0.08 : 0.08 * moving * Math.min(1, speed / 6);
+  rig.body.rotation.x = bulkCarry ? -0.14 : 0.08 * moving * Math.min(1, speed / 6);
   // Under a heavy load the walk turns into a side-to-side waddle, so the weight reads at a glance.
   rig.body.rotation.z = bulkCarry ? Math.sin(a.walkPhase) * 0.07 * moving : 0;
   const holding = a.slots[a.activeSlot] !== null;

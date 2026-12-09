@@ -21,8 +21,8 @@ import type { CommandResponse, HarnessCommand } from '../commands';
  */
 
 let SLICE_SEC = 0.15; // sim seconds per rendered slice (1/60 in --fps60 mode)
-const W = 960;
-const H = 540;
+const W = 1280;
+const H = 720;
 
 async function launch(headed: boolean): Promise<Browser> {
   const opts = { headless: !headed, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };

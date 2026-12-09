@@ -24,7 +24,7 @@ import type { ItemRig, VehicleRig } from './entityMeshes';
 
 const MAX_PUFFS = 420;
 const PUFF_RANGE_SQ = 80 * 80;
-const PAYOUT_SHOW_SEC = 3.6;
+const PAYOUT_SHOW_SEC = 4.2;
 const PAYOUT_COUNT_SEC = 0.8;
 const TOAST_SEC = 1.9;
 const LOAD_TWEEN_SEC = 0.5;
@@ -33,11 +33,11 @@ const RING_LIFE_SEC = 0.55;
 const SLOT_FLASH_SEC = 0.9;
 const BILL_COUNT = 14;
 const WORLD_BILLS = 16;
-const DROP_SEC = 0.55;
+const DROP_SEC = 1.0;
 const DROP_STAY_SEC = 6;
 /** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
-const BULK_CARRY_FWD = 0.63;
-const BULK_CARRY_UP = 0.99;
+const BULK_CARRY_FWD = 0.54;
+const BULK_CARRY_UP = 0.93; // held low against the thighs, not up at the chest
 
 interface Tween {
   from: THREE.Vector3;
@@ -462,7 +462,7 @@ export class FeedbackFx {
   public pendingCash(simSec: number): { clean: number; dirty: number } {
     const p = this.payout;
     if (!p) return { clean: 0, dirty: 0 };
-    const land = simSec - p.t0 - 0.85; // burst + fly time of the bills (see updatePayout)
+    const land = simSec - p.t0 - PAYOUT_COUNT_SEC - 0.85; // count-up, then burst + fly time of the bills (see updatePayout)
     const left = land <= 0 ? 1 : land >= 0.5 ? 0 : 1 - easeOutCubic(land / 0.5);
     const pending = Math.round(p.amount * left);
     return p.dirty ? { clean: 0, dirty: pending } : { clean: pending, dirty: 0 };
@@ -515,7 +515,7 @@ export class FeedbackFx {
     const k = this.speedK;
     const u = this.speedPass.uniforms;
     const blur = Math.max(0, k - 0.3) / 0.7;
-    u.strength.value = 0.085 * blur * Math.sqrt(blur) + 0.05 * this.speedBoost;
+    u.strength.value = 0.05 * blur * Math.sqrt(blur) + 0.035 * this.speedBoost;
     u.streak.value = Math.min(1, Math.max(0, (k - 0.3) / 0.55)) + 0.4 * this.speedBoost;
     u.time.value = simSec * 1.4;
     u.aspect.value = aspect;
@@ -749,7 +749,6 @@ export class FeedbackFx {
     } else if (!memo.holderId && !memo.trunkId && item.holderId === localId) {
       this.tweens.set(item.id, { from: memo.world.clone(), t0: simSec, dur: PICKUP_TWEEN_SEC, arc: 0.3, thud: false });
       this.showToast({ tone: 'pickup', kicker: 'PICKED UP', main: short }, simSec);
-      this.spawnRing(memo.world, item.category === 'bulk' ? 1.1 : 0.6, simSec);
       playGameSfx('item_pickup');
     }
   }
@@ -960,8 +959,7 @@ export class FeedbackFx {
         d.zone = dropZoneNear(d.to);
         const b = this.tmp.copy(d.to);
         this.dustBurst(b.x, b.y - 0.1, b.z, 16, 1.6, 0.25, 0.9);
-        this.spawnRing(b.setY(d.to.y - 0.12), 2.6, simSec, 0.8, 0xffe08a, 1);
-        if (d.zone) this.spawnRing(this.tmp2.set(d.zone.x, d.zone.y, d.zone.z), d.zone.r * 1.25, simSec, 1.3, 0x4ff0b0, 0.8);
+        // no extra rings here: the drop zone already has its own, and stacked rings read as clutter
         this.flash = { at: d.to.clone(), t0: simSec };
         const car = d.vehId ? snap.vehicles.find((v) => v.id === d.vehId) : undefined;
         this.launchWorldBills(d.to, simSec, car ? car.vel : null);
@@ -1067,12 +1065,13 @@ export class FeedbackFx {
       // fan out sideways and down from behind the figure, alternating left/right
       const side = i % 2 === 0 ? -1 : 1;
       const fan = -0.6 + (Math.floor(i / 2) / (BILL_COUNT / 2 - 1)) * 1.1 + (Math.random() - 0.5) * 0.15;
-      const a = side > 0 ? fan : Math.PI - fan;
-      const sp = 950 + Math.random() * 450;
+      // a short fan up and to the right, toward the wallet, never back across the figure
+      const a = -0.25 - (fan + 0.6) * 0.55;
+      const sp = 380 + Math.random() * 220;
       b.vx = Math.cos(a) * sp;
       b.vy = Math.sin(a) * sp;
       b.spin = (Math.random() - 0.5) * 900;
-      b.delay = i * 0.02;
+      b.delay = PAYOUT_COUNT_SEC + i * 0.02; // the figure counts up clean first, then the bills peel off it
       b.el.className = `hh-bill ${isDirty ? 'hh-bill-dirty' : ''}`;
     });
     playGameSfx('payout_register');
@@ -1104,7 +1103,7 @@ export class FeedbackFx {
     let srcY = H * 0.24;
     if (amt) {
       const r = amt.getBoundingClientRect();
-      srcX = r.left - layerRect.left + r.width * 0.5;
+      srcX = r.right - layerRect.left - 10; // peel off the figure's trailing edge, toward the wallet
       srcY = r.top - layerRect.top + r.height * 0.5; // bursts out from behind the figure (bills sit under the toast)
     }
     let dstX = W - 90;
@@ -1143,7 +1142,7 @@ export class FeedbackFx {
     }
 
     // Wallet row pulse once the first bills land, and the amount pinned beside the figure it went into
-    const landT = age - (BURST + FLY);
+    const landT = age - (PAYOUT_COUNT_SEC + BURST + FLY);
     if (walletRow && landT > 0) {
       const pulse = landT < 0.9 ? Math.sin(Math.min(1, landT / 0.9) * Math.PI) : 0;
       const tint = p.dirty ? '255, 210, 63' : '79, 240, 176';

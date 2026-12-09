@@ -384,7 +384,7 @@ export class CameraRig {
     // A point on the bay floor a little inside the doors: the place the load goes.
     const bay = this.trunkBay.set(v.pos.x - fx * (hl - 0.9), v.pos.y + 0.75, v.pos.z - fz * (hl - 0.9));
     // Frame the bay with the player at the edge of the shot, not in the middle of it.
-    outLook.set(bay.x * 0.72 + agent.pos.x * 0.28, v.pos.y + 0.9, bay.z * 0.72 + agent.pos.z * 0.28);
+    outLook.set(bay.x * 0.85 + agent.pos.x * 0.15, v.pos.y + 0.9, bay.z * 0.85 + agent.pos.z * 0.15);
     const head = this.scratch2.set(agent.pos.x, agent.pos.y + 1.7, agent.pos.z);
     const lat = (agent.pos.x - v.pos.x) * rx + (agent.pos.z - v.pos.z) * rz;
     // Over the player's shoulder: the lens goes behind the side the player stands on, so the open door on
@@ -397,10 +397,10 @@ export class CameraRig {
       const dz = -fz * Math.cos(swing) + rz * s * Math.sin(swing);
       return outPos.set(outLook.x + dx * dist, camY, outLook.z + dz * dist);
     };
-    let best = { s: prefer, swing: 0.6, dist: 5.2 };
+    let best = { s: prefer, swing: 0.75, dist: 5.2 };
     let bestScore = -Infinity;
     for (const s of [1, -1]) {
-      for (const [swing, dist] of [[0.6, 5.2], [0.75, 5.0], [0.45, 5.3]] as const) {
+      for (const [swing, dist] of [[0.75, 5.2], [0.9, 5.0], [0.6, 5.3]] as const) {
         place(s, swing, dist);
         if (sightBlockedByCity(world, outLook, outPos) || sightBlockedByCity(world, head, outPos)) continue;
         if (sightBlockedByVehicle(world, outPos, head)) continue;
@@ -414,7 +414,7 @@ export class CameraRig {
         const sightY = camY + (bay.y - camY) * Math.min(1, Math.max(0, along / al));
         const miss = Math.abs(px * az - pz * ax) / al;
         const blocks = sightY < agent.pos.y + 1.95 ? Math.max(0, 0.7 - miss) : 0;
-        const score = -blocks * 3 + (s === prefer ? 0.5 : 0) + (s === sticky ? 0.6 : 0) - Math.abs(swing - 0.6) * 2;
+        const score = -blocks * 3 + (s === prefer ? 0.5 : 0) + (s === sticky ? 0.6 : 0) - Math.abs(swing - 0.75) * 2;
         if (score > bestScore) {
           bestScore = score;
           best = { s, swing, dist };
