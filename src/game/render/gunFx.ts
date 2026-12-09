@@ -124,8 +124,8 @@ export class GunFx {
    * Call once per render after the item poses and cargo transitions have been applied.
    * `showCrosshair`: the local player is on foot in a normal third-person view with no menu open.
    */
-  public update(snap: SimSnapshot, simSec: number, agentRigs: Map<string, AgentRig>, showCrosshair: boolean): void {
-    this.consumeShots(snap, simSec, agentRigs);
+  public update(snap: SimSnapshot, simSec: number, itemRigs: Map<string, ItemRig>, showCrosshair: boolean): void {
+    this.consumeShots(snap, simSec, itemRigs);
     this.animate(simSec);
 
     const me = snap.localAgent;
@@ -168,7 +168,7 @@ export class GunFx {
     }
   }
 
-  private consumeShots(snap: SimSnapshot, simSec: number, agentRigs: Map<string, AgentRig>): void {
+  private consumeShots(snap: SimSnapshot, simSec: number, itemRigs: Map<string, ItemRig>): void {
     const events = snap.shotEvents;
     if (this.lastSeq < 0) {
       // First frame: don't replay shots fired before this renderer existed.
@@ -178,11 +178,11 @@ export class GunFx {
     for (const ev of events) {
       if (ev.seq <= this.lastSeq) continue;
       this.lastSeq = ev.seq;
-      this.playShot(ev, snap, simSec, agentRigs);
+      this.playShot(ev, snap, simSec, itemRigs);
     }
   }
 
-  private playShot(ev: ShotEvent, snap: SimSnapshot, simSec: number, agentRigs: Map<string, AgentRig>): void {
+  private playShot(ev: ShotEvent, snap: SimSnapshot, simSec: number, itemRigs: Map<string, ItemRig>): void {
     const local = ev.shooterId === snap.localAgent.id;
     if (ev.kind === 'dry') {
       if (local) playGameSfx('pistol_dry');
@@ -194,14 +194,13 @@ export class GunFx {
     }
     playGameSfx('pistol_shot');
 
-    // Start the tracer at the pistol's real muzzle when the rig is drawn (the sim's muzzle is an estimate).
+    // Use the rendered pistol, including its position during the trunk transfer.
     const from = this.tmpV.set(ev.from.x, ev.from.y, ev.from.z);
-    const rig = agentRigs.get(ev.shooterId);
-    if (rig?.root.visible) {
-      rig.rightArm.updateWorldMatrix(true, false);
-      this.tmpM.multiplyMatrices(rig.rightArm.matrixWorld, GUN_IN_HAND);
-      from.set(0, 0, 0.16).applyMatrix4(this.tmpM);
-    }
+    const shooter = snap.agents.find((a) => a.id === ev.shooterId);
+    const heldId = shooter?.slots[shooter.activeSlot];
+    const pistol = heldId ? snap.items.find((item) => item.id === heldId && item.kind === 'sidearm' && item.holderId === ev.shooterId) : undefined;
+    const mesh = pistol ? itemRigs.get(pistol.id)?.root : undefined;
+    if (mesh?.visible) mesh.localToWorld(from.set(0, 0, 0.16));
     const to = this.tmpV2.set(ev.to.x, ev.to.y, ev.to.z);
     const len = from.distanceTo(to);
     if (len > 0.05) {

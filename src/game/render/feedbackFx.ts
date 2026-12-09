@@ -613,7 +613,8 @@ export class FeedbackFx {
       const tween = this.tweens.get(item.id);
       if (tween) {
         const t = (simSec - tween.t0) / tween.dur;
-        if (t >= 1 || t < 0 || (tween.fromRotation && (!inHand || holder.aiming))) {
+        const hiddenHeldPistol = item.kind === 'sidearm' && !!holder && !visible;
+        if (t >= 1 || t < 0 || hiddenHeldPistol || (tween.fromRotation && (!inHand || holder.aiming))) {
           this.tweens.delete(item.id);
           rig.root.scale.set(1, 1, 1);
         } else if (tween.fromRotation) {
