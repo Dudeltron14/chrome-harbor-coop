@@ -44,6 +44,8 @@ interface Tween {
   t0: number;
   dur: number;
   arc: number;
+  /** Pistol rotation at the start of an unload into the hand. */
+  fromRotation?: THREE.Quaternion;
   /** Puff of dust on the sill when the load lands (trunk loads only). */
   thud: boolean;
 }
@@ -52,6 +54,7 @@ interface ItemMemo {
   holderId: string | null;
   trunkId: string | null;
   world: THREE.Vector3;
+  rotation?: THREE.Quaternion;
   rig: ItemRig;
 }
 
@@ -571,6 +574,8 @@ export class FeedbackFx {
       let visible = rig.root.visible;
       let placed = false;
       let glow = 0;
+      const holder = item.holderId ? agents.get(item.holderId) : undefined;
+      const inHand = item.kind === 'sidearm' && holder?.slots[holder.activeSlot] === item.id && !holder.vehicleId && visible;
       if (item.inVehicleTrunkId) {
         const vrig = vehicleRigs.get(item.inVehicleTrunkId);
         const veh = vehicles.get(item.inVehicleTrunkId);
@@ -586,8 +591,10 @@ export class FeedbackFx {
           if (open) glow = 0.05;
         }
       } else if (item.holderId) {
-        const holder = agents.get(item.holderId);
-        if (holder && holder.vehicleId) {
+        if (inHand) {
+          // GunFx already supplied the live hand pose for the end of the pickup animation.
+          placed = true;
+        } else if (holder && holder.vehicleId) {
           visible = false; // riding along in the cab: nothing to draw
         } else if (holder && item.category === 'bulk') {
           // Held in front of the body, the hands gripping its sides (the arm pose in syncAgentRig puts them in
@@ -606,9 +613,15 @@ export class FeedbackFx {
       const tween = this.tweens.get(item.id);
       if (tween) {
         const t = (simSec - tween.t0) / tween.dur;
-        if (t >= 1 || t < 0) {
+        const hiddenHeldPistol = item.kind === 'sidearm' && !!holder && !visible;
+        if (t >= 1 || t < 0 || hiddenHeldPistol || (tween.fromRotation && !inHand)) {
           this.tweens.delete(item.id);
           rig.root.scale.set(1, 1, 1);
+        } else if (tween.fromRotation) {
+          // Follow the live hand pose so raising the pistol during retrieval keeps the same transfer.
+          const k = t * t * (3 - 2 * t);
+          rig.root.position.lerpVectors(tween.from, rig.root.position, k).addScaledVector(this.up, Math.sin(k * Math.PI) * tween.arc);
+          rig.root.quaternion.slerp(tween.fromRotation, 1 - k);
         } else {
           const k = easeOutCubic(t);
           rig.root.position.lerpVectors(tween.from, rig.root.position, k).addScaledVector(this.up, Math.sin(t * Math.PI) * tween.arc);
@@ -640,9 +653,10 @@ export class FeedbackFx {
         memo.holderId = item.holderId;
         memo.trunkId = item.inVehicleTrunkId;
         memo.world.copy(rig.root.position);
+        memo.rotation?.copy(rig.root.quaternion);
         memo.rig = rig;
       } else {
-        this.items.set(item.id, { holderId: item.holderId, trunkId: item.inVehicleTrunkId, world: rig.root.position.clone(), rig });
+        this.items.set(item.id, { holderId: item.holderId, trunkId: item.inVehicleTrunkId, world: rig.root.position.clone(), rotation: item.kind === 'sidearm' ? rig.root.quaternion.clone() : undefined, rig });
       }
     }
     for (const [id, memo] of this.items) {
@@ -709,7 +723,7 @@ export class FeedbackFx {
         playGameSfx('trunk_load');
       }
     } else if (memo.trunkId && !item.inVehicleTrunkId && item.holderId === localId) {
-      this.tweens.set(item.id, { from: memo.world.clone(), t0: simSec, dur: PICKUP_TWEEN_SEC, arc: 0.3, thud: false });
+      this.tweens.set(item.id, { from: memo.world.clone(), fromRotation: memo.rotation?.clone(), t0: simSec, dur: PICKUP_TWEEN_SEC, arc: memo.rotation ? 0.16 : 0.3, thud: false });
       this.showToast({ tone: 'pickup', kicker: 'UNLOADED', main: short }, simSec);
       playGameSfx('item_pickup');
     } else if (!memo.holderId && !memo.trunkId && item.holderId === localId) {
