@@ -111,6 +111,36 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'freight: a pallet in hand cannot ride in the sedan cabin',
+    run: (h) => {
+      h.menu('accept_freight');
+      expect(h.observe().job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(h.observe().job)}`);
+      arrived(h, 'job', { fast: true }); // drive the starter sedan to the pickup
+      const sedanId = h.observe().vehicle!.id;
+      h.press('enter_exit');
+      const pallet = nearestItem(h.observe(), 'freight_pallet');
+      expect(pallet, 'pallet not spawned at pickup');
+      arrived(h, pallet.id, { radius: 2 });
+      h.press('interact');
+      let o = h.observe();
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
+      expect(o.events.some((e) => e.includes('PALLET IN HAND')) && !o.events.some((e) => e.includes('PALLET LOADED')), `pickup should not claim the pallet is loaded: ${o.events}`);
+      arrived(h, sedanId, { radius: 2.5 });
+      h.press('enter_exit');
+      o = h.observe();
+      expect(o.player.mode === 'on_foot', 'should stay on foot while holding the pallet');
+      expect(o.events.some((e) => e.includes('Load it in the trunk first')), `refusal message missing: ${o.events}`);
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet should stay in hand');
+      // Walking it all the way still delivers, but for less than a trunk run would pay
+      const contract = h.sim.career.activeFreightJob!.payoutClean;
+      const before = h.sim.career.cleanCash;
+      arrived(h, 'job', { timeoutSec: 240 });
+      h.wait(0.2);
+      const paid = h.sim.career.cleanCash - before;
+      expect(paid > 0 && paid < contract * 0.8, `hand delivery should pay under 80% of $${contract}, paid $${paid}`);
+    },
+  },
+  {
     name: 'ram: a hard crash never knocks the pistol out of the player\'s hands',
     seed: 7, // issue #50 repro: a gang car rams the crew sedan on the way to the first freight pickup
     run: (h) => {
