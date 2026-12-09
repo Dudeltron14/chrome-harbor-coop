@@ -17,6 +17,8 @@ import {
 } from './render/entityMeshes';
 import { GameHUD } from './render/hud';
 import { FeedbackFx } from './render/feedbackFx';
+import { GunFx } from './render/gunFx';
+import { LOOK_SENS_X, LOOK_SENS_Y, PITCH_LIMIT } from './sim/agentPhysics';
 import { bindAudioUnlock } from './audio/sfxPlayer';
 import { buildCityScene } from './render/sceneBuilder';
 import { createPostFx, createSkyDome, createTimeOfDayLighting } from './render/atmosphere';
@@ -144,6 +146,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   const feedbackFx = new FeedbackFx(scene, container);
   postFx.addEffect(feedbackFx.speedPass);
+  const gunFx = new GunFx(scene, container, (radians) => cameraRig.kick(radians));
+  let overlaysVisible = true;
   bindAudioUnlock();
 
   const vehicleRigs = new Map<string, VehicleRig>();
@@ -157,6 +161,9 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   let mouseLookX = 0;
   let mouseLookY = 0;
   let fireRequested = false;
+  /** Right mouse held: aim on foot (only while the mouse is captured; otherwise right-drag looks around) */
+  let aimHeld = false;
+  const pointerLocked = () => document.pointerLockElement === renderer.domElement;
 
   const onKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
@@ -188,7 +195,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     keys.delete(e.code);
   };
   const onMouseMove = (e: MouseEvent) => {
-    if (document.pointerLockElement === renderer.domElement || (e.buttons & 2) !== 0) {
+    if (pointerLocked() || (e.buttons & 2) !== 0) {
       mouseLookX += e.movementX;
       mouseLookY += e.movementY;
     }
@@ -197,19 +204,33 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     if (e.target !== renderer.domElement || hud.isAnyModalBlockingPointer()) return;
     if (e.button === 0) {
       if (!sim.getLocalVehicle()) {
-        if (document.pointerLockElement !== renderer.domElement) {
+        // First click captures the mouse (mouse-look); after that left-click fires.
+        if (!pointerLocked()) {
           renderer.domElement.requestPointerLock?.();
         } else {
           fireRequested = true;
         }
       }
+    } else if (e.button === 2 && pointerLocked()) {
+      aimHeld = true;
     }
+  };
+  const onMouseUp = (e: MouseEvent) => {
+    if (e.button === 2) aimHeld = false;
+  };
+  // Right mouse is aim: never pop the browser's context menu over the game.
+  const onContextMenu = (e: MouseEvent) => e.preventDefault();
+  const onPointerLockChange = () => {
+    if (!pointerLocked()) aimHeld = false;
   };
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('mousemove', onMouseMove);
   renderer.domElement.addEventListener('mousedown', onMouseDown);
+  window.addEventListener('mouseup', onMouseUp);
+  renderer.domElement.addEventListener('contextmenu', onContextMenu);
+  document.addEventListener('pointerlockchange', onPointerLockChange);
 
   const onResize = () => {
     const w = container.clientWidth || window.innerWidth;
@@ -246,7 +267,18 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       inp.drop = edgePress.has('KeyG');
       inp.trade = edgePress.has('KeyT');
       inp.toggleMask = edgePress.has('KeyX');
-      inp.fireSidearm = fireRequested || (!sim.getLocalVehicle() && edgePress.has('Space'));
+      const onFoot = !sim.getLocalVehicle();
+      // On foot: Space jumps, left-click fires, right-click (held) aims. In a car Space is the handbrake.
+      inp.jump = onFoot && edgePress.has('Space');
+      inp.aim = onFoot && aimHeld;
+      inp.fireSidearm = onFoot && fireRequested;
+      if (inp.fireSidearm) {
+        // Shots go where the crosshair (screen centre) points: send the camera ray.
+        const cam = cameraRig.camera;
+        const dir = cam.getWorldDirection(new THREE.Vector3());
+        inp.aimOrigin = { x: cam.position.x, y: cam.position.y, z: cam.position.z };
+        inp.aimDir = { x: dir.x, y: dir.y, z: dir.z };
+      }
       inp.recover = edgePress.has('KeyR');
       inp.lockCar = edgePress.has('KeyK');
       if (edgePress.has('Digit1')) inp.selectSlot = 0;
@@ -300,7 +332,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         agentRigs.set(a.id, rig);
       }
       const held = a.slots[a.activeSlot];
-      syncAgentRig(rig, a, cameraRig.hidesLocalBody, held !== null && bulkIds.has(held));
+      syncAgentRig(rig, a, cameraRig.hidesLocalBody, held !== null && bulkIds.has(held), gunFx.gunPose(a, snap, sim.elapsedSec));
     }
 
     // Sync physical items
@@ -322,6 +354,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     }
     // Carry / trunk placement, pickup + load cues, payout popup, exhaust and tyre puffs
     feedbackFx.update(snap, sim.elapsedSec, itemRigs, vehicleRigs, cameraRig.camera.position);
+    // Pistol in hand, crosshair, shot tracers/flash/sparks/sound
+    gunFx.update(snap, sim.elapsedSec, itemRigs, agentRigs, overlaysVisible && !snap.localVehicle && !hud.isAnyModalBlockingPointer() && !cameraRig.debugPreset && !cameraRig.freePose);
 
     // Sync remote multiplayer peers
     const activePeerIds = new Set(snap.peers.map((p) => p.peerId));
@@ -407,6 +441,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     setHudVisible: (visible) => {
       hud.setVisible(visible);
       feedbackFx.setVisible(visible);
+      overlaysVisible = visible;
+      gunFx.setVisible(visible);
       renderOnce();
     },
     resetWorld: () => {
@@ -473,6 +509,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   if (params.get('hideHud') === '1') {
     hud.setVisible(false);
     feedbackFx.setVisible(false);
+    overlaysVisible = false;
+    gunFx.setVisible(false);
   }
   if (urlTarget) cameraRig.setVerificationView(urlTarget, urlAngle);
 
@@ -495,7 +533,15 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     }
     syncSceneMeshes();
     updateCameraFocus();
-    cameraRig.update(sim.getLocalAgent(), sim.getLocalVehicle(), sim.vehicles[0], frameDt);
+    // Mouse movement since the last 60 Hz sim step is previewed on the camera right away, so looking around
+    // stays smooth on high-refresh screens (the sim applies the same delta on its next step).
+    const me = sim.getLocalAgent();
+    const localVeh = sim.getLocalVehicle();
+    const viewAgent =
+      !localVeh && (mouseLookX !== 0 || mouseLookY !== 0) && !(hud.phoneOpen || hud.hideoutOpen)
+        ? { ...me, yaw: me.yaw - mouseLookX * LOOK_SENS_X, pitch: Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, me.pitch - mouseLookY * LOOK_SENS_Y)) }
+        : me;
+    cameraRig.update(viewAgent, localVeh, sim.vehicles[0], frameDt);
     skyDome.position.copy(cameraRig.camera.position);
     hud.updateObjectiveMarker(cameraRig.camera);
     feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
@@ -512,6 +558,9 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('mousemove', onMouseMove);
     renderer.domElement.removeEventListener('mousedown', onMouseDown);
+    window.removeEventListener('mouseup', onMouseUp);
+    renderer.domElement.removeEventListener('contextmenu', onContextMenu);
+    document.removeEventListener('pointerlockchange', onPointerLockChange);
     window.removeEventListener('resize', onResize);
     sim.dispose();
     renderer.dispose();

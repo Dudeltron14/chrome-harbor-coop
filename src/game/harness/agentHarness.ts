@@ -27,7 +27,8 @@ export type ButtonAction =
   | 'drop' // G
   | 'hand_off' // T
   | 'toggle_mask' // X
-  | 'fire' // Left-click / Space on foot
+  | 'fire' // Left-click on foot (aims along the agent's yaw/pitch; draws the pistol if it is in another slot)
+  | 'jump' // Space on foot
   | 'recover' // R (only works at Heat 0)
   | 'lock' // K
   | 'shift_up'
@@ -36,7 +37,7 @@ export type ButtonAction =
   | 'slot_2'
   | 'slot_3';
 
-/** Continuous input held for a duration (W/S = throttle, A/D = steer, Q/E-strafe = strafe) */
+/** Continuous input held for a duration (W/S = throttle, A/D = steer in a vehicle / strafe on foot, +strafe = right) */
 export interface HoldInput {
   throttle?: number;
   steer?: number;
@@ -44,6 +45,8 @@ export interface HoldInput {
   handbrake?: boolean;
   boost?: boolean;
   sprint?: boolean;
+  /** Hold aim (right mouse) on foot */
+  aim?: boolean;
   /** Turn on foot by this many degrees (positive = clockwise / to the right) */
   turnDeg?: number;
 }
@@ -193,6 +196,7 @@ export class AgentHarness {
       case 'hand_off': inp.trade = true; break;
       case 'toggle_mask': inp.toggleMask = true; break;
       case 'fire': inp.fireSidearm = true; break;
+      case 'jump': inp.jump = true; break;
       case 'recover': inp.recover = true; break;
       case 'lock': inp.lockCar = true; break;
       case 'shift_up': inp.shiftUp = true; break;
@@ -218,6 +222,7 @@ export class AgentHarness {
       inp.handbrake = Boolean(input.handbrake);
       inp.boost = Boolean(input.boost);
       inp.sprint = Boolean(input.sprint);
+      inp.aim = Boolean(input.aim);
       // On foot, yaw -= lookDeltaX * 0.0026 (mouse look). Clockwise = yaw decreasing.
       if (turnPerTick) inp.lookDeltaX = turnPerTick / 0.0026;
       this.sim.step(inp, TICK_DT);
