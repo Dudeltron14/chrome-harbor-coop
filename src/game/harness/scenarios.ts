@@ -214,6 +214,55 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'freight (#72): park short of the dock and walk over: hint when too far, unload when the van is in reach',
+    run: (h) => {
+      h.press('enter_exit');
+      const vanId = h.cheatGiveVehicle('van');
+      arrived(h, vanId, { radius: 3 });
+      h.press('enter_exit');
+      h.menu('accept_freight');
+      arrived(h, 'job', { fast: true }); // drive to pickup
+      h.press('enter_exit');
+      const pallet = nearestItem(h.observe(), 'freight_pallet');
+      expect(pallet, 'pallet not spawned at pickup');
+      arrived(h, pallet.id, { radius: 2 });
+      h.press('interact');
+      arrived(h, `rear:${vanId}`, { radius: 1.2 });
+      h.press('interact'); // opens the trunk
+      h.press('interact'); // loads the held pallet
+      arrived(h, vanId, { radius: 2.5 });
+      h.press('enter_exit');
+      h.wait(0.2);
+      expect(h.observe().job?.pickedUp, `pallet not registered as picked up: ${h.observe().events}`);
+      const job = h.sim.career.activeFreightJob!;
+      const dropoff = h.sim.city.freightNodes.find((n) => n.id === job.dropoffNodeId)!;
+      const van = () => h.sim.vehicles.find((v) => v.id === vanId)!;
+      const before = h.sim.career.cleanCash;
+
+      // 1. parked well away: walking into the ring explains what to do, and pays nothing
+      arrived(h, 'job', { fast: true, timeoutSec: 240, radius: dropoff.radius + 25 });
+      h.wait(2); // come to a stop
+      h.press('enter_exit');
+      arrived(h, 'job', { radius: 1 });
+      const prompt = h.observe().prompt ?? '';
+      expect(prompt.includes('still in your van'), `expected the left-in-van hint at the drop-off: ${prompt}`);
+      expect(h.sim.career.cleanCash === before && van().trunkSlots.length === 1, 'nothing should unload with the van that far away');
+
+      // 2. parked just short of the ring: walking in unloads the van and pays out
+      arrived(h, vanId, { radius: 2.5 });
+      h.press('enter_exit');
+      arrived(h, 'job', { fast: true, timeoutSec: 120, radius: dropoff.radius + 5 });
+      h.wait(2);
+      expect(Math.hypot(van().pos.x - dropoff.x, van().pos.z - dropoff.z) > dropoff.radius + 2.5, 'the van should be parked outside the ring');
+      h.press('enter_exit');
+      arrived(h, 'job', { radius: 1 });
+      h.wait(3);
+      expect(van().trunkOpen && van().trunkSlots.length === 0, 'the parked van should open its doors and unload');
+      expect(h.sim.career.cleanCash > before, 'no freight payout from the parked van');
+      expect(h.sim.career.activeFreightJob === null, 'job should be complete');
+    },
+  },
+  {
     name: 'render: static batching never merges materials that only differ after dark',
     run: () => {
       // three materials identical by day: two glow to different strengths at night, one never glows

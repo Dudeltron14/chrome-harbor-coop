@@ -1504,6 +1504,8 @@ export class GameSimulation {
             !it.consumed &&
             (it.holderId === local.id || (lv && it.inVehicleTrunkId === lv.id))
         );
+        // #72: on foot at the drop-off, a pallet left in a stopped van parked close by still unloads
+        const parked = !pallet && !lv && fj.pickedUp && dropoff ? this.parkedFreightNearDropoff(dropoff) : null;
         if (!fj.pickedUp && pallet) {
           fj.pickedUp = true;
           if (dropoff) this.career.pinnedWaypoint = { label: `DELIVER: ${dropoff.name}`, x: dropoff.x, z: dropoff.z };
@@ -1515,27 +1517,30 @@ export class GameSimulation {
           );
         } else if (
           fj.pickedUp &&
-          pallet &&
           dropoff &&
           distXZ(local.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + 2.5 &&
-          // a load in the hold is unloaded once the van has come to a stop (not handed over at speed)
-          (pallet.holderId === local.id || (lv !== null && lv !== undefined && Math.abs(lv.speed) < 1.2))
+          ((pallet &&
+            // a load in the hold is unloaded once the van has come to a stop (not handed over at speed)
+            (pallet.holderId === local.id || (lv !== null && lv !== undefined && Math.abs(lv.speed) < 1.2))) ||
+            parked)
         ) {
-          const integrity = Math.max(0.25, (pallet.freightIntegrity ?? 100) / 100);
+          const delivered = (pallet ?? parked!.pallet)!;
+          const unloadFrom = lv ?? parked?.vehicle ?? null;
+          const integrity = Math.max(0.25, (delivered.freightIntegrity ?? 100) / 100);
           const pay = Math.round(fj.payoutClean * integrity);
           // Consume delivered pallet from hand or trunk
-          const slotIdx = local.slots.indexOf(pallet.id);
+          const slotIdx = local.slots.indexOf(delivered.id);
           if (slotIdx !== -1) local.slots[slotIdx] = null;
-          if (lv) {
-            const tIdx = lv.trunkSlots.indexOf(pallet.id);
+          if (unloadFrom) {
+            const tIdx = unloadFrom.trunkSlots.indexOf(delivered.id);
             if (tIdx !== -1) {
-              lv.trunkSlots.splice(tIdx, 1);
-              lv.trunkOpen = true; // the rear doors swing open and the load comes out
+              unloadFrom.trunkSlots.splice(tIdx, 1);
+              unloadFrom.trunkOpen = true; // the rear doors swing open and the load comes out
             }
           }
-          pallet.holderId = null;
-          pallet.inVehicleTrunkId = null;
-          pallet.consumed = true;
+          delivered.holderId = null;
+          delivered.inVehicleTrunkId = null;
+          delivered.consumed = true;
           this.career.cleanCash += pay;
           this.career.activeFreightJob = null;
           this.career.pinnedWaypoint = null;
@@ -1610,6 +1615,31 @@ export class GameSimulation {
     return this.city.frontBusinesses.find((f) => this.career.ownedFrontIds.includes(f.id) && distXZ(local.pos, { x: f.x, y: 0, z: f.z }) < 4);
   }
 
+  /** How far from the drop-off ring a parked van can stand and still be unloaded on foot (#72) */
+  private static readonly UNLOAD_REACH = 8;
+
+  /** The job's pallet in the hold of a stopped vehicle parked within reach of the drop-off (#72) */
+  private parkedFreightNearDropoff(dropoff: { x: number; z: number; radius: number }): { pallet: ItemEntity; vehicle: VehicleState } | null {
+    for (const it of this.items) {
+      if (it.kind !== 'freight_pallet' || it.consumed || !it.inVehicleTrunkId) continue;
+      const v = this.vehicles.find((veh) => veh.id === it.inVehicleTrunkId);
+      if (!v || v.driverId || Math.abs(v.speed) >= 1.2) continue;
+      if (distXZ(v.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + GameSimulation.UNLOAD_REACH) return { pallet: it, vehicle: v };
+    }
+    return null;
+  }
+
+  /** On foot at the drop-off while the job's pallet is still in a van too far away to unload (#72) */
+  private freightLeftInVan(local: AgentState): string | null {
+    const fj = this.career.activeFreightJob;
+    if (!fj || fj.kind !== 'pallet' || !fj.pickedUp || local.vehicleId) return null;
+    const dropoff = this.city.freightNodes.find((n) => n.id === fj.dropoffNodeId);
+    if (!dropoff || distXZ(local.pos, { x: dropoff.x, y: 0, z: dropoff.z }) >= dropoff.radius + 2.5) return null;
+    if (this.items.some((it) => it.kind === 'freight_pallet' && !it.consumed && it.holderId === local.id)) return null;
+    if (!this.items.some((it) => it.kind === 'freight_pallet' && !it.consumed && it.inVehicleTrunkId)) return null;
+    return 'The pallet is still in your van · drive it onto the dock, or carry it here from the rear doors [E]';
+  }
+
   /** On foot at the Clearing House Bank's front door */
   private atBankCounter(local: AgentState): boolean {
     if (local.vehicleId || !this.city.placements.bank_counter) return false;
@@ -1620,6 +1650,9 @@ export class GameSimulation {
     if (this.activeHeist) {
       return `EXECUTING ${this.activeHeist.label}: ${Math.round(this.activeHeist.progress * 100)}%${this.activeHeist.jammed ? ' [JAMMED]' : ''}`;
     }
+
+    const leftInVan = this.freightLeftInVan(local);
+    if (leftInVan) return leftInVan;
 
     if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
       const ready = this.career.racks.reduce((acc, r) => acc + r.outputReady, 0);
