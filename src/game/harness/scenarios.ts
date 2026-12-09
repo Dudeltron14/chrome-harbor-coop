@@ -1,6 +1,12 @@
 import { CameraRig } from '../render/cameraRig';
+import { addDowntownPrototype } from '../data/downtownPrototype';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
+import { stepAgentOnFoot } from '../sim/agentPhysics';
 import { createEmptyPlayerInput } from '../sim/botAI';
+import { buildSolidColliders, querySupportSurface } from '../sim/math';
+import { findConnectedRoadPath } from '../sim/pathfinding';
+import { validateCitySpatialInvariants } from '../sim/spatialValidator';
+import { stepVehiclePhysics } from '../sim/vehiclePhysics';
 import { AgentHarness } from './agentHarness';
 
 /**
@@ -33,6 +39,131 @@ interface Scenario {
 }
 
 const scenarios: Scenario[] = [
+  {
+    name: 'north exchange: streets and garage-to-rooftop route pass spatial checks',
+    run: (h) => {
+      const city = addDowntownPrototype(h.sim.city);
+      const report = validateCitySpatialInvariants(city);
+      expect(report.passed, report.issues.map((issue) => issue.message).join('\n'));
+      expect(city.landingStrips?.length === 4, 'expect the public airstrip and three island strips');
+      const mainland = city.roadGraph.find(({ id }) => id === 'lighthouse_shore')!;
+      const island = city.roadGraph.find(({ id }) => id === 'lighthouse_strip_junction')!;
+      expect(findConnectedRoadPath(city, { ...mainland, y: 0 }, { ...island, y: 0 })?.length === 2, 'the lighthouse island should be attached to the road graph by the causeway');
+      for (let x = mainland.x; x <= island.x; x++) {
+        expect(!querySupportSurface(city, x, mainland.z, 0).isWater, 'the causeway needs continuous ground contact');
+      }
+      const roof = city.sites.find(({ id }) => id === 'exchange_roof')!.nodes.terrace;
+      expect(querySupportSurface(city, roof.x, roof.z, roof.baseY).surfaceId === 'exchange_roof', 'terrace needs driveable support');
+      const car = h.sim.getLocalVehicle()!;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 0.4 };
+      const ramp = city.ramps.find(({ id }) => id === 'exchange_garage_ramp')!;
+      const drive = (yaw: number, done: () => boolean) => {
+        car.yaw = yaw;
+        car.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 600 && !done(); i++) stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+        expect(done(), `car stalled at ${JSON.stringify(car.pos)}`);
+      };
+      car.pos = { x: ramp.x, y: ramp.baseY, z: ramp.z + ramp.length / 2 + 4 };
+      drive(Math.PI, () => car.pos.z <= roof.z);
+      expect(Math.abs(car.pos.y - roof.baseY) < 0.1, 'car should climb from the street onto the garage deck');
+      drive(Math.PI / 2, () => car.pos.x >= roof.x);
+      expect(Math.abs(car.pos.y - roof.baseY) < 0.1, 'car should cross the connector onto the terrace');
+      const descent = city.ramps.find(({ id }) => id === 'exchange_terrace_return')!;
+      drive(0, () => car.pos.z > descent.z + descent.length / 2 + 1);
+      expect(car.pos.y < 0.15, 'car should return to street height');
+
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: ramp.x, y: ramp.baseY, z: ramp.z + ramp.length / 2 + 2 };
+      const walk = (yaw: number, done: () => boolean) => {
+        foot.yaw = yaw;
+        foot.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 900 && !done(); i++) {
+          stepAgentOnFoot(foot, { ...input, throttle: 1 }, city, colliders, 1 / 60);
+        }
+        expect(done(), `pedestrian stalled at ${JSON.stringify(foot.pos)}`);
+      };
+      walk(Math.PI, () => foot.pos.z <= roof.z);
+      walk(Math.PI / 2, () => foot.pos.x >= roof.x);
+      expect(Math.abs(foot.pos.y - roof.baseY) < 0.1, 'pedestrian should reach the terrace');
+      walk(0, () => foot.pos.z > descent.z + descent.length / 2 + 1);
+      expect(foot.pos.y < 0.15, 'pedestrian should return to street height');
+
+      const jump = city.ramps.find(({ id }) => id === 'exchange_drop_ramp')!;
+      car.pos = { x: jump.x, y: jump.baseY, z: jump.z + jump.length / 2 + 2 };
+      let launched = false;
+      drive(Math.PI, () => {
+        launched ||= !car.grounded;
+        return launched && car.grounded;
+      });
+      expect(car.pos.z < jump.z - jump.length / 2 && car.pos.y < 0.15, 'short jump should land on the lower recovery lane');
+
+      const portRamp = city.ramps.find(({ id }) => id === 'port_crane_entry')!;
+      const portReturn = city.ramps.find(({ id }) => id === 'port_crane_return')!;
+      car.pos = { x: portRamp.x - portRamp.length / 2 - 3, y: portRamp.baseY, z: portRamp.z };
+      drive(Math.PI / 2, () => car.pos.x >= (portRamp.x + portReturn.x) / 2);
+      expect(Math.abs(car.pos.y - portRamp.topY) < 0.1, 'car should climb above the container yard');
+      drive(Math.PI / 2, () => car.pos.x > portReturn.x + portReturn.length / 2 + 1);
+      expect(car.pos.y < 0.15, 'container yard return should reach the street');
+    },
+  },
+  {
+    name: 'terrain: both faces of a heightfield cell support actors above the waterline',
+    run: (h) => {
+      const city = {
+        ...h.sim.city,
+        buildings: [], decks: [], ramps: [], bridges: [],
+        waterY: 0,
+        terrain: { minX: 0, minZ: 0, cellSize: 10, columns: 2, rows: 2, heights: [-2, 2, 2, 10] },
+      };
+      expect(querySupportSurface(city, 2, 2, 20).isWater, 'the low coast should be underwater');
+      expect(Math.abs(querySupportSurface(city, 5, 2, 20).y - 0.8) < 1e-6, 'the first triangle should interpolate the shore');
+      expect(Math.abs(querySupportSurface(city, 8, 8, 20).y - 6.8) < 1e-6, 'the second triangle should interpolate the hill');
+      expect(querySupportSurface(city, 11, 2, 20).isWater, 'outside the heightfield should be sea');
+      const car = h.sim.getLocalVehicle()!;
+      car.lastSafePos = { x: city.terrain.cellSize / 2, y: 0.8, z: city.terrain.cellSize / 5 };
+      car.pos = { x: car.lastSafePos.x - 3, y: city.waterY, z: car.lastSafePos.z };
+      stepVehiclePhysics(car, createEmptyPlayerInput(), city, [], 1 / 60);
+      expect(car.pos.x === car.lastSafePos.x && car.pos.z === car.lastSafePos.z, 'splash should return to the last grounded shore point');
+    },
+  },
+  {
+    name: 'placements: spatial validation rejects blocked and disconnected entries',
+    run: (h) => {
+      const city = h.sim.city;
+      const blocked = validateCitySpatialInvariants({
+        ...city,
+        props: [...city.props, {
+          id: 'fence_approach_obstruction', kind: 'crate', width: 2, depth: 2, height: 2, color: 0, solid: true,
+          ...city.sites.find((site) => site.id === city.placements.fence.siteId)!.nodes.front_entry,
+        }],
+      });
+      expect(blocked.issues.some(({ code }) => code === 'SITE_ENTRY_BLOCKED'), 'should reject a crate in the entrance');
+      const disconnected = validateCitySpatialInvariants({
+        ...city,
+        roadGraph: city.roadGraph.map((node) => ({ ...node, neighbors: [] })),
+      });
+      expect(disconnected.issues.some(({ code }) => code === 'SITE_ENTRY_UNREACHABLE'), 'should reject a disconnected entrance');
+    },
+  },
+  {
+    name: 'placements: spatial validation rejects missing Sites and nodes',
+    run: (h) => {
+      const city = h.sim.city;
+      const report = validateCitySpatialInvariants({
+        ...city,
+        placements: {
+          ...city.placements,
+          fence: { ...city.placements.fence, nodeId: 'missing_node' },
+          spawn_police_1: { ...city.placements.spawn_police_1, siteId: 'missing_site' },
+        },
+      });
+      expect(!report.passed, 'invalid placements should fail spatial validation');
+      const invalidFeatures = report.issues.filter((issue) => issue.code === 'INVALID_PLACEMENT').map((issue) => issue.entityId);
+      expect(invalidFeatures.includes('fence') && invalidFeatures.includes('spawn_police_1'), 'report should identify both invalid placements');
+    },
+  },
   {
     name: 'boot: fresh career, spatial OK, starter kit',
     run: (h) => {
@@ -370,16 +501,16 @@ const scenarios: Scenario[] = [
   {
     name: 'pistol: steep shots from above hit through the top of the head; straight-down shots too',
     run: (h) => {
-      const bot = { ...h.sim.agents.find((a) => a.isBot)!, id: 'cap_test_bot', alive: true, vehicleId: null, pos: { x: 2.5, y: 0, z: 0 } };
+      const bot = { ...h.sim.agents.find((a) => a.isBot)!, id: 'cap_test_bot', alive: true, vehicleId: null, pos: { x: 2.5, y: 0, z: 0 } }; // synthetic fixture
       const world = { colliders: [], vehicles: [], agents: [bot], ignoreAgentId: null };
       // From a deck 10 m up, 2.5 m out: the ray meets the body's side only above head height, so it must
       // enter through the top cap.
       const from = { x: 0, y: 10, z: 0 };
-      const d = { x: 2.5, y: 1.6 - 10, z: 0 };
+      const d = { x: 2.5, y: 1.6 - 10, z: 0 }; // synthetic fixture
       const n = Math.hypot(d.x, d.y, d.z);
       const hit = castRay(world, from, { x: d.x / n, y: d.y / n, z: d.z / n }, 50);
       expect(hit.kind === 'agent' && Math.abs(hit.point.y - 1.8) < 0.01, `steep shot should enter the top of the head (hit ${hit.kind} at y ${hit.point.y.toFixed(2)})`);
-      const down = castRay(world, { x: 2.5, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 50);
+      const down = castRay(world, { x: 2.5, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 50); // synthetic fixture
       expect(down.kind === 'agent', `straight-down shot onto the head should hit (hit ${down.kind})`);
     },
   },
@@ -436,7 +567,7 @@ const scenarios: Scenario[] = [
       const world = { getColliders: () => [], getVehicles: () => vehicles, groundAt: () => 0 };
       const me = { ...h.sim.getLocalAgent(), pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, vehicleId: null, insideBuildingId: null, pitch: 0, yaw: Math.PI };
       // Facing -Z, the right-hand side is +X. A sedan parks 1.9 m to the right, alongside.
-      const car = { ...base, id: 'cam_test_car', driverId: null, pos: { x: 1.9, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0 };
+      const car = { ...base, id: 'cam_test_car', driverId: null, pos: { x: 1.9, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0 }; // synthetic fixture
       const settle = (rig: CameraRig, agent: typeof me, frames: number) => {
         for (let i = 0; i < frames; i++) rig.update(agent, null, base, 1 / 60);
       };

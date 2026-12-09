@@ -219,6 +219,7 @@ export interface RoadDef {
   width: number;
   depth: number;
   orientation: 'ns' | 'ew';
+  surface?: 'dirt';
 }
 
 export interface PropDef {
@@ -258,6 +259,11 @@ export interface RoadGraphNode {
 }
 
 export interface CityConfig {
+  initialDrivePlacementId?: string;
+  terrain?: import('./terrain').Heightfield;
+  landingStrips?: RoadDef[];
+  sites: import('./sites').Site[];
+  placements: Record<string, import('./placements').Placement>;
   name: string;
   worldHalfX: number;
   worldHalfZ: number;

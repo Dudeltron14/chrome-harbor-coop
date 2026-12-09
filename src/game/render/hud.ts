@@ -165,7 +165,7 @@ export class GameHUD {
   private lastHeat = -1;
   private heatFlashUntil = 0;
 
-  constructor(container: HTMLElement, city: CityConfig, callbacks: HudCallbacks, showDebugButtons = false) {
+  constructor(container: HTMLElement, city: CityConfig, callbacks: HudCallbacks, showDebugButtons = false, private readonly useGps = false) {
     this.city = city;
     this.callbacks = callbacks;
     this.injectStyles();
@@ -338,7 +338,7 @@ export class GameHUD {
         <div><b>G</b></div><div>Drop / Toss held item</div>
         <div><b>T</b></div><div>Hand Off held item to a nearby driver</div>
         <div><b>X</b></div><div>Toggle Ski Mask (hides your face; Police flag masked suspects in the City)</div>
-        <div><b>P / M / U</b></div><div>Burner Phone [P] · Paper Scouting Map [M] · Hideout Terminal [U]</div>
+        <div><b>P / M / U</b></div><div>Burner Phone [P] · ${this.useGps ? 'World Map [M]' : 'Paper Scouting Map [M]'} · Hideout Terminal [U]</div>
         <div><b>1 / 2 / 3 · C / R</b></div><div>Switch Hand Slots · Camera Mode · Recover (when Heat = 0)</div>
       </div>
       <div class="sr-help-tip">TIP: Cross any GREEN-gantry City Exit Bridge back into Outskirts to clear Heat, or launch a fast Coupe off the Secret Canal Stunt Crossing (East Waterfront)!</div>
@@ -373,7 +373,8 @@ export class GameHUD {
     this.debugBar.style.display = this.debugVisible ? 'flex' : 'none';
   }
 
-  public toggleMap(force?: boolean, glance = false): void {
+  public toggleMap(force?: boolean, glance = false): void {
+    if (this.useGps) return;
     this.mapOpen = force !== undefined ? force : !this.mapOpen;
     this.mapGlance = glance && this.mapOpen;
     this.mapModal.style.display = this.mapOpen ? 'block' : 'none';

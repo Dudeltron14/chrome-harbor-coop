@@ -1,4 +1,9 @@
 import type { CityConfig } from './types';
+import { PLACEMENTS } from './placements';
+import { resolvePlacement, resolvePlacementPosition, SITES } from './sites';
+
+const fence = resolvePlacement('fence');
+const garageBayPlacements = ['hideout_vehicle_return', 'hideout_bay_2', 'hideout_bay_3', 'hideout_bay_4'] as const;
 
 /**
  * HARBOR CITY — 480m x 360m Two-Zone Extraction & Freight Map
@@ -7,6 +12,8 @@ import type { CityConfig } from './types';
  * - Zone A (Outskirts Settlement & Hideout Territory): z in [+104, +178]
  */
 export const CITY_CONFIG: CityConfig = {
+  sites: SITES,
+  placements: PLACEMENTS,
   name: 'HARBOR CITY',
   worldHalfX: 236,
   worldHalfZ: 178,
@@ -222,12 +229,12 @@ export const CITY_CONFIG: CityConfig = {
     },
     // HERO INTERIOR #3: CHROME ALLEY FENCE (off Chrome Alley East Flank — sell goods for Dirty Cash)
     {
-      id: 'bldg_fence',
+      id: fence.site.id,
       name: 'Chrome Alley Fence',
-      district: 'Chrome Alley',
-      x: -28,
-      baseY: 0,
-      z: -14,
+      district: fence.site.district,
+      x: fence.node.x,
+      baseY: fence.node.baseY,
+      z: fence.node.z,
       width: 18,
       depth: 18,
       height: 12,
@@ -740,9 +747,7 @@ export const CITY_CONFIG: CityConfig = {
       district: 'Chrome Alley',
       tier: 1,
       kind: 'apartment_breach',
-      x: -51,
-      baseY: 0,
-      z: 14,
+      ...resolvePlacementPosition('heist_apt_breach'),
       requiredTool: 'lockpick',
       jammerSupported: false,
       durationSec: 4.5,
@@ -756,9 +761,7 @@ export const CITY_CONFIG: CityConfig = {
       district: 'Chrome Alley',
       tier: 1,
       kind: 'shop_extort',
-      x: -76,
-      baseY: 0,
-      z: 14,
+      ...resolvePlacementPosition('heist_shop_extort'),
       requiredTool: null,
       jammerSupported: false,
       durationSec: 3.5,
@@ -772,9 +775,7 @@ export const CITY_CONFIG: CityConfig = {
       district: 'Industrial & Lab Yard',
       tier: 2,
       kind: 'lab_vault',
-      x: 92,
-      baseY: 0,
-      z: 14,
+      ...resolvePlacementPosition('heist_synchem_lab'),
       requiredTool: 'keycard',
       jammerSupported: true,
       durationSec: 7.0,
@@ -788,9 +789,7 @@ export const CITY_CONFIG: CityConfig = {
       district: 'Harbor Credit Row',
       tier: 3,
       kind: 'bank_vault',
-      x: -82,
-      baseY: 0,
-      z: -68,
+      ...resolvePlacementPosition('heist_bank_vault'),
       requiredTool: 'drill',
       jammerSupported: true,
       durationSec: 12.0,
@@ -801,15 +800,15 @@ export const CITY_CONFIG: CityConfig = {
   ],
 
   freightNodes: [
-    { id: 'freight_outskirts_yard', name: 'Outskirts Freight Yard', district: 'Outskirts Settlement', kind: 'pickup', x: 136, baseY: 0, z: 144, radius: 6.5 },
-    { id: 'freight_east_depot', name: 'East Freight Loading Dock', district: 'Industrial & Lab Yard', kind: 'pickup', x: 144, baseY: 0, z: 12, radius: 6.5 },
-    { id: 'freight_dock_bay', name: 'Waterfront Cargo Apron', district: 'Neon Pier Docks', kind: 'dropoff', x: -76, baseY: 0, z: 64, radius: 6.5 },
-    { id: 'chop_outskirts', name: 'Rustvale Chop Shop Drop', district: 'Outskirts Settlement', kind: 'chop_shop', x: -136, baseY: 0, z: 144, radius: 6.5 },
-    { id: 'recycle_outskirts', name: 'City Hall — Community Service', district: 'Outskirts Settlement', kind: 'recycling', x: -92, baseY: 0, z: 112, radius: 5.0 },
-    { id: 'taxi_outskirts', name: 'Outskirts Cab Stand', district: 'Outskirts Settlement', kind: 'taxi_stand', x: 14, baseY: 0, z: 114, radius: 5.0 },
-    { id: 'taxi_credit', name: 'Credit Plaza Curb', district: 'Harbor Credit Row', kind: 'taxi_stand', x: -14, baseY: 0, z: -76, radius: 5.5 },
-    { id: 'taxi_docks', name: 'Harbor Ferry Terminal', district: 'Neon Pier Docks', kind: 'taxi_stand', x: 24, baseY: 0, z: 62, radius: 5.5 },
-    { id: 'taxi_commercial', name: 'Chrome Alley Plaza', district: 'Chrome Alley', kind: 'taxi_stand', x: -14, baseY: 0, z: 6, radius: 5.5 },
+    { id: 'freight_outskirts_yard', name: 'Outskirts Freight Yard', district: 'Outskirts Settlement', kind: 'pickup', ...resolvePlacementPosition('freight_outskirts_yard'), radius: 6.5 },
+    { id: 'freight_east_depot', name: 'East Freight Loading Dock', district: 'Industrial & Lab Yard', kind: 'pickup', ...resolvePlacementPosition('freight_east_depot'), radius: 6.5 },
+    { id: 'freight_dock_bay', name: 'Waterfront Cargo Apron', district: 'Neon Pier Docks', kind: 'dropoff', ...resolvePlacementPosition('freight_dock_bay'), radius: 6.5 },
+    { id: 'chop_outskirts', name: 'Rustvale Chop Shop Drop', district: 'Outskirts Settlement', kind: 'chop_shop', ...resolvePlacementPosition('chop_outskirts'), radius: 6.5 },
+    { id: 'recycle_outskirts', name: 'City Hall — Community Service', district: 'Outskirts Settlement', kind: 'recycling', ...resolvePlacementPosition('recycle_outskirts'), radius: 5.0 },
+    { id: 'taxi_outskirts', name: 'Outskirts Cab Stand', district: 'Outskirts Settlement', kind: 'taxi_stand', ...resolvePlacementPosition('taxi_outskirts'), radius: 5.0 },
+    { id: 'taxi_credit', name: 'Credit Plaza Curb', district: 'Harbor Credit Row', kind: 'taxi_stand', ...resolvePlacementPosition('taxi_credit'), radius: 5.5 },
+    { id: 'taxi_docks', name: 'Harbor Ferry Terminal', district: 'Neon Pier Docks', kind: 'taxi_stand', ...resolvePlacementPosition('taxi_docks'), radius: 5.5 },
+    { id: 'taxi_commercial', name: 'Chrome Alley Plaza', district: 'Chrome Alley', kind: 'taxi_stand', ...resolvePlacementPosition('taxi_commercial'), radius: 5.5 },
   ],
 
   frontBusinesses: [
@@ -818,10 +817,8 @@ export const CITY_CONFIG: CityConfig = {
       name: 'Spin-Cycle Laundromat',
       kind: 'laundromat',
       district: 'Chrome Alley',
-      buildingId: 'bldg_front_laundromat',
-      x: -76,
-      baseY: 0,
-      z: -16,
+      buildingId: PLACEMENTS.front_laundromat.siteId,
+      ...resolvePlacementPosition('front_laundromat'),
       costClean: 7500,
       launderRate: 0.9,
       dailyCleanRevenue: 1800,
@@ -831,10 +828,8 @@ export const CITY_CONFIG: CityConfig = {
       name: 'Apex Pawn & Tech',
       kind: 'pawn_shop',
       district: 'Chrome Alley',
-      buildingId: 'bldg_front_pawn',
-      x: -76,
-      baseY: 0,
-      z: 22,
+      buildingId: PLACEMENTS.front_pawn.siteId,
+      ...resolvePlacementPosition('front_pawn'),
       costClean: 10500,
       launderRate: 0.85,
       dailyCleanRevenue: 2600,
@@ -844,10 +839,8 @@ export const CITY_CONFIG: CityConfig = {
       name: 'Quick-Spray Auto Bay',
       kind: 'auto_respray',
       district: 'Chrome Alley',
-      buildingId: 'bldg_front_respray',
-      x: -26,
-      baseY: 0,
-      z: 34,
+      buildingId: PLACEMENTS.front_respray.siteId,
+      ...resolvePlacementPosition('front_respray'),
       costClean: 9000,
       launderRate: 0.82,
       dailyCleanRevenue: 1600,
@@ -855,8 +848,8 @@ export const CITY_CONFIG: CityConfig = {
   ],
 
   secretTriggers: [
-    { id: 'secret_rooftop_stash', name: 'Rooftop Black-Market Stash', x: 63, baseY: 8.0, z: -92, radius: 4.2, rewardCash: 15000 },
-    { id: 'secret_mezzanine_stash', name: 'Mezzanine Dead-Drop', x: -32, baseY: 4.2, z: -66, radius: 4.0, rewardCash: 10000 },
+    { id: 'secret_rooftop_stash', name: 'Rooftop Black-Market Stash', ...resolvePlacementPosition('secret_rooftop_stash'), radius: 4.2, rewardCash: 15000 },
+    { id: 'secret_mezzanine_stash', name: 'Mezzanine Dead-Drop', ...resolvePlacementPosition('secret_mezzanine_stash'), radius: 4.0, rewardCash: 10000 },
   ],
 
   props: [
@@ -877,29 +870,27 @@ export const CITY_CONFIG: CityConfig = {
     { id: 'lamp_6', kind: 'lamp', x: 84, baseY: 0, z: 58, width: 0.4, height: 6.5, depth: 0.4, yaw: 0, color: 0x3f4650, solid: false },
   ],
 
-  garageBays: [
-    { bayIndex: 1, x: -54, z: 134, yaw: Math.PI },
-    { bayIndex: 2, x: -18, z: 134, yaw: Math.PI },
-    { bayIndex: 3, x: 18, z: 134, yaw: Math.PI },
-    { bayIndex: 4, x: 54, z: 134, yaw: Math.PI },
-  ],
+  garageBays: garageBayPlacements.map((feature, index) => {
+    const { x, z, yaw } = resolvePlacement(feature).node;
+    return { bayIndex: index + 1, x, z, yaw };
+  }),
 
   spawns: [
     // Player starting Crew Sedan parked right outside Outskirts Hideout Bay 1 facing North toward Central Causeway!
-    { id: 'spawn_player_sedan', kind: 'vehicle', archetype: 'sedan', x: -54, baseY: 0, z: 136, yaw: Math.PI, label: 'Crew Sedan' },
+    { id: 'spawn_player_sedan', kind: 'vehicle', archetype: 'sedan', ...resolvePlacement('spawn_player_sedan').node, label: 'Crew Sedan' },
     // Motor Town Freight Box Truck at Outskirts Freight Yard
-    { id: 'spawn_freight_truck', kind: 'street_car', archetype: 'truck', x: 136, baseY: 0, z: 136, yaw: Math.PI, label: 'Bayline Freight Box Truck' },
+    { id: 'spawn_freight_truck', kind: 'street_car', archetype: 'truck', ...resolvePlacement('spawn_freight_truck').node, label: 'Bayline Freight Box Truck' },
     // Rival Gang Drivers (placeholder gangs)
-    { id: 'spawn_bot_pier_rats', kind: 'bot_vehicle', archetype: 'sedan', gang: 'pier_rats', x: 120, baseY: 0, z: -72, yaw: 0, label: 'Pier Rats Interceptor' },
-    { id: 'spawn_bot_scrapyard_kings', kind: 'bot_vehicle', archetype: 'sedan', gang: 'scrapyard_kings', x: 0, baseY: 0, z: -16, yaw: Math.PI, label: 'Scrapyard Kings Sedan' },
-    { id: 'spawn_bot_chrome_alley', kind: 'bot_vehicle', archetype: 'sedan', gang: 'chrome_alley_crew', x: -120, baseY: 0, z: -12, yaw: Math.PI / 2, label: 'Chrome Alley Crew Towncar' },
+    { id: 'spawn_bot_pier_rats', kind: 'bot_vehicle', archetype: 'sedan', gang: 'pier_rats', ...resolvePlacement('spawn_bot_pier_rats').node, label: 'Pier Rats Interceptor' },
+    { id: 'spawn_bot_scrapyard_kings', kind: 'bot_vehicle', archetype: 'sedan', gang: 'scrapyard_kings', ...resolvePlacement('spawn_bot_scrapyard_kings').node, label: 'Scrapyard Kings Sedan' },
+    { id: 'spawn_bot_chrome_alley', kind: 'bot_vehicle', archetype: 'sedan', gang: 'chrome_alley_crew', ...resolvePlacement('spawn_bot_chrome_alley').node, label: 'Chrome Alley Crew Towncar' },
     // Street-following AI Police Cruisers
-    { id: 'spawn_police_1', kind: 'police_cruiser', archetype: 'police', x: -120, baseY: 0, z: 24, yaw: Math.PI, label: 'Metro Police Unit 01' },
-    { id: 'spawn_police_2', kind: 'police_cruiser', archetype: 'police', x: 120, baseY: 0, z: 24, yaw: Math.PI, label: 'Metro Police Unit 02' },
+    { id: 'spawn_police_1', kind: 'police_cruiser', archetype: 'police', ...resolvePlacement('spawn_police_1').node, label: 'Metro Police Unit 01' },
+    { id: 'spawn_police_2', kind: 'police_cruiser', archetype: 'police', ...resolvePlacement('spawn_police_2').node, label: 'Metro Police Unit 02' },
     // Street Burner Sedans (usable for un-tracked masked heists or Chop Shop carjacking!)
-    { id: 'spawn_burner_1', kind: 'street_car', archetype: 'sedan', x: -14, baseY: 0, z: -102, yaw: Math.PI / 2, label: 'Street Burner Sedan' },
-    { id: 'spawn_burner_2', kind: 'street_car', archetype: 'coupe', x: -100, baseY: 0, z: 36, yaw: 0, label: 'Commercial Alley Coupe' },
-    { id: 'spawn_burner_3', kind: 'street_car', archetype: 'sedan', x: 38, baseY: 0, z: -68, yaw: Math.PI, label: 'Garage Ground Sedan' },
+    { id: 'spawn_burner_1', kind: 'street_car', archetype: 'sedan', ...resolvePlacement('spawn_burner_1').node, label: 'Street Burner Sedan' },
+    { id: 'spawn_burner_2', kind: 'street_car', archetype: 'coupe', ...resolvePlacement('spawn_burner_2').node, label: 'Commercial Alley Coupe' },
+    { id: 'spawn_burner_3', kind: 'street_car', archetype: 'sedan', ...resolvePlacement('spawn_burner_3').node, label: 'Garage Ground Sedan' },
   ],
 
   // Full street-intersection graph for road-following A* Police Cruisers & Autonomous AI Freight Fleet!

@@ -1,4 +1,7 @@
 import type { CityConfig, SpatialIssue, SpatialValidationReport } from '../data/types';
+import { findPlacement } from '../data/sites';
+import { sampleHeightfield } from '../data/terrain';
+import { findConnectedRoadPath } from './pathfinding';
 import { buildSolidColliders, querySupportSurface, sampleRampSurface } from './math';
 
 const TOLERANCE = 0.025;
@@ -33,17 +36,38 @@ function boxesOverlapXZ(
 export function validateCitySpatialInvariants(city: CityConfig): SpatialValidationReport {
   const issues: SpatialIssue[] = [];
   let checkedInteriors = 0;
+  const terrain = city.terrain;
+  if (terrain && (
+    !Number.isInteger(terrain.rows) || !Number.isInteger(terrain.columns) || terrain.rows < 2 || terrain.columns < 2 ||
+    !Number.isFinite(terrain.cellSize) || terrain.cellSize <= 0 ||
+    !Number.isFinite(terrain.minX) || !Number.isFinite(terrain.minZ) ||
+    terrain.heights.length !== terrain.rows * terrain.columns || terrain.heights.some((height) => !Number.isFinite(height))
+  )) {
+    issues.push({ severity: 'error', code: 'INVALID_HEIGHTFIELD', entityId: city.name, message: 'Terrain needs a complete grid of finite heights and a positive cell size' });
+  }
+
+  for (const [feature, placement] of Object.entries(city.placements)) {
+    if (!findPlacement(city.sites, placement)) {
+      issues.push({
+        severity: 'error',
+        code: 'INVALID_PLACEMENT',
+        entityId: feature,
+        message: `Placement ${feature} references missing Site/node ${placement.siteId}/${placement.nodeId}`,
+      });
+    }
+  }
 
   // 1. Buildings flush at baseY=0, non-overlapping, clear of roads & canal
   for (let i = 0; i < city.buildings.length; i++) {
     const b = city.buildings[i];
-    if (Math.abs(b.baseY) > TOLERANCE) {
-      issues.push({ severity: 'error', code: 'BUILDING_NOT_GROUNDED', entityId: b.id, message: `Building ${b.id} baseY=${b.baseY} != 0` });
+    const groundY = terrain ? sampleHeightfield(terrain, b.x, b.z)?.y : 0;
+    if (groundY === undefined || Math.abs(b.baseY - groundY) > TOLERANCE) {
+      issues.push({ severity: 'error', code: 'BUILDING_NOT_GROUNDED', entityId: b.id, message: `Building ${b.id} baseY=${b.baseY} does not meet ground at ${groundY}` });
     }
     // Must not intrude into harbor canal
     const bMinZ = b.z - b.depth * 0.5;
     const bMaxZ = b.z + b.depth * 0.5;
-    if (bMaxZ > city.canalMinZ + 0.1 && bMinZ < city.canalMaxZ - 0.1) {
+    if (!terrain && bMaxZ > city.canalMinZ + 0.1 && bMinZ < city.canalMaxZ - 0.1) {
       issues.push({ severity: 'error', code: 'BUILDING_IN_CANAL', entityId: b.id, message: `Building ${b.id} overlaps harbor canal z=[${city.canalMinZ}, ${city.canalMaxZ}]` });
     }
     for (let j = i + 1; j < city.buildings.length; j++) {
@@ -104,6 +128,58 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
 
   // 4. Ramps
   const colliders = buildSolidColliders(city);
+  for (const strip of city.landingStrips ?? []) {
+    const runwayGround = querySupportSurface(city, strip.x, strip.z, 0);
+    const along = (strip.orientation === 'ns' ? strip.depth : strip.width) / 2 + 8;
+    const across = (strip.orientation === 'ns' ? strip.width : strip.depth) / 2;
+    let clear = true;
+    for (let length = -along; length <= along && clear; length += 1) {
+      for (const width of [-across, 0, across]) {
+        const x = strip.x + (strip.orientation === 'ns' ? width : length);
+        const z = strip.z + (strip.orientation === 'ns' ? length : width);
+        const ground = querySupportSurface(city, x, z, runwayGround.y);
+        if (ground.isWater || Math.abs(ground.y - runwayGround.y) > 0.35 ||
+          colliders.some((box) => box.maxY > runwayGround.y + 0.25 && box.minY < runwayGround.y + 5 &&
+            x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ)) {
+          clear = false;
+          break;
+        }
+      }
+    }
+    if (!clear) issues.push({ severity: 'error', code: 'RUNWAY_OBSTRUCTED', entityId: strip.id, message: 'Landing strip or its runout lacks level support or clearance' });
+  }
+  const roadOrigin = city.roadGraph[0];
+  for (const site of city.sites) {
+    for (const [nodeId, node] of Object.entries(site.nodes)) {
+      if (!node.approach) continue;
+      const road = city.roadGraph.find(({ id }) => id === node.approach?.roadNodeId);
+      const roadPoint = road && { x: road.x, y: 0, z: road.z };
+      if (!roadPoint || !roadOrigin || !findConnectedRoadPath(city, { ...roadOrigin, y: 0 }, roadPoint)) {
+        issues.push({ severity: 'error', code: 'SITE_ENTRY_UNREACHABLE', entityId: site.id, message: `${nodeId} has no connected road approach` });
+        continue;
+      }
+      const points = [roadPoint, ...node.approach.via, { x: node.x, y: node.baseY, z: node.z }];
+      let blocked = false;
+      for (let i = 1; i < points.length && !blocked; i++) {
+        const start = points[i - 1];
+        const end = points[i];
+        const samples = Math.max(1, Math.ceil(Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) / 0.25));
+        for (let step = 0; step <= samples && !blocked; step++) {
+          const t = step / samples;
+          const x = start.x + (end.x - start.x) * t;
+          const y = start.y + (end.y - start.y) * t;
+          const z = start.z + (end.z - start.z) * t;
+          const support = querySupportSurface(city, x, z, y + 0.2);
+          blocked = support.isWater || Math.abs(support.y - y) > 0.25 ||
+            colliders.some((box) => y + 1.8 > box.minY && y + 0.05 < box.maxY &&
+              x >= box.minX - 0.3 && x <= box.maxX + 0.3 && z >= box.minZ - 0.3 && z <= box.maxZ + 0.3);
+        }
+      }
+      if (blocked) {
+        issues.push({ severity: 'error', code: 'SITE_ENTRY_BLOCKED', entityId: site.id, message: `${nodeId} approach lacks clearance or support` });
+      }
+    }
+  }
   for (const r of city.ramps) {
     const entryX = r.x - r.dirX * (r.length * 0.5 + 0.1);
     const entryZ = r.z - r.dirZ * (r.length * 0.5 + 0.1);
@@ -177,7 +253,13 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
   // 7. Props
   for (const prop of city.props) {
     const surf = querySupportSurface(city, prop.x, prop.z, prop.baseY + 0.2);
-    if (Math.abs(surf.y - prop.baseY) > TOLERANCE) {
+    const stacked = prop.kind === 'container' && city.props.some((base) =>
+      base !== prop && base.solid && base.kind === 'container' && base.yaw === prop.yaw &&
+      Math.abs(base.baseY + base.height - prop.baseY) <= TOLERANCE &&
+      Math.abs(prop.x - base.x) <= (base.width - prop.width) / 2 + TOLERANCE &&
+      Math.abs(prop.z - base.z) <= (base.depth - prop.depth) / 2 + TOLERANCE
+    );
+    if (!stacked && Math.abs(surf.y - prop.baseY) > TOLERANCE) {
       issues.push({ severity: 'error', code: 'PROP_FLOATING', entityId: prop.id, message: `Prop ${prop.id} baseY=${prop.baseY} != surface y=${surf.y}` });
     }
   }

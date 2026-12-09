@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { CITY_CONFIG } from './data/cityConfig';
+import { addDowntownPrototype } from './data/downtownPrototype';
 import type { DebugAngleId, DebugTargetId, PlayerInput } from './data/types';
 import { CameraRig } from './render/cameraRig';
+import { GpsMinimap } from './render/gpsMinimap';
 import { easeObjectFade, OCCLUDER_ALPHA } from './render/occlusionFade';
 import {
   addOccludedSilhouette,
@@ -59,12 +62,13 @@ declare global {
 
 export function mountHarborHeatGame(container: HTMLElement): () => void {
   const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room') || 'harbor-heat-01';
+  const exchange = params.get('district') !== 'legacy';
+  const roomId = params.get('room') || (exchange ? 'harbor-heat-exchange' : 'harbor-heat-01');
   const wsUrl = params.get('ws') || undefined;
   const showDebug = params.get('debug') === '1';
 
   // 1. Initialize Simulation
-  const sim = new GameSimulation(roomId, wsUrl);
+  const sim = new GameSimulation(roomId, wsUrl, exchange ? addDowntownPrototype(CITY_CONFIG) : CITY_CONFIG);
 
   // 2. Three.js WebGL Renderer with warm golden-hour harbor atmosphere
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -141,8 +145,10 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       onEndDay: () => sim.hideoutEndDayAndPayRent(),
       onPinWaypoint: (wp) => sim.setPinnedWaypoint(wp),
     },
-    showDebug
+    showDebug,
+    exchange
   );
+  const gps = exchange ? new GpsMinimap(container, sim.city, (point) => sim.setPinnedWaypoint(point)) : null;
 
   const feedbackFx = new FeedbackFx(scene, container);
   postFx.addEffect(feedbackFx.speedPass);
@@ -167,6 +173,14 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   const onKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
+    if (code === 'KeyM' && e.repeat) return;
+    if (gps?.open) {
+      if (code === 'KeyM' || code === 'Escape') {
+        e.preventDefault();
+        if (!e.repeat) gps.toggleOverlay(false);
+      }
+      return;
+    }
     if (!keys.has(code)) {
       edgePress.add(code);
       if (code === 'KeyC') cameraRig.togglePlayMode();
@@ -175,8 +189,12 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       if (code === 'KeyP') hud.togglePhone();
       if (code === 'KeyU') hud.toggleHideout();
       if (code === 'KeyM') {
-        // Hold-M glance while driving doesn't steal steering; tap-M toggles full interactive map!
-        if (sim.getLocalVehicle() && Math.abs(sim.getLocalVehicle()!.speed) > 4) {
+        if (gps) {
+          document.exitPointerLock?.();
+          hud.togglePhone(false);
+          hud.toggleHideout(false);
+          gps.toggleOverlay();
+        } else if (sim.getLocalVehicle() && Math.abs(sim.getLocalVehicle()!.speed) > 4) {
           hud.toggleMap(true, true);
         } else {
           hud.toggleMap();
@@ -243,7 +261,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   const readInput = (): PlayerInput => {
     const inp = createEmptyPlayerInput();
-    const modalBlocks = hud.phoneOpen || hud.hideoutOpen;
+    const modalBlocks = hud.phoneOpen || hud.hideoutOpen || gps?.open;
     if (!modalBlocks) {
       if (keys.has('KeyW') || keys.has('ArrowUp')) inp.throttle += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) inp.throttle -= 1;
@@ -355,7 +373,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     // Carry / trunk placement, pickup + load cues, payout popup, exhaust and tyre puffs
     feedbackFx.update(snap, sim.elapsedSec, itemRigs, vehicleRigs, cameraRig.camera.position);
     // Pistol in hand, crosshair, shot tracers/flash/sparks/sound
-    gunFx.update(snap, sim.elapsedSec, itemRigs, agentRigs, overlaysVisible && !snap.localVehicle && !hud.isAnyModalBlockingPointer() && !cameraRig.debugPreset && !cameraRig.freePose);
+    gunFx.update(snap, sim.elapsedSec, itemRigs, agentRigs, overlaysVisible && !snap.localVehicle && !gps?.open && !hud.isAnyModalBlockingPointer() && !cameraRig.debugPreset && !cameraRig.freePose);
 
     // Sync remote multiplayer peers
     const activePeerIds = new Set(snap.peers.map((p) => p.peerId));
@@ -397,7 +415,12 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
     for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
 
-    cityScene.updateWaypoint(snap.career.pinnedWaypoint, snap.localAgent.pos, sim.elapsedSec);
+    if (gps) {
+      gps.canvas.hidden = !overlaysVisible;
+      if (overlaysVisible) gps.draw(snap.localAgent.pos, snap.localVehicle?.yaw ?? snap.localAgent.yaw, snap.career.pinnedWaypoint, snap.career.blockedBridgeIds);
+    } else {
+      cityScene.updateWaypoint(snap.career.pinnedWaypoint, snap.localAgent.pos, sim.elapsedSec);
+    }
 
     hud.update(snap);
   };
@@ -439,6 +462,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       renderOnce();
     },
     setHudVisible: (visible) => {
+      if (!visible) gps?.toggleOverlay(false);
       hud.setVisible(visible);
       feedbackFx.setVisible(visible);
       overlaysVisible = visible;
@@ -455,7 +479,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       renderOnce();
     },
     toggleMap: (open) => {
-      hud.toggleMap(open);
+      if (gps) gps.toggleOverlay(open);
+      else hud.toggleMap(open);
       renderOnce();
     },
     teleportLocalCar: (x, y, z, yaw = Math.PI) => {

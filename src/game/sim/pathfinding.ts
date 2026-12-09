@@ -23,6 +23,16 @@ export function findRoadPath(
   goalPos: Vec3,
   avoidBridgeIds: string[] = []
 ): RoadGraphNode[] {
+  return findConnectedRoadPath(city, startPos, goalPos, avoidBridgeIds) ?? [findNearestRoadNode(city, goalPos)];
+}
+
+export function findConnectedRoadPath(
+  city: CityConfig,
+  startPos: Vec3,
+  goalPos: Vec3,
+  avoidBridgeIds: string[] = []
+): RoadGraphNode[] | undefined {
+  if (city.roadGraph.length === 0) return undefined;
   const nodeMap = new Map<string, RoadGraphNode>(city.roadGraph.map((n) => [n.id, n]));
   const start = findNearestRoadNode(city, startPos);
   const goal = findNearestRoadNode(city, goalPos);
@@ -75,5 +85,5 @@ export function findRoadPath(
     }
   }
 
-  return [goal];
+  return undefined;
 }

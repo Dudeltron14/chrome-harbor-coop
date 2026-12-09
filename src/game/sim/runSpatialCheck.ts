@@ -1,7 +1,9 @@
 import { CITY_CONFIG } from '../data/cityConfig';
+import { addDowntownPrototype } from '../data/downtownPrototype';
 import { validateCitySpatialInvariants } from './spatialValidator';
 
-const report = validateCitySpatialInvariants(CITY_CONFIG);
+const city = process.argv.includes('--exchange') ? addDowntownPrototype(CITY_CONFIG) : CITY_CONFIG;
+const report = validateCitySpatialInvariants(city);
 
 console.log("=== HARBOR HEAT '86 — TWO-ZONE SPATIAL VALIDATION REPORT ===");
 console.log(
