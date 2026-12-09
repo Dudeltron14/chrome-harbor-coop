@@ -21,11 +21,12 @@ Welcome! This project is co-developed by a small group of friends and their AI c
    npm run typecheck
    npm run verify:spatial
    npm run build
+   npm run test:scenarios
    ```
 4. **Open a Pull Request:**
    - Push your branch and open a PR against `main`.
    - Fill out the PR template (Milestone, ADR alignment, verification results).
-   - GitHub Actions CI will automatically run `typecheck`, `verify:spatial`, and `build`.
+   - GitHub Actions CI will automatically run `typecheck`, `verify:spatial`, `test:scenarios`, and `build`.
    - Once CI is green and reviewed, merge into `main`!
 
 ---
