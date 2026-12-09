@@ -136,6 +136,7 @@ export class CameraRig {
   private vehicleLift = 0;
   private scratch = new THREE.Vector3();
   private scratch2 = new THREE.Vector3();
+  private readonly driverBodyRotation = new THREE.Euler();
   private pivot = new THREE.Vector3();
   private resolvedPos = new THREE.Vector3();
 
@@ -774,8 +775,14 @@ export class CameraRig {
       if (this.playMode === 'driver') {
         this.frameKind = 'driver';
         this.hidesLocalBody = false;
-        targetPos.set(localVehicle.pos.x + vFwdX * 0.45, localVehicle.pos.y + 1.38, localVehicle.pos.z + vFwdZ * 0.45);
-        targetLook.set(localVehicle.pos.x + vFwdX * 16, localVehicle.pos.y + 1.1, localVehicle.pos.z + vFwdZ * 16);
+        // Mount the lens ahead of the solid cabin and bumper, following the rendered body's pitch and roll.
+        const length = VEHICLE_ARCHETYPES[localVehicle.archetype].length;
+        this.driverBodyRotation.set(localVehicle.pitch, 0, localVehicle.roll);
+        targetPos.set(0, 1.38, length * 0.5 + 0.5)
+          .applyEuler(this.driverBodyRotation)
+          .applyAxisAngle(THREE.Object3D.DEFAULT_UP, localVehicle.yaw)
+          .add(localVehicle.pos);
+        targetLook.set(targetPos.x + vFwdX * 16, targetPos.y - 0.28, targetPos.z + vFwdZ * 16);
         this.currentPos.copy(targetPos);
         this.currentLook.copy(targetLook);
         this.boomFrac = 1;
@@ -860,7 +867,7 @@ export class CameraRig {
       if (Math.abs(this.chaseLean) > 1e-3) this.camera.rotateZ(-this.chaseLean * 0.05);
       return;
     }
-    // Driver and first-person views cut (the lens is inside the cab or the head).
+    // Driver and first-person views cut directly to the new pose.
     this.fovTarget = BASE_FOV;
     this.presetBlend = 0;
     this.applyPose(this.currentPos, this.currentLook, this.currentPos, dt, false);
