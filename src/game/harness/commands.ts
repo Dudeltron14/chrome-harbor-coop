@@ -35,7 +35,7 @@ export const HELP = {
     press: '{cmd:"press", button} — one-tick button: interact(E) enter_exit(F) drop(G) hand_off(T) toggle_mask(X) fire jump(Space) recover(R) lock(K) shift_up shift_down slot_1..3',
     hold: '{cmd:"hold", input:{throttle?,steer?,strafe?,handbrake?,boost?,sprint?,aim?,turnDeg?}, seconds} — raw driving/walking. steer>0 turns RIGHT in a vehicle; turnDeg>0 turns right on foot',
     wait: '{cmd:"wait", seconds} — let time pass (heists progress while you stay close, heat cools in Outskirts)',
-    menu: '{cmd:"menu", action} — HUD buttons: accept_freight phone_wash launder_front buy_sidearm pay_debt end_day repair_respray ram_bumper upgrade_estate hire_ai_fleet toggle_smuggling buy_tool:<mask|lockpick|keycard|jammer|drill> buy_rack:<money_printer|cyber_bench|power_cooler> buy_front:<front_id>',
+    menu: '{cmd:"menu", action} — HUD buttons: accept_freight buy_sidearm pay_debt take_stash end_day repair_respray ram_bumper upgrade_estate hire_ai_fleet toggle_smuggling buy_tool:<mask|lockpick|keycard|jammer|drill> buy_rack:<money_printer|cyber_bench|power_cooler> buy_front:<front_id>',
     reset: '{cmd:"reset", seed?} — fresh career & world',
     cheat: '{cmd:"cheat", teleport?:{x,z}, clean?, dirty?, heat?, giveItem?, giveTool?, giveVehicle?:coupe|sedan|van|truck} — test setup only; do not use when judging normal play',
   },

@@ -54,10 +54,9 @@ export interface HoldInput {
 /** Hideout terminal / burner phone actions (the HUD buttons) */
 export type MenuAction =
   | 'accept_freight'
-  | 'phone_wash'
-  | 'launder_front'
   | 'buy_sidearm'
   | 'pay_debt'
+  | 'take_stash'
   | 'end_day'
   | 'repair_respray'
   | 'ram_bumper'
@@ -238,10 +237,9 @@ export class AgentHarness {
     else {
       const map: Record<string, () => void> = {
         accept_freight: () => s.hideoutAcceptFreightJob(),
-        phone_wash: () => s.phoneStreetWash(5000),
-        launder_front: () => s.hideoutLaunderViaFront(5000),
         buy_sidearm: () => s.hideoutBuySidearm(),
         pay_debt: () => s.payDebt(),
+        take_stash: () => s.hideoutTakeStash(),
         end_day: () => s.hideoutEndDayAndPayRent(),
         repair_respray: () => s.hideoutRepairAndRespray(),
         ram_bumper: () => s.hideoutEquipRamBumper(),
@@ -650,8 +648,10 @@ export class AgentHarness {
       },
       vehicle: v ? this.describeVehicle(v) : null,
       wallet: {
-        clean: c.cleanCash,
-        dirty: c.dirtyCash,
+        clean: c.cleanCash, // Wallet: on you
+        bank: c.bankCash,
+        dirty: c.dirtyCash, // on you
+        stash: c.hideoutDirtyCash, // at your hideout
         debt: c.loanSharkDebt,
         rent: c.dailyRent,
         week: c.week,

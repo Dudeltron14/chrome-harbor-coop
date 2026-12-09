@@ -198,6 +198,8 @@ export interface FrontBusinessDef {
   z: number;
   costClean: number;
   launderRate: number; // e.g. 0.88 -> 88% return
+  /** Chance per heat level that a drop at heat 1-2 brings a raid on this front (drops at heat 3+ are refused) */
+  raidRiskPerDrop: number;
   dailyCleanRevenue: number;
 }
 
@@ -428,6 +430,8 @@ export interface ActiveRaidState {
   z: number;
   timeRemainingSec: number;
   active: boolean;
+  /** A raid brought on by a laundering drop: the clean cash that drop made, seized from the Bank if the raid succeeds */
+  stakeClean?: number;
 }
 
 export interface FreightJobState {
@@ -447,8 +451,16 @@ export interface CareerEconomyState {
   dayTimeSec: number;
   dayLengthSec: number;
   clockPausedInOutskirts: boolean;
+  /** Wallet: clean cash on you (can be robbed) */
   cleanCash: number;
+  /** Bank: clean cash kept safe from robbery, busts and raids */
+  bankCash: number;
+  /** Dirty cash on you (seized in a bust) */
   dirtyCash: number;
+  /** Dirty cash left at your hideout */
+  hideoutDirtyCash: number;
+  /** Dirty cash dropped at each owned front today (capped per front per day) */
+  launderedTodayByFront: Record<string, number>;
   loanSharkDebt: number;
   dailyRent: number;
   realEstateTier: 1 | 2 | 3; // 1=Outskirts Garage, 2=Waterfront Depot, 3=Hillside Estate
