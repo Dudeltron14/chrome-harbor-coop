@@ -565,7 +565,7 @@ export class GameHUD {
     const frontsHtml = this.city.frontBusinesses
       .map((fb) => {
         const owned = c.ownedFrontIds.includes(fb.id);
-        return `<button class="sr-btn sr-btn-sm ${owned ? 'sr-btn-active' : ''}" data-front="${fb.id}">${fb.name} ${owned ? `OWNED · ${Math.round(fb.launderRate * 100)}% · RISK ${Math.round(fb.raidRiskPerDrop * 100)}%` : `${Math.round(fb.launderRate * 100)}% · RISK ${Math.round(fb.raidRiskPerDrop * 100)}% · $${fb.costClean.toLocaleString()}C${c.ownedFrontIds.length === 0 ? ` or $${(fb.costClean * 3).toLocaleString()} DIRTY` : ''}`}</button>`;
+        return `<button class="sr-btn sr-btn-sm ${owned ? 'sr-btn-active' : ''}" data-front="${fb.id}">${fb.name} ${owned ? `OWNED · ${Math.round(fb.launderRate * 100)}% BACK · RAID RISK ${Math.round(fb.raidRiskPerDrop * 100)}%` : `${Math.round(fb.launderRate * 100)}% BACK · RAID RISK ${Math.round(fb.raidRiskPerDrop * 100)}% · $${fb.costClean.toLocaleString()} CLEAN${c.ownedFrontIds.length === 0 ? ` or $${(fb.costClean * 3).toLocaleString()} DIRTY (3x, first front)` : ''}`}</button>`;
       })
       .join('');
 
