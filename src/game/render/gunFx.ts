@@ -200,7 +200,11 @@ export class GunFx {
     const heldId = shooter?.slots[shooter.activeSlot];
     const pistol = heldId ? snap.items.find((item) => item.id === heldId && item.kind === 'sidearm' && item.holderId === ev.shooterId) : undefined;
     const mesh = pistol ? itemRigs.get(pistol.id)?.root : undefined;
-    if (mesh?.visible) mesh.localToWorld(from.set(0, 0, 0.16));
+    if (mesh?.visible) {
+      // The pose was set this frame, so refresh the world matrix before reading the muzzle from it.
+      mesh.updateWorldMatrix(true, false);
+      mesh.localToWorld(from.set(0, 0, 0.16));
+    }
     const to = this.tmpV2.set(ev.to.x, ev.to.y, ev.to.z);
     const len = from.distanceTo(to);
     if (len > 0.05) {
