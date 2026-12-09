@@ -50,21 +50,46 @@ function rayAabb(o: Vec3, d: Vec3, minX: number, maxX: number, minY: number, max
   return t0 > 0 ? t0 : null;
 }
 
-/** First entry of the ray into an upright cylinder (0 when it starts inside: point-blank), or null. */
+/**
+ * First entry of the ray into a capped upright cylinder (a person), or null: through the side wall, or through
+ * the top/bottom cap (steep shots from a deck above, straight up/down rays). A ray that starts inside the body
+ * hits at t = 0 only if it is heading into it (point-blank target in front); one heading out (a bystander
+ * touching the shooter from behind or beside) is ignored.
+ */
 function rayCylinder(o: Vec3, d: Vec3, cx: number, cz: number, y0: number, y1: number, r: number, maxT: number): number | null {
   const ox = o.x - cx;
   const oz = o.z - cz;
-  if (ox * ox + oz * oz <= r * r && o.y >= y0 && o.y <= y1) return 0;
+  const r2 = r * r;
   const a = d.x * d.x + d.z * d.z;
-  if (a < 1e-9) return null; // straight up/down: never mind
-  const b = 2 * (ox * d.x + oz * d.z);
-  const c = ox * ox + oz * oz - r * r;
-  const disc = b * b - 4 * a * c;
-  if (disc < 0) return null;
-  const t = (-b - Math.sqrt(disc)) / (2 * a);
-  if (t <= 0 || t > maxT) return null;
-  const y = o.y + d.y * t;
-  return y >= y0 && y <= y1 ? t : null;
+  if (ox * ox + oz * oz <= r2 && o.y >= y0 && o.y <= y1) {
+    // Heading into it: the body's axis lies ahead along the shot (5 cm margin, so someone exactly beside the
+    // shooter, or behind, never counts).
+    return ox * d.x + oz * d.z < -0.05 * Math.sqrt(a) ? 0 : null;
+  }
+  let best: number | null = null;
+  const take = (t: number) => {
+    if (t > 0 && t <= maxT && (best === null || t < best)) best = t;
+  };
+  // Side wall
+  if (a > 1e-9) {
+    const b = 2 * (ox * d.x + oz * d.z);
+    const c = ox * ox + oz * oz - r2;
+    const disc = b * b - 4 * a * c;
+    if (disc >= 0) {
+      const t = (-b - Math.sqrt(disc)) / (2 * a);
+      const y = o.y + d.y * t;
+      if (y >= y0 && y <= y1) take(t);
+    }
+  }
+  // Caps: the top when coming down from above, the bottom when coming up from below
+  if (Math.abs(d.y) > 1e-9) {
+    const capY = d.y < 0 ? y1 : y0;
+    const t = (capY - o.y) / d.y;
+    const px = ox + d.x * t;
+    const pz = oz + d.z * t;
+    if (px * px + pz * pz <= r2) take(t);
+  }
+  return best;
 }
 
 /**
@@ -113,7 +138,11 @@ export function castRay(world: RayWorld, origin: Vec3, dir: Vec3, maxDist: numbe
   return best;
 }
 
-/** Where the ray first passes down through a ramp's sloped surface, or null (0.25 m steps, then bisection). */
+/**
+ * Where the ray first enters a ramp's solid wedge (base level up to the sloped surface), or null: down through
+ * the driving surface, or level through the tall back face or a side. Sampled every 0.25 m, then bisected to
+ * the entry point. A ray that starts inside the wedge only counts if it leaves and enters again.
+ */
 function rayRamp(o: Vec3, d: Vec3, r: RampDef, maxT: number): number | null {
   // Skip ramps the ray passes nowhere near (distance in plan view from the ramp centre to the ray).
   const reach = Math.hypot(r.length, r.width) * 0.5 + 0.5;
@@ -125,28 +154,31 @@ function rayRamp(o: Vec3, d: Vec3, r: RampDef, maxT: number): number | null {
   } else if (Math.hypot(o.x - r.x, o.z - r.z) > reach) {
     return null;
   }
-  const above = (t: number): number | null => {
+  const inside = (t: number): boolean => {
     const hit = sampleRampSurface(r, o.x + d.x * t, o.z + d.z * t);
-    return hit ? o.y + d.y * t - hit.y : null;
+    if (!hit) return false;
+    const y = o.y + d.y * t;
+    return y <= hit.y && y >= r.baseY;
   };
   const step = 0.25;
   let prevT = 0;
-  let prev = above(0);
-  for (let t = step; t <= maxT + 1e-6; t += step) {
-    const cur = above(t);
-    if (prev !== null && cur !== null && prev > 0 && cur <= 0) {
-      let a = prevT;
-      let b = t;
-      for (let i = 0; i < 12; i++) {
-        const m = (a + b) * 0.5;
-        const v = above(m);
-        if (v !== null && v > 0) a = m;
-        else b = m;
+  let prevIn = inside(0);
+  for (let t = step; t <= maxT + step - 1e-6; t += step) {
+    const tt = Math.min(t, maxT);
+    const cur = inside(tt);
+    if (cur && !prevIn) {
+      let lo = prevT;
+      let hi = tt;
+      for (let i = 0; i < 14; i++) {
+        const m = (lo + hi) * 0.5;
+        if (inside(m)) hi = m;
+        else lo = m;
       }
-      return b;
+      return hi;
     }
-    prevT = t;
-    prev = cur;
+    prevT = tt;
+    prevIn = cur;
+    if (tt >= maxT) break;
   }
   return null;
 }

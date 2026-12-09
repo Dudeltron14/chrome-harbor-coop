@@ -367,6 +367,100 @@ const scenarios: Scenario[] = [
       }
     },
   },
+  {
+    name: 'pistol: steep shots from above hit through the top of the head; straight-down shots too',
+    run: (h) => {
+      const bot = { ...h.sim.agents.find((a) => a.isBot)!, id: 'cap_test_bot', alive: true, vehicleId: null, pos: { x: 2.5, y: 0, z: 0 } };
+      const world = { colliders: [], vehicles: [], agents: [bot], ignoreAgentId: null };
+      // From a deck 10 m up, 2.5 m out: the ray meets the body's side only above head height, so it must
+      // enter through the top cap.
+      const from = { x: 0, y: 10, z: 0 };
+      const d = { x: 2.5, y: 1.6 - 10, z: 0 };
+      const n = Math.hypot(d.x, d.y, d.z);
+      const hit = castRay(world, from, { x: d.x / n, y: d.y / n, z: d.z / n }, 50);
+      expect(hit.kind === 'agent' && Math.abs(hit.point.y - 1.8) < 0.01, `steep shot should enter the top of the head (hit ${hit.kind} at y ${hit.point.y.toFixed(2)})`);
+      const down = castRay(world, { x: 2.5, y: 10, z: 0 }, { x: 0, y: -1, z: 0 }, 50);
+      expect(down.kind === 'agent', `straight-down shot onto the head should hit (hit ${down.kind})`);
+    },
+  },
+  {
+    name: 'pistol: a bystander touching the shooter never takes the shot meant for the target',
+    run: (h) => {
+      const s = h.sim;
+      h.press('enter_exit');
+      h.hold({ throttle: 1 }, 1.5);
+      h.wait(0.5);
+      const me = s.getLocalAgent();
+      const fwd = { x: Math.sin(me.yaw), z: Math.cos(me.yaw) };
+      const right = { x: -Math.cos(me.yaw), z: Math.sin(me.yaw) };
+      const bots = s.agents.filter((a) => a.isBot && a.alive).slice(0, 3);
+      expect(bots.length === 3, 'need three bots');
+      for (const b of bots) {
+        const car = s.vehicles.find((v) => v.driverId === b.id);
+        if (car) car.driverId = null;
+        b.vehicleId = null;
+        b.health = 100;
+      }
+      const [target, behind, beside] = bots;
+      target.pos = { x: me.pos.x + fwd.x * 15, y: me.pos.y, z: me.pos.z + fwd.z * 15 };
+      behind.pos = { x: me.pos.x - fwd.x * 0.3, y: me.pos.y, z: me.pos.z - fwd.z * 0.3 };
+      beside.pos = { x: me.pos.x + right.x * 0.3, y: me.pos.y, z: me.pos.z + right.z * 0.3 };
+      h.press('fire');
+      const shot = s.shotEvents[s.shotEvents.length - 1];
+      expect(shot.hit === 'agent' && shot.targetId === target.id, `the target ahead should take the shot (hit ${shot.hit} ${shot.targetId})`);
+      expect(behind.health === 100 && beside.health === 100, `bystanders touching the shooter must be unhurt (behind ${behind.health}, beside ${beside.health})`);
+    },
+  },
+  {
+    name: 'pistol: a level shot into the tall back of a ramp stops at the ramp',
+    run: (h) => {
+      const ramp = h.sim.city.ramps.find((r) => r.id === 'ramp_plaza');
+      expect(ramp, 'ramp_plaza missing');
+      const half = ramp.length / 2;
+      // The tall end is at +dir; shoot level at chest height from 6 m behind it toward a bot past the low end.
+      const from = { x: ramp.x + ramp.dirX * (half + 6), y: 1.4, z: ramp.z + ramp.dirZ * (half + 6) };
+      const bot = { ...h.sim.agents.find((a) => a.isBot)!, id: 'ramp_test_bot', alive: true, vehicleId: null, pos: { x: ramp.x - ramp.dirX * (half + 2), y: 0, z: ramp.z - ramp.dirZ * (half + 2) } };
+      const dir = { x: -ramp.dirX, y: 0, z: -ramp.dirZ };
+      // Control: with no ramp in the world, the line reaches the bot.
+      const open = castRay({ colliders: [], vehicles: [], agents: [bot], ignoreAgentId: null }, from, dir, 60);
+      expect(open.kind === 'agent', `control ray should reach the bot (hit ${open.kind})`);
+      const hit = castRay({ colliders: [], ramps: [ramp], vehicles: [], agents: [bot], ignoreAgentId: null }, from, dir, 60);
+      expect(hit.kind === 'world' && Math.abs(hit.t - 6) < 0.2, `the ramp's back face should stop the bullet about 6 m out (hit ${hit.kind} at ${hit.t.toFixed(2)} m)`);
+    },
+  },
+  {
+    name: 'camera: aiming beside a parked car keeps the lens on the same shoulder',
+    run: (h) => {
+      const base = h.sim.vehicles[0];
+      const vehicles: typeof h.sim.vehicles = [];
+      const world = { getColliders: () => [], getVehicles: () => vehicles, groundAt: () => 0 };
+      const me = { ...h.sim.getLocalAgent(), pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, vehicleId: null, insideBuildingId: null, pitch: 0, yaw: Math.PI };
+      // Facing -Z, the right-hand side is +X. A sedan parks 1.9 m to the right, alongside.
+      const car = { ...base, id: 'cam_test_car', driverId: null, pos: { x: 1.9, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, speed: 0 };
+      const settle = (rig: CameraRig, agent: typeof me, frames: number) => {
+        for (let i = 0; i < frames; i++) rig.update(agent, null, base, 1 / 60);
+      };
+      const lensRight = (rig: CameraRig) => rig.camera.position.x; // +X is the player's right here
+
+      // Control: walking (not aiming) next to the car swaps the lens to the far (left) shoulder.
+      const free = new CameraRig(16 / 9);
+      free.setCollisionWorld(world);
+      settle(free, { ...me, aiming: false }, 60);
+      vehicles.push(car);
+      settle(free, { ...me, aiming: false }, 120);
+      expect(lensRight(free) < 0, `control: a car on the right should move the free lens left (x ${lensRight(free).toFixed(2)})`);
+
+      // Aiming: start aiming in the open over the right shoulder, then the car is there; the lens stays right.
+      vehicles.length = 0;
+      const aim = new CameraRig(16 / 9);
+      aim.setCollisionWorld(world);
+      settle(aim, { ...me, aiming: true }, 60);
+      expect(lensRight(aim) > 0.5, `aim lens should start on the right shoulder (x ${lensRight(aim).toFixed(2)})`);
+      vehicles.push(car);
+      settle(aim, { ...me, aiming: true }, 120);
+      expect(lensRight(aim) > 0.5, `aim lens jumped shoulders beside a car (x ${lensRight(aim).toFixed(2)})`);
+    },
+  },
 ];
 
 const filter = process.argv.slice(2).join(' ').toLowerCase();

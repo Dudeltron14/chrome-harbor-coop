@@ -638,7 +638,11 @@ export class CameraRig {
     if (world) {
       const here = this.sideRoom(agent, this.footShoulder, 2.2, world);
       const there = this.sideRoom(agent, -this.footShoulder, 2.2, world);
-      if (besideCar && Math.abs(carLat) > 0.4) {
+      // While aiming the shoulder is frozen: the lens never jumps sides mid-aim (the boom still pulls in off walls).
+      const canSwap = aimK < 0.5;
+      if (!canSwap) {
+        // keep this.footShoulder
+      } else if (besideCar && Math.abs(carLat) > 0.4) {
         this.footShoulder = carLat > 0 ? -1 : 1;
       } else if (here < 1.3 && there > here + 0.5) {
         this.footShoulder = -this.footShoulder;
@@ -650,7 +654,7 @@ export class CameraRig {
       const wallRoom = this.sideRoom(agent, -this.footShoulder, WALL_NEAR + 0.6, world, this.footYawOffset, false);
       const openRoom = this.sideRoom(agent, this.footShoulder, 2.6, world, this.footYawOffset, false);
       if (wallRoom < WALL_NEAR && openRoom > 2.2) wallTarget = 1;
-      else if (openRoom < WALL_NEAR && wallRoom > 2.2 && !besideCar) {
+      else if (canSwap && openRoom < WALL_NEAR && wallRoom > 2.2 && !besideCar) {
         // The wall is on the lens's own shoulder: swap over to the open side first.
         this.footShoulder = -this.footShoulder;
         wallTarget = 1;
