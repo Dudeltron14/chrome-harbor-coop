@@ -253,7 +253,7 @@ async function streets(d: Driver): Promise<string[]> {
     await d.wait(0.6);
   }
   const stops: [string, string][] = [
-    ['11,-96', 'Chrome Blvd sidewalk: kerbs, street furniture, pedestrians'],
+    ['11,-96', 'Chrome Blvd sidewalk: kerbs and street furniture'],
     ['11,-70', 'Shopfronts: entrances, awnings, lit windows'],
     ['-30,-33', 'Midtown Cross St'],
     ['-62,58', 'Waterfront Blvd toward the docks'],
