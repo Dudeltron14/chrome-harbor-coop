@@ -91,7 +91,6 @@ export interface SimSnapshot {
   shotEvents: ShotEvent[];
 }
 
-const HIDEOUT_BAY_ID = 'bldg_hideout_bay1';
 const LOCAL_AGENT_ID = 'local_runner';
 /** 9mm sidearm: seconds between shots, damage per hit (bots have 100 HP), max range in metres */
 const SIDEARM_COOLDOWN_SEC = 0.3;
@@ -1068,7 +1067,7 @@ export class GameSimulation {
     }
 
     // 2. Collect output from 3D Modular Hideout Racks inside Bay 1
-    if (local.insideBuildingId === HIDEOUT_BAY_ID) {
+    if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
       let collectedCash = 0;
       let collectedCrates = 0;
       for (const r of this.career.racks) {
@@ -1205,7 +1204,7 @@ export class GameSimulation {
     }
 
     // 6a. Bank loose Dirty Cash stacks inside your Hideout Bay
-    if (local.insideBuildingId === HIDEOUT_BAY_ID) {
+    if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
       const res = cashInCarriedItems(local, this.items, ['cash_dirty']);
       if (res.total > 0) {
         this.career.dirtyCash += res.total;
@@ -1465,7 +1464,7 @@ export class GameSimulation {
     }
 
     // Bank Vault / Outskirts Hideout Bulk Gold Duffel dropoff!
-    if (local.insideBuildingId === HIDEOUT_BAY_ID) {
+    if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
       const lv = this.getLocalVehicle();
       const duffelsInHand = local.slots.filter((sid) => sid && this.items.find((i) => i.id === sid)?.kind === 'vault_duffel');
       for (const sid of duffelsInHand) {
@@ -1496,7 +1495,7 @@ export class GameSimulation {
       return `EXECUTING ${this.activeHeist.label}: ${Math.round(this.activeHeist.progress * 100)}%${this.activeHeist.jammed ? ' [JAMMED]' : ''}`;
     }
 
-    if (local.insideBuildingId === HIDEOUT_BAY_ID) {
+    if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
       const ready = this.career.racks.reduce((acc, r) => acc + r.outputReady, 0);
       if (ready > 0) return `[E] Collect ${ready} ready Rack Output(s) · [U] Hideout Terminal`;
       if (this.isHoldingKind(local, 'cash_dirty')) return '[E] Bank held Dirty Cash · [U] Hideout Terminal';

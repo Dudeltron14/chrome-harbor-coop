@@ -306,7 +306,6 @@ export class AgentHarness {
   }
 
   private static readonly ALIASES: Record<string, string> = {
-    hideout: 'bldg_hideout_bay1',
     bank: 'bldg_clearing_bank',
     lab: 'bldg_synchem_lab',
     laundromat: 'bldg_front_laundromat',
@@ -345,7 +344,8 @@ export class AgentHarness {
       return { id: target, name: `${car.label} rear bumper`, kind: 'vehicle_rear', x: car.pos.x - Math.sin(car.yaw) * back, y: car.pos.y, z: car.pos.z - Math.cos(car.yaw) * back };
     }
 
-    const id = target === 'fence' ? this.sim.city.placements.fence.siteId : (AgentHarness.ALIASES[target] ?? target);
+    const placed = target === 'fence' || target === 'hideout' ? this.sim.city.placements[target]?.siteId : undefined;
+    const id = placed ?? AgentHarness.ALIASES[target] ?? target;
     const poi = this.listPOIs().find((p) => p.id === id);
     if (poi) return poi;
 
