@@ -1,4 +1,4 @@
-import type { AgentState, CityConfig, PlayerInput, VehicleState } from '../data/types';
+import type { AgentState, CityConfig, ItemEntity, PlayerInput, VehicleState } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import {
   clamp,
@@ -219,8 +219,9 @@ export function findNearestVehicleRearTrunk(agent: AgentState, vehicles: Vehicle
 
 export function tryToggleEnterExitVehicle(
   agent: AgentState,
-  vehicles: VehicleState[]
-): { action: 'entered' | 'exited' | 'locked' | 'none'; vehicle?: VehicleState } {
+  vehicles: VehicleState[],
+  items: ItemEntity[] = []
+): { action: 'entered' | 'exited' | 'locked' | 'bulk' | 'none'; vehicle?: VehicleState; item?: ItemEntity } {
   if (agent.vehicleId) {
     const v = vehicles.find((c) => c.id === agent.vehicleId);
     if (v) {
@@ -255,6 +256,9 @@ export function tryToggleEnterExitVehicle(
   if (best.locked && best.ownerId && best.ownerId !== agent.id) {
     return { action: 'locked', vehicle: best };
   }
+  // Bulk freight never rides in the cabin: it has to go in a van or truck trunk
+  const bulk = items.find((it) => it.category === 'bulk' && agent.slots.includes(it.id));
+  if (bulk) return { action: 'bulk', vehicle: best, item: bulk };
 
   best.driverId = agent.id;
   if (!best.ownerId) best.ownerId = agent.id;

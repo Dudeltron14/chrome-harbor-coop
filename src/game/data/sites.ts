@@ -42,21 +42,36 @@ export const SITES: Site[] = [
     },
   },
   {
-    id: 'outskirts_hideout_row',
+    id: 'bldg_hideout_bay1',
     district: 'Outskirts Settlement',
-    tierHint: 'exterior',
+    tierHint: 'full_interior',
     nodes: {
       starter_parking: { x: -54, baseY: 0, z: 136, yaw: Math.PI },
       return_parking: { x: -54, baseY: 0, z: 134, yaw: Math.PI },
       return_walkway: { x: -54, baseY: 0, z: 146, yaw: 0 },
-      bay_2_parking: { x: -18, baseY: 0, z: 134, yaw: Math.PI },
-      bay_3_parking: { x: 18, baseY: 0, z: 134, yaw: Math.PI },
-      bay_4_parking: { x: 54, baseY: 0, z: 134, yaw: Math.PI },
       front_entry: {
         x: -54, baseY: 0, z: 142, yaw: 0,
         approach: { roadNodeId: 'n_oc', via: [{ x: -54, y: 0, z: 124 }] },
       },
     },
+  },
+  {
+    id: 'bldg_hideout_bay2',
+    district: 'Outskirts Settlement',
+    tierHint: 'exterior',
+    nodes: { parking: { x: -18, baseY: 0, z: 134, yaw: Math.PI, approach: { roadNodeId: 'n_oc', via: [{ x: -18, y: 0, z: 124 }] } } },
+  },
+  {
+    id: 'bldg_hideout_bay3',
+    district: 'Outskirts Settlement',
+    tierHint: 'exterior',
+    nodes: { parking: { x: 18, baseY: 0, z: 134, yaw: Math.PI, approach: { roadNodeId: 'n_oc', via: [{ x: 18, y: 0, z: 124 }] } } },
+  },
+  {
+    id: 'bldg_hideout_bay4',
+    district: 'Outskirts Settlement',
+    tierHint: 'exterior',
+    nodes: { parking: { x: 54, baseY: 0, z: 134, yaw: Math.PI, approach: { roadNodeId: 'n_oc', via: [{ x: 54, y: 0, z: 124 }] } } },
   },
   {
     id: 'outskirts_freight_yard',

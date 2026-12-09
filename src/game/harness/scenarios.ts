@@ -11,6 +11,7 @@ import { stepVehiclePhysics } from '../sim/vehiclePhysics';
 import { AgentHarness } from './agentHarness';
 import { CITY_CONFIG } from '../data/cityConfig';
 import { GameSimulation } from '../sim/simulation';
+import { RACK_CATALOG } from '../data/itemConfig';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -38,6 +39,8 @@ const nearestItem = (o: Obs, kind: string) => o.nearby.items.find((i) => i.kind 
 
 interface Scenario {
   name: string;
+  /** World seed; defaults to 1337. Use the seed from an issue's repro to replay it. */
+  seed?: number;
   run: (h: AgentHarness) => void;
 }
 
@@ -404,6 +407,93 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'hideout services: refill, repair and ram bumper only charge for real work on your own vehicle',
+    run: (h) => {
+      const cash = () => h.sim.career.cleanCash + h.sim.career.dirtyCash;
+      const lastEvent = () => h.observe().events.at(-1) ?? '';
+      const sedan = h.sim.getLocalVehicle()!;
+      const pistol = h.sim.items.find((i) => i.kind === 'sidearm' && i.holderId === h.sim.getLocalAgent().id)!;
+
+      // Pistol refill: a full magazine costs nothing; a partly empty one costs $350
+      let before = cash();
+      h.menu('buy_sidearm');
+      expect(cash() === before && lastEvent().includes('already full'), `full magazine refill: charged $${before - cash()}, "${lastEvent()}"`);
+      pistol.ammo = 5;
+      h.menu('buy_sidearm');
+      expect(cash() === before - 350 && pistol.ammo === 12, `refill should cost $350 and fill to 12, charged $${before - cash()}, ammo ${pistol.ammo}`);
+
+      // Repair & Respray: free refusal at full health, $800 when damaged
+      before = cash();
+      h.menu('repair_respray');
+      expect(cash() === before && lastEvent().includes('perfect shape'), `repair at full health: charged $${before - cash()}, "${lastEvent()}"`);
+      sedan.health = 40;
+      h.menu('repair_respray');
+      expect(cash() === before - 800 && sedan.health === sedan.maxHealth, `repair should cost $800, charged $${before - cash()}`);
+
+      // Ram bumper: your fleet's box truck is parked across the Outskirts at the freight yard, so sitting in the sedan fits nothing
+      const freightTruck = h.sim.vehicles.find((v) => v.archetype === 'truck')!;
+      before = cash();
+      h.menu('ram_bumper');
+      expect(cash() === before && !freightTruck.hasRamBumper, `ram bumper went to someone else's truck (charged $${before - cash()})`);
+      h.press('enter_exit');
+      const vanId = h.cheatGiveVehicle('van');
+      const van = h.sim.vehicles.find((v) => v.id === vanId)!;
+      h.menu('ram_bumper');
+      expect(van.hasRamBumper && cash() === before - 2500 && lastEvent().includes(van.label), `bumper should go on your parked ${van.label}: "${lastEvent()}"`);
+
+      // On foot, far from every vehicle you own: nothing to repair, nothing charged
+      sedan.health = 40;
+      const me = h.sim.getLocalAgent();
+      h.cheatTeleport(me.pos.x + 60, me.pos.z);
+      before = cash();
+      h.menu('repair_respray');
+      expect(cash() === before && sedan.health === 40, `repaired a car ${Math.round(Math.hypot(sedan.pos.x - me.pos.x, sedan.pos.z - me.pos.z))} m away`);
+    },
+  },
+  {
+    name: 'freight: a pallet in hand cannot ride in the sedan cabin',
+    run: (h) => {
+      h.menu('accept_freight');
+      expect(h.observe().job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(h.observe().job)}`);
+      arrived(h, 'job', { fast: true }); // drive the starter sedan to the pickup
+      const sedanId = h.observe().vehicle!.id;
+      h.press('enter_exit');
+      const pallet = nearestItem(h.observe(), 'freight_pallet');
+      expect(pallet, 'pallet not spawned at pickup');
+      arrived(h, pallet.id, { radius: 2 });
+      h.press('interact');
+      let o = h.observe();
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
+      expect(o.events.some((e) => e.includes('PALLET IN HAND')) && !o.events.some((e) => e.includes('PALLET LOADED')), `pickup should not claim the pallet is loaded: ${o.events}`);
+      arrived(h, sedanId, { radius: 2.5 });
+      h.press('enter_exit');
+      o = h.observe();
+      expect(o.player.mode === 'on_foot', 'should stay on foot while holding the pallet');
+      expect(o.events.some((e) => e.includes('Load it in the trunk first')), `refusal message missing: ${o.events}`);
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet should stay in hand');
+      // Walking it all the way still delivers, but for less than a trunk run would pay
+      const contract = h.sim.career.activeFreightJob!.payoutClean;
+      const before = h.sim.career.cleanCash;
+      arrived(h, 'job', { timeoutSec: 240 });
+      h.wait(0.2);
+      const paid = h.sim.career.cleanCash - before;
+      expect(paid > 0 && paid < contract * 0.8, `hand delivery should pay under 80% of $${contract}, paid $${paid}`);
+    },
+  },
+  {
+    name: 'ram: a hard crash never knocks the pistol out of the player\'s hands',
+    seed: 7, // issue #50 repro: a gang car rams the crew sedan on the way to the first freight pickup
+    run: (h) => {
+      expect(h.observe().player.hands.some((s) => s.includes('Sidearm')), 'should start holding the pistol');
+      h.menu('accept_freight');
+      arrived(h, 'job', { fast: true });
+      const o = h.observe();
+      expect((o.vehicle?.health ?? 100) < 80, `repro needs a hard crash on the way (sedan health ${o.vehicle?.health})`);
+      expect(o.player.hands.some((s) => s.includes('Sidearm')), `pistol should stay in hand: ${o.player.hands} ${o.events}`);
+      expect(!o.events.some((e) => e.includes('RAM IMPACT') && e.includes('Runner')), `player should not drop anything: ${o.events}`);
+    },
+  },
+  {
     name: 'chop shop: steal a burner, deliver it, cooldown blocks repeat',
     run: (h) => {
       h.press('enter_exit');
@@ -467,6 +557,68 @@ const scenarios: Scenario[] = [
       const before = h.sim.career.dirtyCash;
       h.press('interact');
       expect(h.sim.career.dirtyCash === before + 5000, `hideout banked ${h.sim.career.dirtyCash - before}`);
+    },
+  },
+  {
+    name: 'contracts: replacing an active job needs a second press',
+    run: (h) => {
+      h.menu('accept_freight');
+      const first = h.sim.career.activeFreightJob!;
+      h.menu('accept_freight');
+      expect(h.sim.career.activeFreightJob === first, 'one press should not replace the active job');
+      expect(h.observe().events.some((e) => e.includes('Press Accept again')), `should ask to confirm: ${h.observe().events}`);
+      h.menu('accept_freight');
+      const second = h.sim.career.activeFreightJob!;
+      expect(second !== first, 'the confirming press should replace the job');
+      // The confirmation expires: a later single press asks again
+      h.wait(10);
+      h.menu('accept_freight');
+      expect(h.sim.career.activeFreightJob === second, 'an expired confirmation should not replace the job');
+    },
+  },
+  {
+    name: 'hand-off: never offered to a hostile driver',
+    run: (h) => {
+      h.press('enter_exit');
+      const gangCar = h.sim.vehicles.find((v) => v.driverId && h.sim.agents.find((a) => a.id === v.driverId && a.isBot && !a.isPolice))!;
+      const driver = h.sim.agents.find((a) => a.id === gangCar.driverId)!;
+      const handOffPrompt = () => {
+        h.cheatTeleport(gangCar.pos.x + 3, gangCar.pos.z);
+        return h.observe().prompt ?? '';
+      };
+      expect(handOffPrompt().includes(`Hand off`), `a friendly driver should be offered the hand-off, prompt "${handOffPrompt()}"`);
+      driver.botHostileToLocal = true;
+      expect(!handOffPrompt().includes('Hand off'), `hostile driver still offered a hand-off: "${handOffPrompt()}"`);
+      h.press('hand_off');
+      expect(h.observe().player.hands.some((s) => s.includes('Sidearm')), 'the pistol should not go to a hostile driver');
+    },
+  },
+  {
+    name: 'racks: printers stop with the day clock in the Outskirts',
+    run: (h) => {
+      h.cheatCash(undefined, 20000);
+      h.menu('buy_rack:money_printer');
+      const printer = h.sim.career.racks.find((r) => r.kind === 'money_printer');
+      expect(printer, `printer not bought: ${h.observe().events}`);
+      const clockBefore = h.sim.career.dayTimeSec;
+      h.wait(145); // the issue's repro: parked at the hideout with the clock frozen
+      expect(h.sim.career.dayTimeSec === clockBefore, 'the day clock should stay paused in the Outskirts');
+      expect(printer!.outputReady === 0 && printer!.progress === 0, `printer produced while the clock was paused (ready ${printer!.outputReady}, progress ${printer!.progress.toFixed(2)})`);
+    },
+  },
+  {
+    name: 'racks: one printer over one in-game day returns roughly its price',
+    run: (h) => {
+      h.cheatCash(undefined, 20000);
+      h.menu('buy_rack:money_printer');
+      const printer = h.sim.career.racks.find((r) => r.kind === 'money_printer')!;
+      h.press('enter_exit');
+      const cityNode = h.sim.city.roadGraph.find((n) => n.zone === 'city')!;
+      h.cheatTeleport(cityNode.x, cityNode.z);
+      h.wait(h.sim.career.dayLengthSec + 1);
+      const earned = printer.outputReady * RACK_CATALOG.money_printer.yieldDirty;
+      const price = RACK_CATALOG.money_printer.costDirty;
+      expect(earned >= price * 0.8 && earned <= price * 1.2, `one day of printing made $${earned} on a $${price} printer`);
     },
   },
   {
@@ -773,7 +925,7 @@ const scenarios: Scenario[] = [
 const filter = process.argv.slice(2).join(' ').toLowerCase();
 let failed = 0;
 for (const sc of scenarios.filter((s) => !filter || s.name.toLowerCase().includes(filter))) {
-  const h = new AgentHarness({ seed: 1337, roomId: `scenario-${sc.name.length}` });
+  const h = new AgentHarness({ seed: sc.seed ?? 1337, roomId: `scenario-${sc.name.length}` });
   const t0 = Date.now();
   try {
     sc.run(h);

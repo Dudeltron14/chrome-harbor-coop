@@ -90,7 +90,7 @@ src/
 
 ## 4. Where to Read More
 
-- **`docs/DESIGN_DECISIONS.md`** — Full Architecture Decision Records (ADR-001 through ADR-011) capturing every decision from the pivot interview, including the file-by-file Legacy Cut List.
+- **`docs/DESIGN_DECISIONS.md`** — Full Architecture Decision Records (ADR-001 onward) capturing every decision from the pivot interview, including the file-by-file Legacy Cut List.
 - **`docs/ROADMAP.md`** — The 3 Playable Milestones with checklists and acceptance criteria.
 - **`CONTRIBUTING.md`** — Branching, Pull Request rules, and CI workflow.
 - **`docs/AGENT_SKILLS.md`** — Project skills in `.claude/skills/` (grill-me, grill-with-docs, gauntlet-loop, earshot, real-sound, …) and how to use each.

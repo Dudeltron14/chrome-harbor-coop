@@ -22,7 +22,7 @@ Project skills live in `.claude/skills/` so everyone who clones the repo gets th
 /grill-me <plan or idea>
 /grill-with-docs <topic, e.g. "how bay ownership works for 8 players">
 ```
-You get numbered questions with a recommended answer each; answer "yes" to accept. Use `grill-with-docs` when decisions should land in `docs/DESIGN_DECISIONS.md` (next is ADR-012) and `GLOSSARY.md`. Repo rules in `AGENTS.md` section 5 override the skills' default ADR layout: one ADR file, no `docs/adr/`.
+You get numbered questions with a recommended answer each; answer "yes" to accept. Use `grill-with-docs` when decisions should land in `docs/DESIGN_DECISIONS.md` (numbering rules in `AGENTS.md` section 5) and `GLOSSARY.md`. Repo rules in `AGENTS.md` section 5 override the skills' default ADR layout: one ADR file, no `docs/adr/`.
 
 ### `/gauntlet-loop`
 ```
