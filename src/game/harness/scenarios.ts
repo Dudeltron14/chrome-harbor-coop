@@ -129,6 +129,13 @@ const scenarios: Scenario[] = [
       expect(o.player.mode === 'on_foot', 'should stay on foot while holding the pallet');
       expect(o.events.some((e) => e.includes('Load it in the trunk first')), `refusal message missing: ${o.events}`);
       expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet should stay in hand');
+      // Walking it all the way still delivers, but for less than a trunk run would pay
+      const contract = h.sim.career.activeFreightJob!.payoutClean;
+      const before = h.sim.career.cleanCash;
+      arrived(h, 'job', { timeoutSec: 240 });
+      h.wait(0.2);
+      const paid = h.sim.career.cleanCash - before;
+      expect(paid > 0 && paid < contract * 0.8, `hand delivery should pay under 80% of $${contract}, paid $${paid}`);
     },
   },
   {

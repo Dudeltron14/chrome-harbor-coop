@@ -100,6 +100,8 @@ const CHOP_SHOP_COOLDOWN_SEC = 90;
 /** Chop shop is a small side payout: stolen cars are easy to come by. */
 const CHOP_PAY_CLEAN = 150;
 const CHOP_PAY_DIRTY = 350;
+/** Integrity (percentage points) a freight pallet loses per metre carried on foot, so a van or truck trunk always pays better. */
+const PALLET_HAND_CARRY_LOSS_PER_M = 0.12;
 /** Loose e-waste scattered around the city and Outskirts; scoop with a Community Service bag from City Hall. */
 const LITTER_SPOTS = [
   { x: -16, z: 42 },
@@ -837,8 +839,18 @@ export class GameSimulation {
           }
         }
       } else if (a.isLocal) {
+        const before = { ...a.pos };
         stepAgentOnFoot(a, input, this.city, activeColliders, dt, holdingBulk ? 0.78 : 1.0);
         pushAgentOutOfVehicles(a, this.vehicles);
+        if (holdingBulk) {
+          const carried = distXZ(before, a.pos);
+          for (const sid of a.slots) {
+            const it = sid ? this.items.find((i) => i.id === sid) : undefined;
+            if (it?.kind === 'freight_pallet' && it.freightIntegrity !== undefined) {
+              it.freightIntegrity = Math.max(25, it.freightIntegrity - carried * PALLET_HAND_CARRY_LOSS_PER_M);
+            }
+          }
+        }
       }
     }
 
