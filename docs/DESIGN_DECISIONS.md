@@ -1,6 +1,6 @@
 # Architecture & Design Decisions (`harbor-heat-86`)
 
-This document records every locked design decision made for **Chrome Harbor Co-op** so human collaborators and AI coding agents never contradict the game's core vision or waste effort on cut features.
+This document records every locked design decision made for **Harbor Heat '86** (originally *Chrome Harbor Co-op*; see ADR-012) so human collaborators and AI coding agents never contradict the game's core vision or waste effort on cut features.
 
 ---
 
