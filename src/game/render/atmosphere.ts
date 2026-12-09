@@ -372,6 +372,11 @@ export function createStreetLighting(city: CityConfig): THREE.Group {
   poolGeo.rotateX(-Math.PI / 2);
   const poolMat = new THREE.MeshBasicMaterial({ map: radialTexture(), color: PALETTE.sodium, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
   glowsAtNight(poolMat, 'opacity', 0, 0.42);
+  // the pools lie over the 8 cm sidewalks as well as the road: lift them above the kerb tops and bias the
+  // depth test so they never sink under the paving or z-fight at distance
+  poolMat.polygonOffset = true;
+  poolMat.polygonOffsetFactor = -4;
+  poolMat.polygonOffsetUnits = -8;
   const pools = new THREE.InstancedMesh(poolGeo, poolMat, n);
   const cones = createLampCones(n);
   const mtx = new THREE.Matrix4();
@@ -381,7 +386,7 @@ export function createStreetLighting(city: CityConfig): THREE.Group {
     poles.setMatrixAt(i, mtx);
     mtx.makeTranslation(l.x, 7.1, l.z);
     heads.setMatrixAt(i, mtx);
-    mtx.makeScale(26, 1, 26).setPosition(l.x, 0.07, l.z);
+    mtx.makeScale(26, 1, 26).setPosition(l.x, 0.12, l.z);
     pools.setMatrixAt(i, mtx);
     mtx.makeTranslation(l.x, 0, l.z);
     cones.setMatrixAt(i, mtx);
