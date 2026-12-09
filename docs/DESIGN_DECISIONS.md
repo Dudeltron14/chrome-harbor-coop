@@ -122,3 +122,27 @@ This document records every locked design decision made for **Chrome Harbor Co-o
 - **Decision:** The game is renamed **Harbor Heat '86** (the town is **Harbor City**; the GitHub repo is renamed `harbor-heat-86`). Its look becomes a **low-poly 1980s harbor town** instead of cyberpunk: pastel facades, period storefront neon, sodium-vapour street lamps, 1980s wardrobe (sport jackets over tees, jeans, aviators) and a full **day/night cycle** driven by the in-game clock (pastel morning, hard noon, golden hour, magenta sunset, navy night). No flying traffic, rain-slick chrome or cyberware visuals. ADR-003's **map layout** (Outskirts / Canal & Crossings / City Core / Offshore) is unchanged; only the art direction changes.
 - **Rationale:** A convincing cyberpunk look needs a large asset and VFX budget the crew can't emulate with procedural low-poly geometry. A 1980s style reads well with simple shapes, flat colours and good lighting, and is far cheaper to build and keep consistent.
 - **Considered Options:** Keep cyberpunk and invest in a neon/VFX pass (rejected: too expensive to reach AA quality); realistic modern day (rejected: less identity than the 1980s).
+
+---
+
+## ADR-013: Hosted Persistent Town & Join-Code Multiplayer (Supersedes ADR-010's `roomSync.ts` Row)
+- **Status:** Proposed
+- **Decision:** Friends play together by opening the game's URL in a browser and entering the **crew code**. There is no download, install or account. One **game server** (Node + Colyseus, the pattern used in *Clutch Up*) serves the built game and the multiplayer from a single address, and it hosts **one persistent Harbor City per server**. There are no rooms to browse, no matchmaking and no game modes: the crew code only keeps strangers out.
+  - **Ownership split:**
+    - **Each client owns** its own on-foot and vehicle/aircraft physics, plus the camera, HUD and audio, and sends snapshots about 20 times a second.
+    - **The server owns** everything players share, ticking the world half of `GameSimulation` at 60 Hz: police and gang bots, items and crates (pickups and drops arrive as requests the server can refuse), heists, jobs, raids, bridge lockdowns, and every player's Hideout Bay, Clean and Dirty Cash, and owned vehicles. It saves them to disk so the town persists between sessions.
+  - **Code layout:** the repo becomes `client` / `server` / `shared` packages. The simulation and the message protocol live in `shared`, so the same code runs in the browser, on the server and in the headless harness. The server rejects any message that fails the shared validators.
+  - **Join and leave:** a late joiner gets a full world snapshot. A dropped player keeps their slot for a short reconnect window, after which anything they were carrying drops in the world.
+  - **Hosting:** a crew member hosts the server (a Docker image is provided). Where it runs is the host's choice and is not part of this decision.
+  - **Removed:** `net/roomSync.ts` (BroadcastChannel and the `?ws=` URL relay), the browser-elected host, and `localStorage` as the save of record (each player's existing save is imported once). Once this ADR is Locked, ADR-010's `roomSync.ts` row ("KEEP & EXPAND") is marked superseded.
+  - **Local testing stays one step:**
+    1. `npm run dev` starts the game server and Vite together. Every browser tab on that URL is another player in a local town. There is no crew code, account or secret, and saves go to a git-ignored `data/` folder.
+    2. `launch-harbor-heat.cmd` stays double-click. It runs the **same game server** on `127.0.0.1`, so a local game takes the same code path as the hosted one.
+    3. `?solo` runs the whole simulation in the browser with no server, for quick single-player feature work.
+    4. The agent harness, `npm run test:scenarios` and `npm run verify:spatial` stay in-process with no network. A new multi-client scenario (2–3 harness clients against an in-process server) becomes part of `npm run test:scenarios` and the Milestone 1 co-op smoke-test gate.
+- **Rationale:** The crew wants friends to drop in from a link, the way *Clutch Up* works. BroadcastChannel only links tabs in one browser. A relay alone would leave each player in a different world: every client runs its own cops, crates and heists. A host chosen among the players' browsers ends the town when that tab closes, contradicting ADR-001's persistent town. It also lets any player spoof being host. A server that owns the shared world fixes all of this. Keeping each player's own driving on their own client keeps controls responsive without prediction or rollback netcode, which is overkill for 2–3 friends. `GameSimulation` already runs headless in Node for the harness, so moving the world onto the server is a refactor, not a rewrite. This does not bring back ADR-001's cut "lobby modes": there is one town and no mode select or matchmaking.
+- **Considered Options:**
+  - Finish `roomSync.ts` as a pure relay (rejected: players would not share cops, loot or heists).
+  - Make one player's browser the host over a relay (rejected: the world ends when the host leaves, and the host is easy to spoof).
+  - Run everything on the server, players' own vehicles included (rejected for now: driving would need client-side prediction to feel good).
+  - Rooms with a fresh join code per session, like *Clutch Up* (rejected: the town would reset each session).
