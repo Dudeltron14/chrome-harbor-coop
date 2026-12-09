@@ -171,6 +171,8 @@ async function freight(d: Driver): Promise<string[]> {
   });
   log.push(`drive to dropoff: ${drive}`);
   if (drive !== 'arrived' && drive !== 'unknown_target') throw new Error(`drive to dropoff -> ${drive}`);
+  // the load comes out once the van has stopped in the bay
+  for (let i = 0; i < 60 && (await obs()).wallet.clean <= before; i++) await d.wait(0.1);
   await d.caption('Delivered at the docks');
   await d.wait(0.3);
   await d.still('payout_burst');

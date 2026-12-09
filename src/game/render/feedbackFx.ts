@@ -706,8 +706,9 @@ export class FeedbackFx {
       // out of the doors and round onto the apron beside the van's flank (kerb side), where the chase lens sees it
       // `back` < 0 runs forward along the flank: set it down beside the cab on the kerb side, mid-frame for the
       // chase lens instead of under it
-      const back = -4.6;
-      const side = 3.0;
+      // straight out of the open rear doors and set down just behind the van (a little kerb-side), in the chase frame
+      const back = -1.3; // (negative: forward along the flank, so it lands mid-frame beside the van)
+      const side = 2.4;
       to.set(
         memo.world.x - Math.sin(veh.yaw) * back - Math.cos(veh.yaw) * side,
         veh.pos.y + lift,
@@ -720,7 +721,7 @@ export class FeedbackFx {
     this.lit.delete('__drop');
     const base = veh ? new THREE.Vector3(veh.pos.x, veh.pos.y, veh.pos.z) : new THREE.Vector3();
     const from = veh
-      ? new THREE.Vector3(veh.pos.x + Math.sin(veh.yaw) * 1.2 + Math.cos(veh.yaw) * 1.4, memo.world.y + 0.4, veh.pos.z + Math.cos(veh.yaw) * 1.2 - Math.sin(veh.yaw) * 1.4)
+      ? memo.world.clone() // from where it sat on the hold floor
       : memo.world.clone();
     this.pendingDrop = { rig: memo.rig, from, quat: memo.rig.root.quaternion.clone(), to, vehId: veh ? veh.id : null, base };
   }

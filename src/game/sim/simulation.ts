@@ -1420,7 +1420,14 @@ export class GameSimulation {
           fj.pickedUp = true;
           if (dropoff) this.career.pinnedWaypoint = { label: `DELIVER: ${dropoff.name}`, x: dropoff.x, z: dropoff.z };
           this.sandbox.pushEvent(`FREIGHT PALLET LOADED! Drive smoothly to ${dropoff?.name ?? 'destination'}!`, 'success');
-        } else if (fj.pickedUp && pallet && dropoff && distXZ(local.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + 2.5) {
+        } else if (
+          fj.pickedUp &&
+          pallet &&
+          dropoff &&
+          distXZ(local.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + 2.5 &&
+          // a load in the hold is unloaded once the van has come to a stop (not handed over at speed)
+          (pallet.holderId === local.id || (lv !== null && lv !== undefined && Math.abs(lv.speed) < 1.2))
+        ) {
           const integrity = Math.max(0.25, (pallet.freightIntegrity ?? 100) / 100);
           const pay = Math.round(fj.payoutClean * integrity);
           // Consume delivered pallet from hand or trunk
@@ -1428,7 +1435,10 @@ export class GameSimulation {
           if (slotIdx !== -1) local.slots[slotIdx] = null;
           if (lv) {
             const tIdx = lv.trunkSlots.indexOf(pallet.id);
-            if (tIdx !== -1) lv.trunkSlots.splice(tIdx, 1);
+            if (tIdx !== -1) {
+              lv.trunkSlots.splice(tIdx, 1);
+              lv.trunkOpen = true; // the rear doors swing open and the load comes out
+            }
           }
           pallet.holderId = null;
           pallet.inVehicleTrunkId = null;
