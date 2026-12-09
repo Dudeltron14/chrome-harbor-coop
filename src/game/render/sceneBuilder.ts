@@ -10,6 +10,12 @@ export interface BridgeVisualHandle {
 export interface BuiltCityScene {
   root: THREE.Group;
   secretBeacons: THREE.Mesh[];
+  /** Hides the freight/shop ground rings at the pinned destination, under the player and under parked vehicles. */
+  updateNodeRings: (
+    wp: { x: number; z: number } | null,
+    from: { x: number; z: number },
+    vehicles?: readonly { pos: { x: number; z: number } }[]
+  ) => void;
   bridgeHandles: Map<string, BridgeVisualHandle>;
   rackGroup: THREE.Group;
   updateRacks: (racks: HideoutRackState[]) => void;
@@ -724,15 +730,18 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   }
 
   // 9. Freight / Chop Shop / Recycling / Front Business Ground Pads
+  const nodeRings: THREE.Mesh[] = [];
   for (const fn of city.freightNodes) {
     const col = fn.kind === 'chop_shop' ? 0xf97316 : fn.kind === 'recycling' ? 0x22c55e : fn.kind === 'taxi_stand' ? 0xfacc15 : 0x38bdf8;
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(fn.radius * 0.72, fn.radius * 0.9, 24),
-      new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
+      // A thin painted kerb line rather than a big flat neon disc: it marks the spot without shouting over the scene.
+      new THREE.RingGeometry(Math.min(fn.radius, 2.2) * 0.88, Math.min(fn.radius, 2.2), 40), // a spot marker, not a zone border
+      new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.45, depthWrite: false })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(fn.x, fn.baseY + 0.04, fn.z);
     root.add(ring);
+    nodeRings.push(ring);
 
     if (fn.kind === 'recycling') {
       // City Hall community-service signboard on two posts
@@ -836,5 +845,19 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     }
   };
 
-  return { root, secretBeacons, bridgeHandles, rackGroup, updateRacks };
+  // A ring at the pinned destination, one you are standing on, or one a vehicle is parked over steps aside:
+  // a ring half-hidden under a car body reads as a rendering glitch, not a marker.
+  const updateNodeRings = (
+    wp: { x: number; z: number } | null,
+    from: { x: number; z: number },
+    vehicles: readonly { pos: { x: number; z: number } }[] = []
+  ) => {
+    for (const ring of nodeRings)
+      ring.visible =
+        (!wp || Math.hypot(ring.position.x - wp.x, ring.position.z - wp.z) > 1.5) &&
+        Math.hypot(ring.position.x - from.x, ring.position.z - from.z) > 4.5 &&
+        !vehicles.some((v) => Math.hypot(ring.position.x - v.pos.x, ring.position.z - v.pos.z) < 7);
+  };
+
+  return { root, secretBeacons, updateNodeRings, bridgeHandles, rackGroup, updateRacks };
 }

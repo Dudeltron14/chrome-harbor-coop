@@ -1513,7 +1513,14 @@ export class GameSimulation {
               : `FREIGHT PALLET LOADED! Drive smoothly to ${dropoff?.name ?? 'destination'}!`,
             'success'
           );
-        } else if (fj.pickedUp && pallet && dropoff && distXZ(local.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + 2.5) {
+        } else if (
+          fj.pickedUp &&
+          pallet &&
+          dropoff &&
+          distXZ(local.pos, { x: dropoff.x, y: 0, z: dropoff.z }) < dropoff.radius + 2.5 &&
+          // a load in the hold is unloaded once the van has come to a stop (not handed over at speed)
+          (pallet.holderId === local.id || (lv !== null && lv !== undefined && Math.abs(lv.speed) < 1.2))
+        ) {
           const integrity = Math.max(0.25, (pallet.freightIntegrity ?? 100) / 100);
           const pay = Math.round(fj.payoutClean * integrity);
           // Consume delivered pallet from hand or trunk
@@ -1521,7 +1528,10 @@ export class GameSimulation {
           if (slotIdx !== -1) local.slots[slotIdx] = null;
           if (lv) {
             const tIdx = lv.trunkSlots.indexOf(pallet.id);
-            if (tIdx !== -1) lv.trunkSlots.splice(tIdx, 1);
+            if (tIdx !== -1) {
+              lv.trunkSlots.splice(tIdx, 1);
+              lv.trunkOpen = true; // the rear doors swing open and the load comes out
+            }
           }
           pallet.holderId = null;
           pallet.inVehicleTrunkId = null;
@@ -1666,7 +1676,19 @@ export class GameSimulation {
       const trunkCar = findNearestVehicleRearTrunk(local, this.vehicles);
       if (trunkCar) {
         const spec = VEHICLE_ARCHETYPES[trunkCar.archetype];
-        return `[E] ${trunkCar.trunkOpen ? 'Load/Unload' : 'Open'} ${trunkCar.label} Trunk (${trunkCar.trunkSlots.length}/${spec.trunkCapacity})`;
+        // name the action [E] will actually do: load what is in hand, take the last load out, or open the doors
+        const inHand = getActiveItem(local, this.items);
+        const action = !trunkCar.trunkOpen
+          ? `Open ${trunkCar.label} Trunk`
+          : inHand
+            ? `Load ${inHand.label.replace(/\s*\(.*?\)/g, '')}`
+            : trunkCar.trunkSlots.length > 0
+              ? 'Unload'
+              : `Close ${trunkCar.label} Trunk`;
+        // loaded and hands free: the next step is the driver's seat; taking the load back out is the side option
+        if (!inHand && trunkCar.trunkOpen && trunkCar.trunkSlots.length > 0 && !trunkCar.driverId)
+          return `[F] Get in and drive · [E] Unload (${trunkCar.trunkSlots.length}/${spec.trunkCapacity})`;
+        return `[E] ${action} (${trunkCar.trunkSlots.length}/${spec.trunkCapacity})`;
       }
       for (const hn of this.city.heistNodes) {
         if (distXZ(local.pos, { x: hn.x, y: hn.baseY, z: hn.z }) < 4.5) {
@@ -1679,8 +1701,16 @@ export class GameSimulation {
           return `[E] Pick up ${it.label}`;
         }
       }
+      // [F] is refused while any bulk cargo is carried (agentPhysics), so never offer it then
+      const carryingBulk = this.items.some((it) => it.category === 'bulk' && local.slots.includes(it.id));
       for (const v of this.vehicles) {
-        if (!v.driverId && distXZ(local.pos, v.pos) < 4.2) return `[F] Enter ${v.label}`;
+        if (v.driverId || distXZ(local.pos, v.pos) >= 4.2) continue;
+        if (carryingBulk) {
+          return VEHICLE_ARCHETYPES[v.archetype]?.canHoldBulk
+            ? `Too big for the cabin · [E] Load it at the ${v.label} rear doors`
+            : `Too big for the cabin · load it into a van or truck`;
+        }
+        return `[F] Enter ${v.label}`;
       }
     }
 

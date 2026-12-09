@@ -206,7 +206,8 @@ const scenarios: Scenario[] = [
       expect(h.observe().job?.pickedUp, `pallet not registered as picked up: ${h.observe().events}`);
       const before = h.sim.career.cleanCash;
       arrived(h, 'job', { fast: true, timeoutSec: 240 }); // drive to the dropoff
-      h.wait(0.2);
+      h.wait(3); // the load comes out once the van has stopped
+      expect(h.sim.vehicles.find((v) => v.id === vanId)!.trunkOpen, 'rear doors should open to unload');
       expect(h.sim.career.cleanCash > before, 'no freight payout');
       expect(h.sim.career.bankCash === 0, 'a job pays into the Wallet, not the Bank');
       expect(h.sim.career.activeFreightJob === null, 'job should be complete');

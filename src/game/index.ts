@@ -355,7 +355,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         vehicleRigs.set(v.id, rig);
       }
       syncVehicleRig(rig, poses.vehicle(v), sim.elapsedSec);
-      easeObjectFade(rig.root, cameraRig.occludingVehicleIds.has(v.id) ? OCCLUDER_ALPHA : 1);
+      const ghost = cameraRig.occludingVehicleIds.has(v.id) && v.id !== cameraRig.trunkShotVehicleId;
+      easeObjectFade(rig.root, ghost ? OCCLUDER_ALPHA : 1);
     }
 
     // Sync agents
@@ -376,7 +377,10 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         agentRigs.set(a.id, rig);
       }
       const held = a.slots[a.activeSlot];
+      if (a.isLocal) cameraRig.carryingBulk = held !== null && bulkIds.has(held);
       syncAgentRig(rig, poses.agent(a, a.isLocal), cameraRig.hidesLocalBody, held !== null && bulkIds.has(held), gunFx.gunPose(a, snap, sim.elapsedSec));
+      // In the loading shot, once the load is in, the player steps out of the picture so the hold reads clearly.
+      if (a.isLocal && cameraRig.isTrunkShot && !held) rig.root.visible = false;
     }
 
     // Sync physical items
@@ -455,7 +459,10 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     if (overlaysVisible || gps.open) {
       gps.draw(snap.localVehicle?.pos ?? snap.localAgent.pos, snap.localVehicle?.yaw ?? snap.localAgent.yaw, snap.career.pinnedWaypoint, snap.career.blockedBridgeIds);
     }
+    cityScene.updateNodeRings(snap.career.pinnedWaypoint, snap.localAgent.pos, snap.vehicles);
 
+    hud.cashDisplayHold = feedbackFx.pendingCash(sim.elapsedSec);
+    hud.deliveryBeat = feedbackFx.deliveryBeat(sim.elapsedSec);
     hud.update(snap);
   };
 

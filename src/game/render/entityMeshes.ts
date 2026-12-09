@@ -83,8 +83,10 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   // Lower chassis body
   const lowerH = v.archetype === 'van' ? 0.85 : v.archetype === 'truck' ? 0.75 : 0.54;
   const lowerY = wheelR - 0.04 + lowerH * 0.5;
-  const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(w, lowerH, l), chassisMat);
-  lowerBody.position.set(0, lowerY, 0);
+  // A van's rear is an open cargo hold (built below), so its solid lower body stops at the hold's bulkhead.
+  const vanHoldD = v.archetype === 'van' ? 3.05 : 0; // deep enough for three rows of two pallets
+  const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(w, lowerH, l - vanHoldD), chassisMat);
+  lowerBody.position.set(0, lowerY, vanHoldD * 0.5);
   lowerBody.castShadow = true;
   lowerBody.receiveShadow = true;
   bodyGroup.add(lowerBody);
@@ -95,9 +97,18 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   bodyGroup.add(skirt);
 
   // Neon accent beltline
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.1, l - 0.12), accentMat);
-  stripe.position.set(0, lowerY + lowerH * 0.28, 0);
-  bodyGroup.add(stripe);
+  if (vanHoldD > 0) {
+    // the van's hold is open inside, so its beltline is two side strips rather than one slab through the hold
+    for (const s of [-1, 1]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.1, l - 0.12), accentMat);
+      side.position.set(s * (w * 0.5 + 0.0), lowerY + lowerH * 0.28, 0);
+      bodyGroup.add(side);
+    }
+  } else {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.1, l - 0.12), accentMat);
+    stripe.position.set(0, lowerY + lowerH * 0.28, 0);
+    bodyGroup.add(stripe);
+  }
 
   let sirenBarL: THREE.MeshStandardMaterial | undefined;
   let sirenBarR: THREE.MeshStandardMaterial | undefined;
@@ -105,8 +116,31 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   if (v.archetype === 'van') {
     // Tall boxy utility cargo van cabin
     const upperH = 0.88;
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, upperH, l - 0.55), chassisMat);
-    upper.position.set(0, lowerY + lowerH * 0.5 + upperH * 0.5, -0.2);
+    const upperFront = -0.2 + (l - 0.55) * 0.5;
+    const holdFront = -l * 0.5 + vanHoldD;
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, upperH, upperFront - holdFront), chassisMat);
+    upper.position.set(0, lowerY + lowerH * 0.5 + upperH * 0.5, (upperFront + holdFront) * 0.5);
+    // the hold: a real open shell (floor, walls, roof, bulkhead) the load sits inside
+    const floorTop = wheelR + 0.06;
+    const top = lowerY + lowerH * 0.5 + upperH;
+    bodyGroup.add(...cargoHoldShell(w, w - 0.08, wheelR - 0.04, floorTop, lowerY + lowerH * 0.5, top, -l * 0.5, holdFront, chassisMat));
+    // painted slot outlines on the hold floor: six pallet bays (two abreast, three deep), so "HOLD 1/6" reads
+    const slotMat = (holdSlotMat ??= new THREE.MeshBasicMaterial({ color: 0x9a7f22 }));
+    const s = 0.88;
+    for (let row = 0; row < 3; row++)
+      for (const cx of [-0.47, 0.47]) {
+        const cz = -l * 0.5 + 0.12 + 0.45 + row * 0.95;
+        for (const [bw, bd, ox, oz] of [
+          [s, 0.025, 0, -s / 2],
+          [s, 0.025, 0, s / 2],
+          [0.025, s, -s / 2, 0],
+          [0.025, s, s / 2, 0],
+        ] as const) {
+          const line = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.004, bd), slotMat);
+          line.position.set(cx + ox, floorTop + 0.004, cz + oz);
+          bodyGroup.add(line);
+        }
+      }
     upper.castShadow = true;
     const windshield = new THREE.Mesh(new THREE.BoxGeometry(w - 0.26, 0.58, 0.12), glassMat);
     windshield.position.set(0, lowerY + lowerH * 0.5 + 0.36, l * 0.5 - 0.42);
@@ -118,12 +152,18 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     cab.castShadow = true;
     const windshield = new THREE.Mesh(new THREE.BoxGeometry(w - 0.26, 0.6, 0.12), glassMat);
     windshield.position.set(0, lowerY + lowerH * 0.5 + 0.72, l * 0.5 - 0.12);
-    const cargoBox = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 1.75, l - 1.9), flatMat(0xe5e7eb, 0.78, 0.08));
-    cargoBox.position.set(0, lowerY + lowerH * 0.5 + 0.85, -0.82);
-    cargoBox.castShadow = true;
-    const cargoStripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.26, l - 2.0), accentMat);
-    cargoStripe.position.set(0, lowerY + lowerH * 0.5 + 0.9, -0.82);
-    bodyGroup.add(cab, windshield, cargoBox, cargoStripe);
+    const boxBottom = lowerY + lowerH * 0.5 - 0.025;
+    const boxRear = -0.82 - (l - 1.9) * 0.5;
+    const boxMat = flatMat(0xe5e7eb, 0.78, 0.08);
+    const cargoBox = new THREE.Group();
+    cargoBox.add(...cargoHoldShell(w + 0.06, w + 0.06, boxBottom, boxBottom + 0.045, boxBottom + 0.045, boxBottom + 1.75, boxRear, boxRear + (l - 1.9), boxMat));
+    // livery stripe on each flank (the box is open inside, so no slab through the hold)
+    for (const s of [-1, 1]) {
+      const cargoStripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, l - 2.0), accentMat);
+      cargoStripe.position.set(s * ((w + 0.06) * 0.5 + 0.01), lowerY + lowerH * 0.5 + 0.9, -0.82);
+      cargoBox.add(cargoStripe);
+    }
+    bodyGroup.add(cab, windshield, cargoBox);
   } else {
     // Coupe / Sedan / Police greenhouse
     const cabL = v.archetype === 'coupe' ? 1.65 : 2.05;
@@ -173,11 +213,7 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     const doorH = top - bottom;
     // A painted one-point-perspective interior (ribbed walls, plank floor, dome lamp) so the open doors show
     // a lit hold for the load to stand against instead of a black slab.
-    holdMat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: holdInteriorTexture() });
-    if (!holdMat.map) holdMat.color.setHex(0x15121c);
-    const hold = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.16, doorH - 0.14, 0.02), holdMat);
-    hold.position.set(0, bottom + doorH * 0.5, rearZ - 0.012);
-    bodyGroup.add(hold);
+    // (the hold is the open shell built with the body; nothing painted on the rear face)
     const doorMat = isVan ? chassisMat : flatMat(0xe5e7eb, 0.78, 0.08);
     for (const side of [-1, 1]) {
       const hinge = new THREE.Group();
@@ -206,15 +242,18 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   const trunkLid = new THREE.Mesh(new THREE.BoxGeometry(w - 0.26, 0.07, 0.82), chassisMat);
   trunkLid.position.set(0, 0.03, -0.4);
   trunkPivot.add(trunkLid);
+  trunkLid.visible = v.archetype !== 'van' && v.archetype !== 'truck'; // barn-door vehicles load through the doors
   bodyGroup.add(trunkPivot);
 
   // Front & Rear Bumpers + Grille + Lights
   const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.22, 0.22), chromeMat);
   frontBumper.position.set(0, wheelR + 0.05, l * 0.5 + 0.05);
   const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.22, 0.22), chromeMat);
-  rearBumper.position.set(0, wheelR + 0.05, -l * 0.5 - 0.05);
+  // a van's bumper sits under the hold sill so the load rests on the floor, not on the bumper
+  rearBumper.position.set(0, v.archetype === 'van' ? wheelR - 0.08 : wheelR + 0.05, -l * 0.5 - 0.05);
   const rearPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.06), flatMat(0xf3f4f6, 0.5, 0.1));
-  rearPlate.position.set(0, lowerY - 0.03, -l * 0.5 - 0.02);
+  if (v.archetype === 'van') rearPlate.position.set(0, wheelR - 0.08, -l * 0.5 - 0.17);
+  else rearPlate.position.set(0, lowerY - 0.03, -l * 0.5 - 0.02);
   bodyGroup.add(frontBumper, rearBumper, rearPlate);
 
   // Heavy Armored Steel Ram Bumper (visible when equipped on Vans/Trucks/Police!)
@@ -228,8 +267,11 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   for (const sx of [-(w * 0.35), w * 0.35]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.17, 0.08), headMat);
     hl.position.set(sx, lowerY + 0.06, l * 0.5 + 0.02);
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.08), tailMat);
-    tl.position.set(sx, lowerY + 0.06, -l * 0.5 - 0.02);
+    const doors = v.archetype === 'van' || v.archetype === 'truck';
+    const tl = new THREE.Mesh(doors ? new THREE.BoxGeometry(0.07, 0.4, 0.12) : new THREE.BoxGeometry(0.38, 0.16, 0.08), tailMat);
+    // barn-door vehicles carry their tail lights on the corner posts, clear of the open doorway
+    if (doors) tl.position.set(Math.sign(sx) * (w * 0.5 + 0.02), lowerY + 0.06, (v.archetype === 'truck' ? -0.82 - (l - 1.9) * 0.5 : -l * 0.5) + 0.07);
+    else tl.position.set(sx, lowerY + 0.06, -l * 0.5 - 0.02);
     bodyGroup.add(hl, tl);
   }
 
@@ -297,8 +339,8 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
   const cargoAnchor = new THREE.Group();
   const cargoStyle: 'doors' | 'lid' = v.archetype === 'van' || v.archetype === 'truck' ? 'doors' : 'lid';
   // (doorway cargo sits just proud of the dark hold panel (0.022 m behind the body), resting on the sill)
-  if (v.archetype === 'van') cargoAnchor.position.set(0, wheelR + 0.06, -l * 0.5 - 0.085);
-  else if (v.archetype === 'truck') cargoAnchor.position.set(0, lowerY + lowerH * 0.5 + 0.02, -0.82 - (l - 1.9) * 0.5 - 0.085);
+  if (v.archetype === 'van') cargoAnchor.position.set(0, wheelR + 0.06, -l * 0.5 + 0.12);
+  else if (v.archetype === 'truck') cargoAnchor.position.set(0, lowerY + lowerH * 0.5 + 0.02, -0.82 - (l - 1.9) * 0.5 + 0.12);
   else cargoAnchor.position.set(0, lowerY + lowerH * 0.5, -l * 0.5 + 0.22);
   bodyGroup.add(cargoAnchor);
 
@@ -331,6 +373,47 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     holdMat,
   };
 }
+
+/**
+ * An open cargo hold: floor, side walls, roof and front bulkhead, open at the rear (zRear) for the barn doors.
+ * Outside faces use the body material; the inside is a dark neutral liner with a lit roof lamp strip, so kraft
+ * cartons and pallets read against it.
+ */
+function cargoHoldShell(
+  wLow: number, wHigh: number, yBase: number, floorTop: number, ySplit: number, yTop: number,
+  zRear: number, zFront: number, bodyMat: THREE.Material,
+): THREE.Mesh[] {
+  const t = 0.06;
+  const d = zFront - zRear;
+  const zc = (zFront + zRear) * 0.5;
+  const linerMat = holdLinerMat ??= new THREE.MeshStandardMaterial({ color: 0x4a4f5c, roughness: 0.85, metalness: 0.1 });
+  const floorMat = holdFloorMat ??= new THREE.MeshStandardMaterial({ color: 0x2c2a2e, roughness: 0.9, metalness: 0.05 });
+  const lampMat = holdLampMat ??= new THREE.MeshBasicMaterial({ color: 0xfff1d0 });
+  const out: THREE.Mesh[] = [];
+  const box = (bw: number, bh: number, bd: number, x: number, y: number, z: number, m: THREE.Material, shadow = false) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m);
+    b.position.set(x, y, z);
+    b.castShadow = shadow;
+    b.receiveShadow = true;
+    out.push(b);
+  };
+  box(wLow, floorTop - yBase, d, 0, (floorTop + yBase) * 0.5, zc, bodyMat, true); // floor slab
+  box(wLow - 2 * t - 0.02, 0.01, d - 0.04, 0, floorTop - 0.004, zc, floorMat); // floor deck
+  for (const s of [-1, 1]) {
+    if (ySplit > floorTop + 0.01) box(t, ySplit - floorTop, d, s * (wLow * 0.5 - t * 0.5), (ySplit + floorTop) * 0.5, zc, bodyMat, true);
+    box(t, yTop - ySplit, d, s * (wHigh * 0.5 - t * 0.5), (yTop + ySplit) * 0.5, zc, bodyMat, true);
+    // liner on the inside of each wall (follows the narrower upper wall line all the way down)
+    box(0.012, yTop - floorTop - t, d - 0.02, s * (wHigh * 0.5 - t - 0.007), (yTop - t + floorTop) * 0.5, zc, linerMat);
+  }
+  box(wHigh, t, d, 0, yTop - t * 0.5, zc, bodyMat, true); // roof
+  box(wHigh - 2 * t, yTop - floorTop - t, 0.012, 0, (yTop - t + floorTop) * 0.5, zFront - 0.007, linerMat); // bulkhead liner
+  box(0.12, 0.02, Math.min(1.2, d * 0.5), 0, yTop - t - 0.012, zc, lampMat); // roof lamp strip
+  return out;
+}
+let holdLinerMat: THREE.MeshStandardMaterial | undefined;
+let holdFloorMat: THREE.MeshStandardMaterial | undefined;
+let holdLampMat: THREE.MeshBasicMaterial | undefined;
+let holdSlotMat: THREE.MeshBasicMaterial | undefined;
 
 let holdTex: THREE.Texture | null | undefined;
 /** Cargo-hold interior seen through open barn doors, painted once and shared by every van/truck. */
@@ -505,13 +588,18 @@ export function createAgentRig(suitColor: number, tieColor: number): AgentRig {
     hip.position.set(side * 0.11, 0.86, 0);
     const thigh = new THREE.Mesh(taperedBox(0.17, 0.44, 0.19, 1.15), jeansMat);
     thigh.position.y = -0.22;
+    // knee joint: shin, shoe and sole hang from it so a heavy carry can bend the knees
+    const knee = new THREE.Group();
+    knee.position.y = -0.42;
     const shin = new THREE.Mesh(taperedBox(0.15, 0.4, 0.17, 1.1), jeansMat);
-    shin.position.y = -0.62;
+    shin.position.y = -0.2;
     const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.1, 0.3), shoeMat);
-    shoe.position.set(0, -0.82, 0.05);
+    shoe.position.set(0, -0.4, 0.05);
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.035, 0.31), soleMat);
-    sole.position.set(0, -0.865, 0.05);
-    hip.add(thigh, shin, shoe, sole);
+    sole.position.set(0, -0.445, 0.05);
+    knee.add(shin, shoe, sole);
+    hip.add(thigh, knee);
+    hip.userData.knee = knee;
     return hip;
   };
   // Right-hand side is local -X (the body faces +Z).
@@ -653,8 +741,8 @@ export function addOccludedSilhouette(rig: AgentRig): void {
  * Hands on the two sides of a bulk load held in front of the body, fingers in the pallet's fork pockets
  * (see BULK_CARRY_* in feedbackFx: shoulder -> hand is (0.23 out, -0.43 down, 0.36 forward)).
  */
-const BULK_ARM_PITCH = -0.7;
-const BULK_ARM_SPREAD = 0.39;
+const BULK_ARM_PITCH = -0.55; // both forearms reach forward under the deck
+const BULK_ARM_SPREAD = 0.26;
 
 /**
  * `bulkCarry`: the active hand slot holds bulk cargo (a freight pallet, a duffel): the arms reach forward and
@@ -671,11 +759,19 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
   const moving = Math.min(1, Math.max(0, (speed - 0.2) / 2));
   const stride = bulkCarry ? 0.38 : 0.55 + 0.2 * Math.min(1, speed / 7); // longer stride when sprinting, short under a load
   const swing = Math.sin(a.walkPhase) * stride * moving;
-  rig.rightLeg.rotation.x = swing;
-  rig.leftLeg.rotation.x = -swing;
+  // Under a bulk load the torso leans back over a wide stance with the knees bent: thighs forward, shins back.
+  const brace = bulkCarry ? 0.34 - 0.45 : 0;
+  rig.rightLeg.rotation.x = swing + brace;
+  rig.leftLeg.rotation.x = -swing + brace;
+  (rig.rightLeg.userData.knee as THREE.Group | undefined)?.rotation.set(bulkCarry ? 0.85 : Math.max(0, swing) * 0.6, 0, 0);
+  (rig.leftLeg.userData.knee as THREE.Group | undefined)?.rotation.set(bulkCarry ? 0.85 : Math.max(0, -swing) * 0.6, 0, 0);
+  rig.leftLeg.rotation.z = bulkCarry ? -0.16 : 0;
+  rig.rightLeg.rotation.z = bulkCarry ? 0.16 : 0;
   // bob twice per stride, lean slightly into the run
-  rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving;
-  rig.body.rotation.x = bulkCarry ? -0.05 : 0.08 * moving * Math.min(1, speed / 6);
+  rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving - (bulkCarry ? 0.085 : 0); // sinks onto the bent knees
+  rig.body.rotation.x = bulkCarry ? -0.34 : 0.08 * moving * Math.min(1, speed / 6);
+  // Under a heavy load the walk turns into a side-to-side waddle, so the weight reads at a glance.
+  rig.body.rotation.z = bulkCarry ? Math.sin(a.walkPhase) * 0.07 * moving : 0;
   const holding = a.slots[a.activeSlot] !== null;
   // Arms hang along local -Y. rotation.x < 0 swings a hand forward; rotation.z spreads it outward, which is
   // +z for the left arm (local +X) and -z for the right arm (local -X).

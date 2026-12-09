@@ -141,6 +141,10 @@ const promptHtml = (text: string): string =>
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export class GameHUD {
+  /** Cash already credited but not shown yet (the payout bills are still flying in); set each frame by the renderer. */
+  public cashDisplayHold = { clean: 0, dirty: 0 };
+  /** Set per frame by the game: a delivery is winding down (unloading, then paid), so the job card holds it. */
+  public deliveryBeat: 'unloading' | 'delivered' | null = null;
   public readonly root: HTMLDivElement;
   private city: CityConfig;
   private callbacks: HudCallbacks;
@@ -534,6 +538,11 @@ export class GameHUD {
       objMain = `${verb} <b>${esc(target || 'destination')}</b>`;
       objSub = `${esc(prettyRoute(fj.title))} <span class="sr-obj-pay">$${fj.payoutClean.toLocaleString()}</span>`;
       objTone = 'job';
+    } else if (this.deliveryBeat) {
+      // the job stays on the card until its payout has landed
+      objKicker = 'FREIGHT JOB';
+      objMain = this.deliveryBeat === 'unloading' ? 'Unloading at the dock…' : '<b>Delivered</b> · paid';
+      objTone = 'job';
     } else if (wp) {
       objKicker = 'WAYPOINT';
       objMain = `<b>${esc(wp.label)}</b>`;
@@ -607,11 +616,11 @@ export class GameHUD {
 
     const fundsEl = this.topRight.querySelector('#sr-funds') as HTMLDivElement;
     const debt = snap.career.loanSharkDebt;
-    const clean = `$${snap.career.cleanCash.toLocaleString()}`;
-    const dirty = `$${snap.career.dirtyCash.toLocaleString()}`;
-    const foot: string[] = [`<span>RENT $${snap.career.dailyRent.toLocaleString()}/DAY</span>`];
-    // what's safe from robbery and busts, under the cash you're carrying
-    const safe = [`<span class="sr-safe-clean">BANK $${snap.career.bankCash.toLocaleString()}</span>`];
+    const clean = `$${(snap.career.cleanCash - this.cashDisplayHold.clean).toLocaleString()}`;
+    const dirty = `$${(snap.career.dirtyCash - this.cashDisplayHold.dirty).toLocaleString()}`;
+    const foot: string[] = [`<span>RENT $${snap.career.dailyRent.toLocaleString()}/DAY</span>`];
+    // what's safe from robbery and busts, under the cash you're carrying
+    const safe = [`<span class="sr-safe-clean">BANK $${snap.career.bankCash.toLocaleString()}</span>`];
     if (snap.career.hideoutDirtyCash > 0) safe.push(`<span class="sr-safe-dirty">STASH $${snap.career.hideoutDirtyCash.toLocaleString()}</span>`);
     if (debt > 0) foot.push(`<span class="sr-debt">OWED $${debt.toLocaleString()}</span>`);
     if (snap.peerCount > 1) foot.push(`<span>${snap.peerCount} CREW</span>`);
@@ -826,7 +835,7 @@ export class GameHUD {
       .sr-band-right { margin-left: auto; font: 700 11px/1 var(--hh-label); letter-spacing: 0.1em; }
       .sr-stripes { flex: 0 0 34px; height: 12px; transform: skewX(-28deg); background: linear-gradient(90deg, var(--hh-void) 0 2px, #ffd23f 2px 7px, var(--hh-void) 7px 9px, #ff8a3d 9px 14px, var(--hh-void) 14px 16px, #ff4f9a 16px 21px, var(--hh-void) 21px 23px, #b06bff 23px 28px, var(--hh-void) 28px 30px, #45d6ff 30px 34px); }
 
-      .sr-compass { top: 10px; left: 50%; transform: translateX(-50%); width: 560px; padding: 0; overflow: hidden; }
+      .sr-compass { top: 10px; left: max(368px, calc(50% - 280px)); width: min(560px, calc(100vw - 368px - 210px)); padding: 0; overflow: hidden; } /* never under the objective card or the wallet */
       .sr-cmp-row { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 8px 0 0; white-space: nowrap; }
       .sr-cardinal { flex: 0 0 66px; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 4px; background: var(--hh-gold); color: var(--hh-void); font: 700 12px/1 var(--hh-label); letter-spacing: 0.04em; }
       .sr-cardinal b { font-size: 14px; }

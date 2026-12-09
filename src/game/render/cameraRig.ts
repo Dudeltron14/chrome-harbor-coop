@@ -34,6 +34,10 @@ const FOCUS_SHIFT = 1.0;
 const FOCUS_RAISE = 0.7;
 const FOCUS_BACK = 0.9;
 const FOCUS_AIM = 0.6;
+/** Carry framing (metres): sideways slide and extra boom length while the player carries a pallet. */
+const CARRY_SHIFT = 1.9;
+const CARRY_BACK = -1.3; // closer in, so the load and the braced stance fill more of the frame
+const CARRY_LOWER = 0.7;
 /**
  * A wall closer than this (metres) beside the player puts the lens on the open-side shoulder, tucked in close
  * behind the player (WALL_TUCK metres less shoulder offset), with the aim turned ~12 degrees away from the
@@ -97,6 +101,14 @@ export class CameraRig {
 
   private collisionWorld: CameraCollisionWorld | null = null;
   private frameKind: 'none' | 'chase' | 'driver' | 'foot' | 'trunk' | 'fps' = 'none';
+  /** True while the trunk-loading shot is framed (the renderer thins the player so the hold reads). */
+  public get isTrunkShot(): boolean {
+    return this.frameKind === 'trunk';
+  }
+  /** The car framed by the loading shot: it (and the cargo in it) must stay solid, never ghosted. */
+  public get trunkShotVehicleId(): string | null {
+    return this.frameKind === 'trunk' ? this.trunkShotId : null;
+  }
   /** On-foot framing state: smoothed orbit around the player, its target, near-car rise and wall-squeeze climb. */
   private footYawOffset = 0;
   private footOrbitTarget = 0;
@@ -133,6 +145,10 @@ export class CameraRig {
   private footProbe = new THREE.Vector3();
   /** Smoothed 0..1 weight of the over-the-shoulder interest framing and its smoothed target point. */
   private focusK = 0;
+  /** Set per frame by the game: the local player is carrying bulk cargo (a pallet) in front of them. */
+  public carryingBulk = false;
+  /** Smoothed 0..1 weight of the carry framing: the lens swings out to a three-quarter view of the load. */
+  private carryK = 0;
   private focusPos = new THREE.Vector3();
   /** World-space interest point the on-foot lens frames beside the player (set per frame by the game, or null). */
   public focusPoint: THREE.Vector3 | null = null;
@@ -384,23 +400,28 @@ export class CameraRig {
     // A point on the bay floor a little inside the doors: the place the load goes.
     const bay = this.trunkBay.set(v.pos.x - fx * (hl - 0.9), v.pos.y + 0.75, v.pos.z - fz * (hl - 0.9));
     // Frame the bay with the player at the edge of the shot, not in the middle of it.
-    outLook.set(bay.x * 0.72 + agent.pos.x * 0.28, v.pos.y + 0.9, bay.z * 0.72 + agent.pos.z * 0.28);
+    outLook.set(bay.x * 0.85 + agent.pos.x * 0.15, v.pos.y + 0.9, bay.z * 0.85 + agent.pos.z * 0.15);
     const head = this.scratch2.set(agent.pos.x, agent.pos.y + 1.7, agent.pos.z);
     const lat = (agent.pos.x - v.pos.x) * rx + (agent.pos.z - v.pos.z) * rz;
     // Over the player's shoulder: the lens goes behind the side the player stands on, so the open door on
     // that side is behind the lens line, not between the lens and the player.
     const prefer = Math.abs(lat) > 0.15 ? (lat > 0 ? 1 : -1) : this.trunkSide;
-    const camY = v.pos.y + h + 2.4;
+    // Hands full: high and wide, over the shoulder at the free slots. Load in: drop in almost straight behind the
+    // doors and look into the hold (the renderer thins the player), so the cargo reads as sitting in the van.
+    const loaded = agent.slots[agent.activeSlot] === null;
+    const camY = v.pos.y + h + (loaded ? 2.5 : 3.2); // loaded: high enough to see the load over the door sill
     const sticky = v.id === this.trunkShotId ? this.trunkSide : 0;
     const place = (s: number, swing: number, dist: number) => {
       const dx = -fx * Math.cos(swing) + rx * s * Math.sin(swing);
       const dz = -fz * Math.cos(swing) + rz * s * Math.sin(swing);
       return outPos.set(outLook.x + dx * dist, camY, outLook.z + dz * dist);
     };
-    let best = { s: prefer, swing: 0.42, dist: 5.0 };
+    const options: readonly (readonly [number, number])[] = loaded ? [[0.18, 4.4], [0.3, 4.4], [0.42, 4.6]] : [[0.75, 5.2], [0.9, 5.0], [0.6, 5.3]];
+    const idealSwing = options[0][0];
+    let best = { s: prefer, swing: options[0][0], dist: options[0][1] };
     let bestScore = -Infinity;
     for (const s of [1, -1]) {
-      for (const [swing, dist] of [[0.42, 5.0], [0.3, 5.1], [0.6, 4.9]] as const) {
+      for (const [swing, dist] of options) {
         place(s, swing, dist);
         if (sightBlockedByCity(world, outLook, outPos) || sightBlockedByCity(world, head, outPos)) continue;
         if (sightBlockedByVehicle(world, outPos, head)) continue;
@@ -414,7 +435,7 @@ export class CameraRig {
         const sightY = camY + (bay.y - camY) * Math.min(1, Math.max(0, along / al));
         const miss = Math.abs(px * az - pz * ax) / al;
         const blocks = sightY < agent.pos.y + 1.95 ? Math.max(0, 0.7 - miss) : 0;
-        const score = -blocks * 1.5 + (s === prefer ? 0.5 : 0) + (s === sticky ? 0.6 : 0) - Math.abs(swing - 0.42) * 2;
+        const score = -(loaded ? 0 : blocks) * 3 + (s === prefer ? 0.5 : 0) + (s === sticky ? 0.6 : 0) - Math.abs(swing - idealSwing) * 2;
         if (score > bestScore) {
           bestScore = score;
           best = { s, swing, dist };
@@ -459,8 +480,10 @@ export class CameraRig {
     // The player's right-hand side (see stepAgentOnFoot): shoulder +1 is the right shoulder.
     const rx = -Math.cos(yaw);
     const rz = Math.sin(yaw);
-    const freeRight = (FOOT_BOOM_RIGHT + this.focusK * FOCUS_SHIFT - this.wallK * WALL_TUCK) * this.footShoulderK + this.nearCarShift;
-    const freeBack = FOOT_BOOM_BACK + this.focusK * FOCUS_BACK + (this.nearCarRaise / NEAR_CAR_RAISE) * NEAR_CAR_BACK;
+    // Carrying a pallet: from straight behind, the body hides the load, so the lens swings out to the shoulder side
+    // for a three-quarter view of the load and the braced stance.
+    const freeRight = (FOOT_BOOM_RIGHT + this.focusK * FOCUS_SHIFT + this.carryK * CARRY_SHIFT - this.wallK * WALL_TUCK) * this.footShoulderK + this.nearCarShift;
+    const freeBack = FOOT_BOOM_BACK + this.focusK * FOCUS_BACK + this.carryK * CARRY_BACK + (this.nearCarRaise / NEAR_CAR_RAISE) * NEAR_CAR_BACK;
     const right = freeRight + (AIM_BOOM_RIGHT - freeRight) * this.aimK;
     const back = freeBack + (AIM_BOOM_BACK - freeBack) * this.aimK;
     return out.set(agent.pos.x - fx * back + rx * right, agent.pos.y + height, agent.pos.z - fz * back + rz * right);
@@ -533,6 +556,7 @@ export class CameraRig {
     const ease = (rate: number, continuous: boolean) => (continuous ? 1 - Math.exp(-rate * dt) : 1);
     const targetPos = this.footTargetPos;
     const targetLook = this.footTargetLook;
+    this.carryK += ((this.carryingBulk ? 1 : 0) - this.carryK) * (1 - Math.exp(-6 * dt));
 
     // 1. Trunk loading shot
     const aimWanted = Boolean(agent.aiming);
@@ -609,7 +633,7 @@ export class CameraRig {
     this.wallK = continuous ? this.wallK + (wallTarget - this.wallK) * ease(3, true) : wallTarget;
     this.footShoulderK = continuous ? this.footShoulderK + (this.footShoulder - this.footShoulderK) * ease(4, true) : this.footShoulder;
 
-    const freeHeight = FOOT_BOOM_UP - agent.pitch * 1.3 + this.nearCarRaise + this.focusK * FOCUS_RAISE + this.wallK * 0.35;
+    const freeHeight = FOOT_BOOM_UP - agent.pitch * 1.3 + this.nearCarRaise + this.focusK * FOCUS_RAISE + this.wallK * 0.35 - this.carryK * CARRY_LOWER;
     const height = freeHeight + (AIM_BOOM_UP - agent.pitch * 0.7 - freeHeight) * aimK;
     let orbitTarget = 0;
     // Backed against a wall the straight-behind boom is mostly blocked: orbit along the wall instead of
@@ -811,8 +835,8 @@ export class CameraRig {
         this.hidesLocalBody = false;
         // Chase preset: high and far enough that the car fills about the bottom quarter of the frame and the
         // lane, traffic and junction ahead read over its roof. As speed rises (relative to the car's own top
-        // speed) the lens drops lower and tucks in closer behind the bumper while the field of view opens wide,
-        // so the road rushes past the frame edges; the aim slides further up the road (look-ahead).
+        // speed) the lens trails slightly further back and lower, the field of view widens a little and the aim
+        // slides further up the road (look-ahead), the way a GTA chase camera behaves.
         const spec = VEHICLE_ARCHETYPES[localVehicle.archetype];
         const vehH = spec?.height ?? 1.5;
         const vehL = spec?.length ?? 4.6;
@@ -821,8 +845,9 @@ export class CameraRig {
         this.chaseSpeedK = prevFrame === 'chase' ? this.chaseSpeedK + (speedTarget - this.chaseSpeedK) * (1 - Math.exp(-2.2 * dt)) : speedTarget;
         const sk = this.chaseSpeedK;
         const sk2 = sk * sk;
-        const dist = 3.6 + vehL * 0.95 - sk2 * 1.5;
-        const height = vehH + 1.95 + vehL * 0.2 - sk2 * 1.05;
+        // GTA-style: at speed the lens trails a little further back and settles slightly lower; no tuck-in.
+        const dist = 3.6 + vehL * 0.95 + sk2 * 0.9;
+        const height = vehH + 1.95 + vehL * 0.2 - sk2 * 0.35;
         const ahead = 12 + vehL * 0.6 + sk * 12;
         // Lean into turns: the lens swings out a little to the outside of the bend and rolls with it
         const yawRate = prevFrame === 'chase' && dt > 0 ? wrapAngle(localVehicle.yaw - this.lastChaseYaw) / dt : 0;
@@ -834,10 +859,10 @@ export class CameraRig {
         const swing = -this.chaseLean * 0.9; // trail to the outside of the bend
         targetPos.set(localVehicle.pos.x - vFwdX * dist + sideX * swing, localVehicle.pos.y + height, localVehicle.pos.z - vFwdZ * dist + sideZ * swing);
         targetLook.set(localVehicle.pos.x + vFwdX * ahead, localVehicle.pos.y - 0.5 + sk * 0.9, localVehicle.pos.z + vFwdZ * ahead);
-        // Speed feel: the lens opens up hard with speed (and more on boost) and a road shake creeps in near top
-        // speed; a hard hit kicks the shake briefly.
-        this.fovTarget = BASE_FOV + sk2 * 17 + sk * 3 + (localVehicle.boosting ? 6 : 0);
-        const shakeTarget = 0.05 * sk2 * (localVehicle.grounded ? 1 : 0.3) + 0.16 * Math.min(1, localVehicle.impactFlash) + (localVehicle.boosting ? 0.03 : 0);
+        // A hard hit kicks the shake briefly.
+        // GTA-style: a modest widening with speed and only a faint road shake (no hard FOV punch).
+        this.fovTarget = BASE_FOV + sk2 * 6 + (localVehicle.boosting ? 4 : 0);
+        const shakeTarget = 0.015 * sk2 * (localVehicle.grounded ? 1 : 0.3) + 0.16 * Math.min(1, localVehicle.impactFlash) + (localVehicle.boosting ? 0.03 : 0);
         this.shakeAmp += (shakeTarget - this.shakeAmp) * (1 - Math.exp(-(shakeTarget > this.shakeAmp ? 14 : 4) * dt));
         this.shakeTime += dt;
         // Teleports, respawns and resets snap instead of sweeping the lens across town.
