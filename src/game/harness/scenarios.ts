@@ -109,6 +109,50 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'hideout services: refill, repair and ram bumper only charge for real work on your own vehicle',
+    run: (h) => {
+      const cash = () => h.sim.career.cleanCash + h.sim.career.dirtyCash;
+      const lastEvent = () => h.observe().events.at(-1) ?? '';
+      const sedan = h.sim.getLocalVehicle()!;
+      const pistol = h.sim.items.find((i) => i.kind === 'sidearm' && i.holderId === h.sim.getLocalAgent().id)!;
+
+      // Pistol refill: a full magazine costs nothing; a partly empty one costs $350
+      let before = cash();
+      h.menu('buy_sidearm');
+      expect(cash() === before && lastEvent().includes('already full'), `full magazine refill: charged $${before - cash()}, "${lastEvent()}"`);
+      pistol.ammo = 5;
+      h.menu('buy_sidearm');
+      expect(cash() === before - 350 && pistol.ammo === 12, `refill should cost $350 and fill to 12, charged $${before - cash()}, ammo ${pistol.ammo}`);
+
+      // Repair & Respray: free refusal at full health, $800 when damaged
+      before = cash();
+      h.menu('repair_respray');
+      expect(cash() === before && lastEvent().includes('perfect shape'), `repair at full health: charged $${before - cash()}, "${lastEvent()}"`);
+      sedan.health = 40;
+      h.menu('repair_respray');
+      expect(cash() === before - 800 && sedan.health === sedan.maxHealth, `repair should cost $800, charged $${before - cash()}`);
+
+      // Ram bumper: your fleet's box truck is parked across the Outskirts at the freight yard, so sitting in the sedan fits nothing
+      const freightTruck = h.sim.vehicles.find((v) => v.archetype === 'truck')!;
+      before = cash();
+      h.menu('ram_bumper');
+      expect(cash() === before && !freightTruck.hasRamBumper, `ram bumper went to someone else's truck (charged $${before - cash()})`);
+      h.press('enter_exit');
+      const vanId = h.cheatGiveVehicle('van');
+      const van = h.sim.vehicles.find((v) => v.id === vanId)!;
+      h.menu('ram_bumper');
+      expect(van.hasRamBumper && cash() === before - 2500 && lastEvent().includes(van.label), `bumper should go on your parked ${van.label}: "${lastEvent()}"`);
+
+      // On foot, far from every vehicle you own: nothing to repair, nothing charged
+      sedan.health = 40;
+      const me = h.sim.getLocalAgent();
+      h.cheatTeleport(me.pos.x + 60, me.pos.z);
+      before = cash();
+      h.menu('repair_respray');
+      expect(cash() === before && sedan.health === 40, `repaired a car ${Math.round(Math.hypot(sedan.pos.x - me.pos.x, sedan.pos.z - me.pos.z))} m away`);
+    },
+  },
+  {
     name: 'chop shop: steal a burner, deliver it, cooldown blocks repeat',
     run: (h) => {
       h.press('enter_exit');
