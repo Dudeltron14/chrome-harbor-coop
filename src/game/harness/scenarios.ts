@@ -429,7 +429,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'camera: aiming beside a parked car keeps the lens on the same shoulder',
+    name: 'camera: approaching a parked car stays behind the player and aiming returns to the right shoulder',
     run: (h) => {
       const base = h.sim.vehicles[0];
       const vehicles: typeof h.sim.vehicles = [];
@@ -442,13 +442,18 @@ const scenarios: Scenario[] = [
       };
       const lensRight = (rig: CameraRig) => rig.camera.position.x; // +X is the player's right here
 
-      // Control: walking (not aiming) next to the car swaps the lens to the far (left) shoulder.
       const free = new CameraRig(16 / 9);
       free.setCollisionWorld(world);
+      vehicles.push({ ...car, pos: { x: 0, y: 0, z: -4.5 } });
       settle(free, { ...me, aiming: false }, 60);
-      vehicles.push(car);
+      expect(Math.abs(lensRight(free) - 0.75) < 0.2, `a car straight ahead should preserve the walking view (x ${lensRight(free).toFixed(2)})`);
+      expect(!free.occludingVehicleIds.has(car.id), 'the car ahead should stay visible');
+
+      vehicles[0] = car;
       settle(free, { ...me, aiming: false }, 120);
-      expect(lensRight(free) < 0, `control: a car on the right should move the free lens left (x ${lensRight(free).toFixed(2)})`);
+      expect(lensRight(free) < 0, `a car on the right should move the free lens left (x ${lensRight(free).toFixed(2)})`);
+      settle(free, { ...me, aiming: true }, 120);
+      expect(lensRight(free) > 0.5, `aiming should move the lens back over the right shoulder (x ${lensRight(free).toFixed(2)})`);
 
       // Aiming: start aiming in the open over the right shoulder, then the car is there; the lens stays right.
       vehicles.length = 0;
