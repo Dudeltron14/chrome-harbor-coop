@@ -718,7 +718,7 @@ export function addOccludedSilhouette(rig: AgentRig): void {
  * Hands on the two sides of a bulk load held in front of the body, fingers in the pallet's fork pockets
  * (see BULK_CARRY_* in feedbackFx: shoulder -> hand is (0.23 out, -0.43 down, 0.36 forward)).
  */
-const BULK_ARM_PITCH = -0.32;
+const BULK_ARM_PITCH = -0.12; // arms hang nearly straight, hands under the load
 const BULK_ARM_SPREAD = 0.39;
 
 /**
@@ -736,11 +736,15 @@ export function syncAgentRig(rig: AgentRig, a: AgentState, hideLocalInFPS = fals
   const moving = Math.min(1, Math.max(0, (speed - 0.2) / 2));
   const stride = bulkCarry ? 0.38 : 0.55 + 0.2 * Math.min(1, speed / 7); // longer stride when sprinting, short under a load
   const swing = Math.sin(a.walkPhase) * stride * moving;
-  rig.rightLeg.rotation.x = swing;
-  rig.leftLeg.rotation.x = -swing;
+  // Under a bulk load the torso leans back while the legs stay planted in a wide, braced stance.
+  const brace = bulkCarry ? 0.34 : 0;
+  rig.rightLeg.rotation.x = swing + brace;
+  rig.leftLeg.rotation.x = -swing + brace;
+  rig.leftLeg.rotation.z = bulkCarry ? -0.16 : 0;
+  rig.rightLeg.rotation.z = bulkCarry ? 0.16 : 0;
   // bob twice per stride, lean slightly into the run
-  rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving - (bulkCarry ? 0.06 : 0); // knees give under a load
-  rig.body.rotation.x = bulkCarry ? -0.26 : 0.08 * moving * Math.min(1, speed / 6);
+  rig.body.position.y = Math.abs(Math.cos(a.walkPhase)) * 0.045 * moving - (bulkCarry ? 0.11 : 0); // sinks into the braced stance
+  rig.body.rotation.x = bulkCarry ? -0.34 : 0.08 * moving * Math.min(1, speed / 6);
   // Under a heavy load the walk turns into a side-to-side waddle, so the weight reads at a glance.
   rig.body.rotation.z = bulkCarry ? Math.sin(a.walkPhase) * 0.07 * moving : 0;
   const holding = a.slots[a.activeSlot] !== null;

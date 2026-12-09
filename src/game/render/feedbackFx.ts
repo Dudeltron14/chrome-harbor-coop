@@ -38,7 +38,7 @@ const DROP_SEC = 1.0;
 const DROP_STAY_SEC = 6;
 /** Bulk carry: load centre this far in front of the body, its pivot this high (matches the arm pose). */
 const BULK_CARRY_FWD = 0.54;
-const BULK_CARRY_UP = 0.8; // held low against the thighs, not up at the chest
+const BULK_CARRY_UP = 0.6; // held low against the thighs, hanging from straight arms, not up at the chest
 
 interface Tween {
   from: THREE.Vector3;
@@ -1097,6 +1097,10 @@ export class FeedbackFx {
     if (!p || age > PAYOUT_SHOW_SEC || age < -0.01) {
       this.payout = null;
       this.walletDeltaEl.style.display = 'none';
+      for (const el of this.layer.parentElement?.querySelectorAll<HTMLElement>('.sr-cash-clean, .sr-cash-dirty') ?? []) {
+        el.style.transform = '';
+        el.style.textShadow = '';
+      }
       for (const b of this.bills) b.el.style.display = 'none';
       return;
     }
@@ -1161,6 +1165,15 @@ export class FeedbackFx {
       const tint = p.dirty ? '255, 210, 63' : '79, 240, 176';
       walletRow.style.transition = 'none';
       walletRow.style.background = 'transparent'; // nothing over the digits: the new total must stay the clearest thing
+      // the new total itself swells and glows as the money lands, then settles
+      const cashEl = walletRow.querySelector<HTMLElement>('.sr-cash-clean, .sr-cash-dirty');
+      if (cashEl) {
+        const k = landT < 0.15 ? landT / 0.15 : Math.max(0, 1 - (landT - 0.15) / 1.9);
+        cashEl.style.display = 'inline-block';
+        cashEl.style.transformOrigin = '100% 50%';
+        cashEl.style.transform = `scale(${(1 + 0.28 * k).toFixed(3)})`;
+        cashEl.style.textShadow = k > 0.01 ? `0 0 ${(10 * k).toFixed(1)}px rgba(${tint}, ${(0.95 * k).toFixed(2)}), 0 0 2px rgba(255,255,255,${(0.8 * k).toFixed(2)})` : '';
+      }
       walletRow.style.boxShadow = `0 0 ${(16 * pulse).toFixed(1)}px rgba(${tint}, ${(0.7 * pulse).toFixed(3)})`;
       walletRow.style.transform = 'none'; // glow, not scale: scaling clipped the label against the panel edge
       walletRow.style.transformOrigin = '100% 50%';
@@ -1344,7 +1357,7 @@ function injectStyles(): void {
       --fx-label: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', 'Roboto Condensed', sans-serif; }
     .hh-toast { position: absolute; z-index: 3; left: 50%; top: 15%; display: none; flex-direction: column; align-items: center;
       transform-origin: 50% 40%; --acc: #4ff0b0; --acc-deep: #0f7a55; --acc-glow: rgba(79, 240, 176, 0.45);
-      padding: 14px 48px 16px; background: radial-gradient(ellipse at 50% 50%, rgba(14, 7, 26, 0.62) 0%, rgba(14, 7, 26, 0.38) 55%, rgba(14, 7, 26, 0) 78%); }
+      padding: 14px 48px 16px; background: radial-gradient(ellipse at 50% 50%, rgba(14, 7, 26, 0.78) 0%, rgba(14, 7, 26, 0.55) 55%, rgba(14, 7, 26, 0) 80%); }
     .hh-toast-load, .hh-toast-dirty { --acc: #ffd23f; --acc-deep: #9a5a00; --acc-glow: rgba(255, 210, 63, 0.45); }
     .hh-toast-kicker { display: flex; align-items: stretch; background: #160b24; box-shadow: 3px 3px 0 rgba(5, 2, 10, 0.55); }
     .hh-toast-stripes { width: 12px; background: repeating-linear-gradient(-45deg, #160b24 0 4px, var(--acc) 4px 8px); }
