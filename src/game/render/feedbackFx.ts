@@ -30,7 +30,7 @@ const TOAST_SEC = 1.9;
 const LOAD_TWEEN_SEC = 0.5;
 const PICKUP_TWEEN_SEC = 0.32;
 const RING_LIFE_SEC = 0.55;
-const SLOT_FLASH_SEC = 0.9;
+const SLOT_FLASH_SEC = 1.8;
 const BILL_COUNT = 14;
 const WORLD_BILLS = 16;
 const DROP_SEC = 1.0;
@@ -280,8 +280,12 @@ const SpeedBlurShader = {
       float r = length(da);
       // zoom blur radiating from the vanishing point: sharp around it, growing toward the frame edges, so the
       // world reads as rushing past rather than as a smeared low-res border. The car (lower centre) stays crisp.
+      // only the outer ~28% of the frame streaks (toward the vanishing point); building edges and signs nearer
+      // the centre stay sharp, and the car (lower centre) stays crisp.
+      vec2 e = abs(vUv - 0.5) * 2.0;
+      float edge = max(e.x, e.y * 0.9);
       float carMask = 1.0 - smoothstep(0.16, 0.34, length((vUv - vec2(0.5, 0.2)) * vec2(aspect * 0.55, 1.0)));
-      float mask = smoothstep(0.1, 0.75, r) * (1.0 - carMask);
+      float mask = smoothstep(0.72, 1.0, edge) * (1.0 - carMask);
       float amt = strength * mask;
       vec3 base = texture2D(tDiffuse, vUv).rgb;
       vec3 col = base;
@@ -515,7 +519,7 @@ export class FeedbackFx {
     const k = this.speedK;
     const u = this.speedPass.uniforms;
     const blur = Math.max(0, k - 0.3) / 0.7;
-    u.strength.value = 0.05 * blur * Math.sqrt(blur) + 0.035 * this.speedBoost;
+    u.strength.value = 0.09 * blur * Math.sqrt(blur) + 0.04 * this.speedBoost;
     u.streak.value = Math.min(1, Math.max(0, (k - 0.3) / 0.55)) + 0.4 * this.speedBoost;
     u.time.value = simSec * 1.4;
     u.aspect.value = aspect;
@@ -659,7 +663,7 @@ export class FeedbackFx {
       }
       if (this.slotFlash && this.slotFlash.itemId === item.id) {
         const ft = (simSec - this.slotFlash.t0) / SLOT_FLASH_SEC;
-        if (ft >= 0 && ft < 1) glow = Math.max(glow, 0.3 * (1 - ft) * (1 - ft));
+        if (ft >= 0 && ft < 1) glow = Math.max(glow, 0.75 * (1 - ft));
       }
       this.setGlow(item.id, rig, glow);
       if (!placed) {
@@ -698,8 +702,8 @@ export class FeedbackFx {
     const to = new THREE.Vector3();
     if (veh) {
       // out of the doors and round onto the apron beside the van's flank (kerb side), where the chase lens sees it
-      const back = -3.2;
-      const side = 2.2;
+      const back = 0.6; // alongside the rear wheel, in clear view beside the van rather than under the lens
+      const side = 2.8;
       to.set(
         memo.world.x - Math.sin(veh.yaw) * back - Math.cos(veh.yaw) * side,
         veh.pos.y + lift,
@@ -974,7 +978,7 @@ export class FeedbackFx {
         this.zoneMesh.visible = true;
         this.zoneMesh.position.set(d.zone.x, d.zone.y + 0.02, d.zone.z);
         this.zoneMesh.scale.setScalar(d.zone.r * (1 + 0.04 * Math.sin(Math.min(1, zt * 4) * Math.PI)));
-        (this.zoneMesh.material as THREE.MeshBasicMaterial).opacity = 0.95 * Math.pow(1 - zt, 1.5);
+        (this.zoneMesh.material as THREE.MeshBasicMaterial).opacity = 0.4 * Math.pow(1 - zt, 1.5);
       }
       return true;
     });
@@ -1103,7 +1107,7 @@ export class FeedbackFx {
     let srcY = H * 0.24;
     if (amt) {
       const r = amt.getBoundingClientRect();
-      srcX = r.right - layerRect.left - 10; // peel off the figure's trailing edge, toward the wallet
+      srcX = r.right - layerRect.left + 18; // peel off just past the figure's trailing edge, toward the wallet
       srcY = r.top - layerRect.top + r.height * 0.5; // bursts out from behind the figure (bills sit under the toast)
     }
     let dstX = W - 90;
@@ -1244,11 +1248,12 @@ export class FeedbackFx {
         alpha = 0.6;
       } else if (sk > 0.12) {
         const k = (sk - 0.12) / 0.88;
-        rate = 10 + 30 * k;
-        s0 = 0.2 + 0.1 * k;
-        s1 = 0.55 + 0.7 * k;
-        life = 0.5 + 0.4 * k;
-        alpha = 0.24 + 0.16 * k;
+        // asphalt throws very little grit: keep it a faint haze so it never reads as brown blobs
+        rate = 4 + 10 * k;
+        s0 = 0.14 + 0.06 * k;
+        s1 = 0.4 + 0.4 * k;
+        life = 0.4 + 0.3 * k;
+        alpha = 0.08 + 0.08 * k;
         carry = 0.55 + 0.2 * k;
         drag = 2.2;
       }

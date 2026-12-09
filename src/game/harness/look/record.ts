@@ -178,10 +178,12 @@ async function freight(d: Driver): Promise<string[]> {
   await d.still('payout');
   await d.wait(0.6);
   await d.still('payout_settled');
+  await d.wait(0.9);
+  await d.still('wallet_landed');
   const paid = (await obs()).wallet.clean - before;
   log.push(`paid: +$${paid}`);
   if (paid <= 0) throw new Error('no payout');
-  await d.wait(1.6);
+  await d.wait(0.9);
   return log;
 }
 
