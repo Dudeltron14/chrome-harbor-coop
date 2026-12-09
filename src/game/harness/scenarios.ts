@@ -30,6 +30,8 @@ const nearestItem = (o: Obs, kind: string) => o.nearby.items.find((i) => i.kind 
 
 interface Scenario {
   name: string;
+  /** World seed; defaults to 1337. Use the seed from an issue's repro to replay it. */
+  seed?: number;
   run: (h: AgentHarness) => void;
 }
 
@@ -107,6 +109,93 @@ const scenarios: Scenario[] = [
       h.wait(0.2);
       expect(h.sim.career.cleanCash > before, 'no freight payout');
       expect(h.sim.career.activeFreightJob === null, 'job should be complete');
+    },
+  },
+  {
+    name: 'hideout services: refill, repair and ram bumper only charge for real work on your own vehicle',
+    run: (h) => {
+      const cash = () => h.sim.career.cleanCash + h.sim.career.dirtyCash;
+      const lastEvent = () => h.observe().events.at(-1) ?? '';
+      const sedan = h.sim.getLocalVehicle()!;
+      const pistol = h.sim.items.find((i) => i.kind === 'sidearm' && i.holderId === h.sim.getLocalAgent().id)!;
+
+      // Pistol refill: a full magazine costs nothing; a partly empty one costs $350
+      let before = cash();
+      h.menu('buy_sidearm');
+      expect(cash() === before && lastEvent().includes('already full'), `full magazine refill: charged $${before - cash()}, "${lastEvent()}"`);
+      pistol.ammo = 5;
+      h.menu('buy_sidearm');
+      expect(cash() === before - 350 && pistol.ammo === 12, `refill should cost $350 and fill to 12, charged $${before - cash()}, ammo ${pistol.ammo}`);
+
+      // Repair & Respray: free refusal at full health, $800 when damaged
+      before = cash();
+      h.menu('repair_respray');
+      expect(cash() === before && lastEvent().includes('perfect shape'), `repair at full health: charged $${before - cash()}, "${lastEvent()}"`);
+      sedan.health = 40;
+      h.menu('repair_respray');
+      expect(cash() === before - 800 && sedan.health === sedan.maxHealth, `repair should cost $800, charged $${before - cash()}`);
+
+      // Ram bumper: your fleet's box truck is parked across the Outskirts at the freight yard, so sitting in the sedan fits nothing
+      const freightTruck = h.sim.vehicles.find((v) => v.archetype === 'truck')!;
+      before = cash();
+      h.menu('ram_bumper');
+      expect(cash() === before && !freightTruck.hasRamBumper, `ram bumper went to someone else's truck (charged $${before - cash()})`);
+      h.press('enter_exit');
+      const vanId = h.cheatGiveVehicle('van');
+      const van = h.sim.vehicles.find((v) => v.id === vanId)!;
+      h.menu('ram_bumper');
+      expect(van.hasRamBumper && cash() === before - 2500 && lastEvent().includes(van.label), `bumper should go on your parked ${van.label}: "${lastEvent()}"`);
+
+      // On foot, far from every vehicle you own: nothing to repair, nothing charged
+      sedan.health = 40;
+      const me = h.sim.getLocalAgent();
+      h.cheatTeleport(me.pos.x + 60, me.pos.z);
+      before = cash();
+      h.menu('repair_respray');
+      expect(cash() === before && sedan.health === 40, `repaired a car ${Math.round(Math.hypot(sedan.pos.x - me.pos.x, sedan.pos.z - me.pos.z))} m away`);
+    },
+  },
+  {
+    name: 'freight: a pallet in hand cannot ride in the sedan cabin',
+    run: (h) => {
+      h.menu('accept_freight');
+      expect(h.observe().job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(h.observe().job)}`);
+      arrived(h, 'job', { fast: true }); // drive the starter sedan to the pickup
+      const sedanId = h.observe().vehicle!.id;
+      h.press('enter_exit');
+      const pallet = nearestItem(h.observe(), 'freight_pallet');
+      expect(pallet, 'pallet not spawned at pickup');
+      arrived(h, pallet.id, { radius: 2 });
+      h.press('interact');
+      let o = h.observe();
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
+      expect(o.events.some((e) => e.includes('PALLET IN HAND')) && !o.events.some((e) => e.includes('PALLET LOADED')), `pickup should not claim the pallet is loaded: ${o.events}`);
+      arrived(h, sedanId, { radius: 2.5 });
+      h.press('enter_exit');
+      o = h.observe();
+      expect(o.player.mode === 'on_foot', 'should stay on foot while holding the pallet');
+      expect(o.events.some((e) => e.includes('Load it in the trunk first')), `refusal message missing: ${o.events}`);
+      expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet should stay in hand');
+      // Walking it all the way still delivers, but for less than a trunk run would pay
+      const contract = h.sim.career.activeFreightJob!.payoutClean;
+      const before = h.sim.career.cleanCash;
+      arrived(h, 'job', { timeoutSec: 240 });
+      h.wait(0.2);
+      const paid = h.sim.career.cleanCash - before;
+      expect(paid > 0 && paid < contract * 0.8, `hand delivery should pay under 80% of $${contract}, paid $${paid}`);
+    },
+  },
+  {
+    name: 'ram: a hard crash never knocks the pistol out of the player\'s hands',
+    seed: 7, // issue #50 repro: a gang car rams the crew sedan on the way to the first freight pickup
+    run: (h) => {
+      expect(h.observe().player.hands.some((s) => s.includes('Sidearm')), 'should start holding the pistol');
+      h.menu('accept_freight');
+      arrived(h, 'job', { fast: true });
+      const o = h.observe();
+      expect((o.vehicle?.health ?? 100) < 80, `repro needs a hard crash on the way (sedan health ${o.vehicle?.health})`);
+      expect(o.player.hands.some((s) => s.includes('Sidearm')), `pistol should stay in hand: ${o.player.hands} ${o.events}`);
+      expect(!o.events.some((e) => e.includes('RAM IMPACT') && e.includes('Runner')), `player should not drop anything: ${o.events}`);
     },
   },
   {
@@ -507,7 +596,7 @@ const scenarios: Scenario[] = [
 const filter = process.argv.slice(2).join(' ').toLowerCase();
 let failed = 0;
 for (const sc of scenarios.filter((s) => !filter || s.name.toLowerCase().includes(filter))) {
-  const h = new AgentHarness({ seed: 1337, roomId: `scenario-${sc.name.length}` });
+  const h = new AgentHarness({ seed: sc.seed ?? 1337, roomId: `scenario-${sc.name.length}` });
   const t0 = Date.now();
   try {
     sc.run(h);
