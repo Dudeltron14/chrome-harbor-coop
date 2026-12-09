@@ -24,7 +24,9 @@ import {
   buyHideoutRack,
   buyUtilityTool,
   hireAiFleetTruck,
-  launderDirtyCash,
+  FRONT_DAILY_LAUNDER_CAP,
+  FRONT_REFUSES_AT_HEAT,
+  launderAtFront,
   loadCareerFromStorage,
   payClean,
   payLoanSharkDebt,
@@ -234,20 +236,6 @@ export class GameSimulation {
   }
 
   // === BURNER-DECK & HIDEOUT TERMINAL ACTIONS ===
-  public phoneStreetWash(amount = 5000): void {
-    const res = launderDirtyCash(this.career, this.city, amount, true);
-    this.sandbox.pushEvent(res.msg, res.ok ? 'gold' : 'info');
-  }
-
-  public hideoutLaunderViaFront(amount = 5000): void {
-    if (this.career.ownedFrontIds.length === 0) {
-      this.sandbox.pushEvent('Own a Chrome Alley Front Business first (or use the Burner Phone 50% street wash).', 'info');
-      return;
-    }
-    const res = launderDirtyCash(this.career, this.city, amount, false);
-    this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
-  }
-
   public hideoutBuyTool(tool: UtilityToolId): void {
     const local = this.getLocalAgent();
     const spec = UTILITY_TOOL_SHOP[tool];
@@ -1297,7 +1285,15 @@ export class GameSimulation {
       }
     }
 
-    // 6c. Bank counter: deposit the Wallet, or withdraw when it's empty
+    // 6c. Launder at an owned front: drop the dirty cash on you at the counter (#21)
+    const front = this.ownedFrontAt(local);
+    if (front) {
+      const res = launderAtFront(this.career, this.city, front.id);
+      this.sandbox.pushEvent(res.msg, res.raided ? 'alert' : res.ok ? 'success' : 'info');
+      return;
+    }
+
+    // 6d. Bank counter: deposit the Wallet, or withdraw when it's empty
     if (this.atBankCounter(local)) {
       const bank = useBankCounter(this.career);
       this.sandbox.pushEvent(bank.msg, bank.ok ? 'success' : 'info');
@@ -1587,6 +1583,12 @@ export class GameSimulation {
     }
   }
 
+  /** On foot at the counter of a front you own */
+  private ownedFrontAt(local: AgentState) {
+    if (local.vehicleId) return undefined;
+    return this.city.frontBusinesses.find((f) => this.career.ownedFrontIds.includes(f.id) && distXZ(local.pos, { x: f.x, y: 0, z: f.z }) < 4);
+  }
+
   /** On foot at the Clearing House Bank's front door */
   private atBankCounter(local: AgentState): boolean {
     if (local.vehicleId || !this.city.placements.bank_counter) return false;
@@ -1605,6 +1607,16 @@ export class GameSimulation {
       if (this.career.dirtyCash > 0) return `[E] Stash $${this.career.dirtyCash.toLocaleString()} Dirty Cash · [U] Hideout Terminal`;
       if (this.career.hideoutDirtyCash > 0) return `[E] Take $${this.career.hideoutDirtyCash.toLocaleString()} Dirty Cash from the stash · [U] Hideout Terminal`;
       return '[U] Open Hideout Shop, Racks & Freight Dispatch Terminal';
+    }
+
+    const front = this.ownedFrontAt(local);
+    if (front) {
+      const left = FRONT_DAILY_LAUNDER_CAP - (this.career.launderedTodayByFront[front.id] ?? 0);
+      if (this.career.heat >= FRONT_REFUSES_AT_HEAT) return `${front.name.toUpperCase()}: too hot to launder (heat ${this.career.heat}) — lose the cops first`;
+      if (left <= 0) return `${front.name.toUpperCase()}: today's $${FRONT_DAILY_LAUNDER_CAP.toLocaleString()} is washed — come back tomorrow`;
+      if (this.career.dirtyCash <= 0) return `${front.name.toUpperCase()}: bring dirty cash to launder (${Math.round(front.launderRate * 100)}% to the Bank)`;
+      const amount = Math.min(this.career.dirtyCash, left);
+      return `[E] Launder $${amount.toLocaleString()} Dirty -> $${Math.round(amount * front.launderRate).toLocaleString()} Clean to the Bank (${Math.round(front.launderRate * 100)}%)${this.career.heat > 0 ? ' · risky at this heat' : ''}`;
     }
 
     if (this.atBankCounter(local)) {

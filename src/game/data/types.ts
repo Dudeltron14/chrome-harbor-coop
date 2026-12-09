@@ -198,6 +198,8 @@ export interface FrontBusinessDef {
   z: number;
   costClean: number;
   launderRate: number; // e.g. 0.88 -> 88% return
+  /** Chance per heat level that a drop at heat 1-2 brings a raid on this front (drops at heat 3+ are refused) */
+  raidRiskPerDrop: number;
   dailyCleanRevenue: number;
 }
 
@@ -455,6 +457,8 @@ export interface CareerEconomyState {
   dirtyCash: number;
   /** Dirty cash left at your hideout */
   hideoutDirtyCash: number;
+  /** Dirty cash dropped at each owned front today (capped per front per day) */
+  launderedTodayByFront: Record<string, number>;
   loanSharkDebt: number;
   dailyRent: number;
   realEstateTier: 1 | 2 | 3; // 1=Outskirts Garage, 2=Waterfront Depot, 3=Hillside Estate

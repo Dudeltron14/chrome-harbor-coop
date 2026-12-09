@@ -18,6 +18,7 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     bankCash: 0,
     dirtyCash: 5000, // dirty cash on you
     hideoutDirtyCash: 0,
+    launderedTodayByFront: {},
     loanSharkDebt: 0,
     dailyRent: WORK_WEEK_RENT[1],
     realEstateTier: 1,
@@ -244,6 +245,9 @@ export function advanceWorkDay(
   city: CityConfig,
   pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void
 ): void {
+  // each front's daily laundering cap starts over
+  state.launderedTodayByFront = {};
+
   // Pay owned Chrome Alley Front passive Clean daily revenue
   let frontIncome = 0;
   for (const fid of state.ownedFrontIds) {
@@ -360,28 +364,63 @@ export function buyFrontBusiness(state: CareerEconomyState, city: CityConfig, fr
   if (state.ownedFrontIds.includes(frontId)) return { ok: false, msg: 'Already owned.' };
   const fb = city.frontBusinesses.find((f) => f.id === frontId);
   if (!fb) return { ok: false, msg: 'Front not found.' };
-  const paid = payClean(state, fb.costClean);
-  if (!paid) return { ok: false, msg: `Need $${fb.costClean.toLocaleString()} Clean Cash.` };
+  const dirtyPrice = fb.costClean * FIRST_FRONT_DIRTY_MULTIPLIER;
+  // with no front yet there is no way to clean money, so the first one can be bought dirty at 3x (#21)
+  const paid = payClean(state, fb.costClean) ?? (state.ownedFrontIds.length === 0 && state.dirtyCash >= dirtyPrice ? 'Dirty Cash' : null);
+  if (!paid) {
+    return {
+      ok: false,
+      msg: state.ownedFrontIds.length === 0
+        ? `Need $${fb.costClean.toLocaleString()} Clean Cash (or $${dirtyPrice.toLocaleString()} Dirty Cash for your first front).`
+        : `Need $${fb.costClean.toLocaleString()} Clean Cash.`,
+    };
+  }
+  if (paid === 'Dirty Cash') state.dirtyCash -= dirtyPrice;
   state.ownedFrontIds.push(fb.id);
   saveCareerToStorage(state);
   return { ok: true, msg: `Purchased ${fb.name} (paid from ${paid})! Launder Dirty Cash at ${Math.round(fb.launderRate * 100)}% efficiency.` };
 }
 
-export function launderDirtyCash(state: CareerEconomyState, city: CityConfig, amount: number, viaPhone = false): { ok: boolean; msg: string } {
-  const actual = Math.min(amount, state.dirtyCash);
-  if (actual <= 0) return { ok: false, msg: 'No Dirty Cash to launder.' };
-  let rate = 0.5; // Harsh 50% Burner Phone street wash if no owned Front
-  if (!viaPhone && state.ownedFrontIds.length > 0) {
-    for (const fid of state.ownedFrontIds) {
-      const f = city.frontBusinesses.find((b) => b.id === fid);
-      if (f && f.launderRate > rate) rate = f.launderRate;
-    }
-  }
-  state.dirtyCash -= actual;
-  const cleanOut = Math.round(actual * rate);
+/** Laundering rules agreed by the crew on #21 */
+export const FRONT_DAILY_LAUNDER_CAP = 10000;
+export const FIRST_FRONT_DIRTY_MULTIPLIER = 3;
+export const FRONT_REFUSES_AT_HEAT = 3;
+
+/**
+ * Drop dirty cash on you at an owned front: it comes back as clean cash in the Bank at the front's rate, up to
+ * FRONT_DAILY_LAUNDER_CAP per front per day. At heat 3+ the front refuses ("cops are watching the place"); at
+ * heat 1-2 each drop may bring a raid on that front (raidRiskPerDrop per heat level). `roll` is injectable for tests.
+ */
+export function launderAtFront(
+  state: CareerEconomyState,
+  city: CityConfig,
+  frontId: string,
+  roll: () => number = Math.random
+): { ok: boolean; msg: string; raided?: boolean } {
+  const front = city.frontBusinesses.find((f) => f.id === frontId);
+  if (!front || !state.ownedFrontIds.includes(frontId)) return { ok: false, msg: 'You can only launder through a front you own.' };
+  if (state.heat >= FRONT_REFUSES_AT_HEAT) return { ok: false, msg: `${front.name} won't take your cash at heat ${state.heat}: the cops are watching the place.` };
+  const done = state.launderedTodayByFront[frontId] ?? 0;
+  const room = FRONT_DAILY_LAUNDER_CAP - done;
+  if (room <= 0) return { ok: false, msg: `${front.name} has washed its $${FRONT_DAILY_LAUNDER_CAP.toLocaleString()} for today. Come back tomorrow.` };
+  const amount = Math.min(state.dirtyCash, room);
+  if (amount <= 0) return { ok: false, msg: 'No dirty cash on you to drop.' };
+  state.dirtyCash -= amount;
+  const cleanOut = Math.round(amount * front.launderRate);
   state.bankCash += cleanOut; // laundered money comes out as bankable clean cash
+  state.launderedTodayByFront[frontId] = done + amount;
+  let raided = false;
+  if (state.heat > 0 && !state.activeRaid && roll() < front.raidRiskPerDrop * state.heat) {
+    state.activeRaid = { frontId: front.id, frontName: front.name, x: front.x, z: front.z, timeRemainingSec: 55, active: true };
+    raided = true;
+  }
   saveCareerToStorage(state);
-  return { ok: true, msg: `Laundered $${actual.toLocaleString()} Dirty -> +$${cleanOut.toLocaleString()} Clean to the Bank (${Math.round(rate * 100)}%).` };
+  const left = FRONT_DAILY_LAUNDER_CAP - state.launderedTodayByFront[frontId];
+  return {
+    ok: true,
+    raided,
+    msg: `Laundered $${amount.toLocaleString()} Dirty -> +$${cleanOut.toLocaleString()} Clean to the Bank (${Math.round(front.launderRate * 100)}%) · $${left.toLocaleString()} left today${raided ? ' · THE COPS NOTICED: RAID INCOMING' : ''}`,
+  };
 }
 
 export function upgradeRealEstate(state: CareerEconomyState): { ok: boolean; msg: string } {
