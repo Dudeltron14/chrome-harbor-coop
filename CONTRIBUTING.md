@@ -23,8 +23,11 @@ Welcome! This project is co-developed by a small group of friends and their AI c
    npm run build
    npm run test:scenarios
    ```
-4. **Open a Pull Request:**
-   - Push your branch and open a PR against `main`.
+4. **Blind-Review Player-Facing Changes:**
+   - Visuals, HUD, motion, sound, feel and map changes are accepted only after a blind reviewer picks them in a randomized A/B (see `AGENTS.md` §2 rule 7).
+5. **Open a Pull Request as Soon as the Issue Is Done:**
+   - Push your branch and open a **ready** PR against `main`, one issue per PR. Start the next issue on a new branch.
+   - Review and playtest other people's open PRs before starting new work.
    - Fill out the PR template (Milestone, ADR alignment, verification results).
    - GitHub Actions CI will automatically run `typecheck`, `verify:spatial`, `test:scenarios`, and `build`.
    - Once CI is green and reviewed, merge into `main`!
@@ -35,4 +38,5 @@ Welcome! This project is co-developed by a small group of friends and their AI c
 
 - Tell your agent: *"Read `AGENTS.md`, `docs/DESIGN_DECISIONS.md`, and `docs/ROADMAP.md` before starting, then work on a new branch for [task]."*
 - Keep PRs scoped to a single feature or bugfix so multiple friends' agents don't collide in `simulation.ts` or `hud.ts`.
-- Never re-introduce cut Sub Rosa / MMO mechanics. Navigation follows ADR-011 (corner GPS minimap).
+- If someone is waiting on your branch, ship what's done or tell them to go ahead; never leave them blocked.
+- Navigation follows ADR-011 (corner GPS minimap).
