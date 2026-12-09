@@ -30,6 +30,7 @@ import { AgentHarness } from './harness/agentHarness';
 import { runCommand, type CommandResponse, type HarnessCommand } from './harness/commands';
 import { PoseInterpolator } from './render/poseInterpolation';
 import { batchStaticMeshes } from './render/staticBatcher';
+import { GpsMinimap } from './render/gpsMinimap';
 
 export type HudPanelId = 'phone' | 'hideout' | 'map' | 'help' | 'debug';
 
@@ -120,7 +121,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   // Merge the static city into a few hundred batches (?batch=0 skips it, for A/B checks). Every handle the
   // game animates at runtime (beacons, waypoint, racks, bridge gantries) stays a separate object.
   if (params.get('batch') !== '0') {
-    const stats = batchStaticMeshes(cityScene.root, [cityScene.secretBeacons, cityScene.waypointBeacon, cityScene.rackGroup, cityScene.bridgeHandles]);
+    const stats = batchStaticMeshes(cityScene.root, [cityScene.secretBeacons, cityScene.rackGroup, cityScene.bridgeHandles]);
     if (params.get('debug') === '1') console.info('[staticBatcher]', stats);
   }
   scene.add(cityScene.root);
@@ -165,10 +166,11 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       onEquipRamBumper: () => sim.hideoutEquipRamBumper(),
       onPayDebt: () => sim.payDebt(),
       onEndDay: () => sim.hideoutEndDayAndPayRent(),
-      onPinWaypoint: (wp) => sim.setPinnedWaypoint(wp),
     },
     showDebug
   );
+  // Corner GPS minimap with the road route to the pinned waypoint; [M] expands it to the full city (ADR-011)
+  const gps = new GpsMinimap(container, sim.city, (point) => sim.setPinnedWaypoint(point));
 
   const feedbackFx = new FeedbackFx(scene, container);
   postFx.addEffect(feedbackFx.speedPass);
@@ -193,6 +195,14 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   const onKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
+    // The full-city map is modal: only [M] / [Esc] reach the game until it closes
+    if (gps.open) {
+      if ((code === 'KeyM' || code === 'Escape') && !e.repeat) {
+        e.preventDefault();
+        gps.toggleOverlay(false);
+      }
+      return;
+    }
     if (!keys.has(code)) {
       edgePress.add(code);
       if (code === 'KeyC') cameraRig.togglePlayMode();
@@ -201,15 +211,18 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       if (code === 'KeyP') hud.togglePhone();
       if (code === 'KeyU') hud.toggleHideout();
       if (code === 'KeyM') {
-        // Hold-M glance while driving doesn't steal steering; tap-M toggles full interactive map!
+        // Driving at speed, holding [M] only widens the corner map so steering is never taken away;
+        // otherwise [M] opens the full-city map.
         if (sim.getLocalVehicle() && Math.abs(sim.getLocalVehicle()!.speed) > 4) {
-          hud.toggleMap(true, true);
+          gps.wide = true;
         } else {
-          hud.toggleMap();
+          document.exitPointerLock?.();
+          hud.togglePhone(false);
+          hud.toggleHideout(false);
+          gps.toggleOverlay(true);
         }
       }
       if (code === 'Escape') {
-        hud.toggleMap(false);
         hud.togglePhone(false);
         hud.toggleHideout(false);
       }
@@ -217,7 +230,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     keys.add(code);
   };
   const onKeyUp = (e: KeyboardEvent) => {
-    if (e.code === 'KeyM' && hud.mapGlance) hud.toggleMap(false);
+    if (e.code === 'KeyM') gps.wide = false;
     keys.delete(e.code);
   };
   const onMouseMove = (e: MouseEvent) => {
@@ -269,7 +282,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   const readInput = (): PlayerInput => {
     const inp = createEmptyPlayerInput();
-    const modalBlocks = hud.phoneOpen || hud.hideoutOpen;
+    const modalBlocks = hud.phoneOpen || hud.hideoutOpen || gps.open;
     if (!modalBlocks) {
       if (keys.has('KeyW') || keys.has('ArrowUp')) inp.throttle += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) inp.throttle -= 1;
@@ -395,7 +408,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     };
     feedbackFx.update(drawnSnap, sim.elapsedSec, itemRigs, vehicleRigs, cameraRig.camera.position);
     // Crosshair, shot tracers/flash/sparks/sound
-    gunFx.update(snap, sim.elapsedSec, itemRigs, overlaysVisible && !snap.localVehicle && !hud.isAnyModalBlockingPointer() && !cameraRig.debugPreset && !cameraRig.freePose);
+    gunFx.update(snap, sim.elapsedSec, itemRigs, overlaysVisible && !snap.localVehicle && !gps.open && !hud.isAnyModalBlockingPointer() && !cameraRig.debugPreset && !cameraRig.freePose);
 
     // Sync remote multiplayer peers
     const activePeerIds = new Set(snap.peers.map((p) => p.peerId));
@@ -437,7 +450,10 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
     for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
 
-    cityScene.updateWaypoint(snap.career.pinnedWaypoint, snap.localAgent.pos, sim.elapsedSec);
+    gps.canvas.hidden = !overlaysVisible;
+    if (overlaysVisible || gps.open) {
+      gps.draw(snap.localVehicle?.pos ?? snap.localAgent.pos, snap.localVehicle?.yaw ?? snap.localAgent.yaw, snap.career.pinnedWaypoint, snap.career.blockedBridgeIds);
+    }
 
     hud.update(snap);
   };
@@ -497,6 +513,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       feedbackFx.setVisible(visible);
       overlaysVisible = visible;
       gunFx.setVisible(visible);
+      if (!visible) gps.toggleOverlay(false);
       renderOnce();
     },
     resetWorld: () => {
@@ -509,7 +526,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       renderOnce();
     },
     toggleMap: (open) => {
-      hud.toggleMap(open);
+      gps.toggleOverlay(open);
       renderOnce();
     },
     teleportLocalCar: (x, y, z, yaw = Math.PI) => {
@@ -551,7 +568,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     openPanel: (panel) => {
       hud.togglePhone(panel === 'phone');
       hud.toggleHideout(panel === 'hideout');
-      hud.toggleMap(panel === 'map');
+      gps.toggleOverlay(panel === 'map');
       if (hud.isHelpOpen() !== (panel === 'help')) hud.toggleHelp();
       if (hud.isDebugBarOpen() !== (panel === 'debug')) hud.toggleDebugBar();
       renderOnce();

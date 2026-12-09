@@ -36,7 +36,8 @@ const UI_TARGETS: Record<string, { selector: string | null; panel?: 'phone' | 'h
   prompt: { selector: '.sr-prompt' },
   phone: { selector: '.sr-phone-modal', panel: 'phone' },
   hideout: { selector: '.sr-hq-modal', panel: 'hideout' },
-  map: { selector: '.sr-map-modal', panel: 'map' },
+  map: { selector: '.sr-gps-overlay', panel: 'map' },
+  gps: { selector: '.sr-gps' },
   help: { selector: '.sr-help', panel: 'help' },
   debug: { selector: '.sr-debug-bar', panel: 'debug' },
 };

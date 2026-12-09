@@ -44,7 +44,7 @@ npm run test:scenarios  # Headless gameplay scenarios (all must pass)
 We are in **Milestone 1** of the 3-milestone roadmap. The legacy Sub Rosa / MMO code is gone, and the game is one unified Harbor Heat sandbox. Right now we are **fixing and polishing what is already in the game** before adding new features.
 
 ### Playable now
-Two-zone bay map (Outskirts garage bays, harbor canal, 3 exit bridges with green/red gantries, canal stunt crossing, parking garage to rooftop sky-ramp), walkable interiors, a 1980s day/night cycle, Burner Phone `[P]`, Hideout Terminal `[U]`, `[M]` Scouting Map + compass bar, and these jobs: freight (van + trunk loading), City Hall community-service litter pickup, night-cab, chop shop, 4 tiered heists, the Fence, police heat and bridge roadblocks, rival gangs, Clean/Dirty cash with rent and Loan Shark Debt, and local room sync. You start with a sedan. Smuggling is disabled for now. District, gang and debt names are placeholders.
+Two-zone bay map (Outskirts garage bays, harbor canal, 3 exit bridges with green/red gantries, canal stunt crossing, parking garage to rooftop sky-ramp), walkable interiors, a 1980s day/night cycle, Burner Phone `[P]`, Hideout Terminal `[U]`, corner GPS minimap (`[M]` full-city map) + compass bar, and these jobs: freight (van + trunk loading), City Hall community-service litter pickup, night-cab, chop shop, 4 tiered heists, the Fence, police heat and bridge roadblocks, rival gangs, Clean/Dirty cash with rent and Loan Shark Debt, and local room sync. You start with a sedan. Smuggling is disabled for now. District, gang and debt names are placeholders.
 
 ### In progress — pick one up!
 Look for the **`help wanted`** label. Comment on an issue before you start so two people don't build the same thing.
@@ -95,7 +95,7 @@ If you (or your AI coding agent) are jumping in to contribute, start here:
 | `F` | Enter / Exit vehicle |
 | `E` | Interact: rear trunk load/unload, pick up, heists, chop shop, recycling, racks, hideout cash drop, fence |
 | `G` | Drop / toss held item |
-| `M` | Hold or toggle folded-paper Scouting Map (replaced by a corner GPS minimap per ADR-011) |
+| `M` | Open the full-city GPS map (click a place or road to pin a route, right-click to clear). Driving fast: hold to widen the corner map |
 | `P` | Open Burner-Deck Phone (jobs, orders, cab, deliveries) |
 | `U` | Open Hideout Terminal (inside Outskirts bays) |
 | `C` | Cycle camera (Chase / Driver / FPS Interior) |
