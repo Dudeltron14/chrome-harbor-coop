@@ -1143,9 +1143,12 @@ export class FeedbackFx {
       const op = Math.max(0, Math.min(1, chipT / 0.15)) * Math.min(1, (PAYOUT_SHOW_SEC - age) / 0.5);
       this.walletDeltaEl.style.display = 'block';
       this.walletDeltaEl.style.opacity = op.toFixed(2);
-      this.walletDeltaEl.style.left = `${(r.left - layerRect.left - 8).toFixed(0)}px`;
-      this.walletDeltaEl.style.top = `${(r.top - layerRect.top + r.height * 0.5).toFixed(0)}px`;
-      this.walletDeltaEl.style.transform = `translate(-100%, -50%) translateX(${(-14 * (1 - Math.min(1, Math.max(0, chipT) / 0.2))).toFixed(1)}px)`;
+      // Pin the chip just under the wallet panel, right-aligned with the figure, so it never covers a label.
+      const panel = (walletRow.closest('.sr-panel') as HTMLElement | null) ?? walletRow;
+      const pr = panel.getBoundingClientRect();
+      this.walletDeltaEl.style.left = `${(r.right - layerRect.left).toFixed(0)}px`;
+      this.walletDeltaEl.style.top = `${(pr.bottom - layerRect.top + 6).toFixed(0)}px`;
+      this.walletDeltaEl.style.transform = `translate(-100%, 0) translateY(${(-10 * (1 - Math.min(1, Math.max(0, chipT) / 0.2))).toFixed(1)}px)`;
     } else {
       this.walletDeltaEl.style.display = 'none';
     }
