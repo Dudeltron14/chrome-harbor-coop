@@ -5,6 +5,7 @@ import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
 import type { CommandResponse, HarnessCommand } from '../commands';
+import type { VehicleArchetypeId } from '../../data/types';
 
 /**
  * Record a video of the AI agent playing a gameplay loop in the real, rendered game.
@@ -213,7 +214,38 @@ function findFfmpeg(): string {
   return 'ffmpeg';
 }
 
-const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight };
+/** Vehicle showcase (#32): walk up to each archetype, then drive it a short way under the chase camera. */
+async function vehicles(d: Driver): Promise<string[]> {
+  const log: string[] = [];
+  const press = (button: 'interact' | 'enter_exit') => d.run({ cmd: 'press', button });
+  const inVehicle = async () => Boolean((await d.run({ cmd: 'observe' })).obs!.vehicle);
+  const lineup: [VehicleArchetypeId, string, string][] = [
+    ['coupe', 'Getaway coupe: low wedge, pop-up lamps, rear wing', 'fence'],
+    ['sedan', 'Crew sedan: three-box, chrome bumpers, quad lamps', 'bank'],
+    ['police', 'Police cruiser: black-and-white, lightbar, push bar', 'laundromat'],
+    ['van', 'Cargo van: Harbor Freight livery, barn doors', 'hideout'],
+    ['truck', 'Box truck: tall freight box, dual rear wheels', 'recycling'],
+  ];
+  for (const [arch, label, dest] of lineup) {
+    if (await inVehicle()) {
+      await press('enter_exit');
+      await d.wait(0.6);
+    }
+    const id = ((await d.run({ cmd: 'cheat', giveVehicle: arch })).result as string[])[0].replace('vehicle:', '');
+    await d.caption(label);
+    const walk = await d.goto(id, { radius: 3.6, maxSec: 20 });
+    log.push(`${arch} walk: ${walk}`);
+    await d.still(`${arch}_parked`);
+    await press('enter_exit');
+    await d.wait(0.6);
+    const drive = await d.goto(dest, { fast: true, maxSec: 7 });
+    log.push(`${arch} drive: ${drive}`);
+    await d.still(`${arch}_driving`);
+  }
+  return log;
+}
+
+const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles };
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
