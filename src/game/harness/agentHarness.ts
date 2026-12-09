@@ -58,6 +58,7 @@ export type MenuAction =
   | 'launder_front'
   | 'buy_sidearm'
   | 'pay_debt'
+  | 'take_stash'
   | 'end_day'
   | 'repair_respray'
   | 'ram_bumper'
@@ -242,6 +243,7 @@ export class AgentHarness {
         launder_front: () => s.hideoutLaunderViaFront(5000),
         buy_sidearm: () => s.hideoutBuySidearm(),
         pay_debt: () => s.payDebt(),
+        take_stash: () => s.hideoutTakeStash(),
         end_day: () => s.hideoutEndDayAndPayRent(),
         repair_respray: () => s.hideoutRepairAndRespray(),
         ram_bumper: () => s.hideoutEquipRamBumper(),

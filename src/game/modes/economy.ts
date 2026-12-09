@@ -99,16 +99,22 @@ export function useBankCounter(state: CareerEconomyState): { ok: boolean; msg: s
   return { ok: true, msg: `Withdrew $${amount.toLocaleString()} to your Wallet ($${state.bankCash.toLocaleString()} left in the Bank).` };
 }
 
-/** At your hideout: all dirty cash on you goes into the stash, or with none on you the stash comes back out. */
-export function useHideoutStash(state: CareerEconomyState): { ok: boolean; msg: string } {
-  if (state.dirtyCash > 0) {
-    const amount = state.dirtyCash;
-    state.hideoutDirtyCash += amount;
-    state.dirtyCash = 0;
-    saveCareerToStorage(state);
-    return { ok: true, msg: `Stashed $${amount.toLocaleString()} Dirty Cash at the hideout ($${state.hideoutDirtyCash.toLocaleString()} stashed).` };
-  }
-  if (state.hideoutDirtyCash <= 0) return { ok: false, msg: 'No dirty cash on you or in the stash.' };
+/** At your hideout ([E]): all dirty cash on you goes into the stash. */
+export function stashDirtyCash(state: CareerEconomyState): { ok: boolean; msg: string } {
+  if (state.dirtyCash <= 0) return { ok: false, msg: 'No dirty cash on you to stash.' };
+  const amount = state.dirtyCash;
+  state.hideoutDirtyCash += amount;
+  state.dirtyCash = 0;
+  saveCareerToStorage(state);
+  return { ok: true, msg: `Stashed $${amount.toLocaleString()} Dirty Cash at the hideout ($${state.hideoutDirtyCash.toLocaleString()} stashed).` };
+}
+
+/**
+ * From the hideout terminal: the whole stash comes back out onto you. A separate button rather than a second
+ * [E] press, so pressing [E] twice at the hideout can't undo the stash.
+ */
+export function takeFromStash(state: CareerEconomyState): { ok: boolean; msg: string } {
+  if (state.hideoutDirtyCash <= 0) return { ok: false, msg: 'The hideout stash is empty.' };
   const amount = state.hideoutDirtyCash;
   state.dirtyCash += amount;
   state.hideoutDirtyCash = 0;

@@ -29,6 +29,7 @@ export interface HudCallbacks {
   onRepairRespray: () => void;
   onEquipRamBumper: () => void;
   onPayDebt: () => void;
+  onTakeStash: () => void;
   onEndDay: () => void;
 }
 
@@ -455,6 +456,7 @@ export class GameHUD {
         <button class="sr-btn sr-btn-sm" id="sr-hq-respray">Repair &amp; Respray (up to $800C)</button>
         <button class="sr-btn sr-btn-sm" id="sr-hq-bumper">Van Ram Bumper ($2,500C)</button>
         ${nextEstate ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-estate">Upgrade -> ${nextEstate.name} ($${nextEstate.costClean.toLocaleString()}C)</button>` : ''}
+        ${c.hideoutDirtyCash > 0 ? `<button class="sr-btn sr-btn-sm" id="sr-hq-stash">Take $${c.hideoutDirtyCash.toLocaleString()} Dirty Cash from the stash</button>` : ''}
         ${c.loanSharkDebt > 0 ? `<button class="sr-btn sr-btn-sm sr-btn-gold" id="sr-hq-debt">Pay Loan Shark Debt ($${c.loanSharkDebt.toLocaleString()}C)</button>` : ''}
         <button class="sr-btn sr-btn-sm" id="sr-hq-day">SLEEP / PAY DAY ${c.day} RENT ($${c.dailyRent.toLocaleString()}C)</button>
       </div>
@@ -478,6 +480,7 @@ export class GameHUD {
     this.hideoutModal.querySelector('#sr-hq-bumper')?.addEventListener('click', this.callbacks.onEquipRamBumper);
     this.hideoutModal.querySelector('#sr-hq-estate')?.addEventListener('click', this.callbacks.onUpgradeEstate);
     this.hideoutModal.querySelector('#sr-hq-debt')?.addEventListener('click', this.callbacks.onPayDebt);
+    this.hideoutModal.querySelector('#sr-hq-stash')?.addEventListener('click', this.callbacks.onTakeStash);
     this.hideoutModal.querySelector('#sr-hq-day')?.addEventListener('click', this.callbacks.onEndDay);
   }
 

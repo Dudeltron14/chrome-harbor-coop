@@ -369,8 +369,9 @@ export class FeedbackFx {
   private toast: { t0: number; dur: number } | null = null;
   private walletDeltaEl: HTMLDivElement;
   private lastSimSec: number | null = null;
-  private prevCash: { clean: number; dirty: number } | null = null;
-  private payout: { amount: number; from: number; t0: number; kicker: string; sub: string; dirty: boolean } | null = null;
+  private prevCash: { clean: number; dirty: number; wallet: number; onYouDirty: number } | null = null;
+  /** `safe`: the money went into the Bank or hideout stash, so it lands on the SAFE line, not the cash on you */
+  private payout: { amount: number; from: number; t0: number; kicker: string; sub: string; dirty: boolean; safe: boolean } | null = null;
   private bills: Bill[] = [];
   private items = new Map<string, ItemMemo>();
   private tweens = new Map<string, Tween>();
@@ -1013,17 +1014,22 @@ export class FeedbackFx {
   private detectPayout(snap: SimSnapshot, simSec: number): void {
     const drop = this.pendingDrop;
     this.pendingDrop = null;
-    const clean = snap.career.cleanCash;
-    const dirty = snap.career.dirtyCash;
+    // Count every pocket (Wallet + Bank, dirty on you + stash): moving your own money between them (deposit,
+    // withdrawal, stash) is not income, while laundering shows the clean cash it produced.
+    const c = snap.career;
+    const clean = c.cleanCash + c.bankCash;
+    const dirty = c.dirtyCash + c.hideoutDirtyCash;
     const prev = this.prevCash;
-    this.prevCash = { clean, dirty };
+    this.prevCash = { clean, dirty, wallet: c.cleanCash, onYouDirty: c.dirtyCash };
     if (!prev) return;
-    const gain = clean + dirty - (prev.clean + prev.dirty);
-    if (gain < 1) return;
-    if (drop) this.spawnDrop(drop, simSec);
     const dClean = clean - prev.clean;
     const dDirty = dirty - prev.dirty;
+    const gain = Math.max(0, dClean) + Math.max(0, dDirty);
+    if (gain < 1) return;
+    if (drop) this.spawnDrop(drop, simSec);
     const isDirty = dDirty > dClean;
+    // it went somewhere safe if the pocket on you did not grow by it
+    const safe = isDirty ? c.dirtyCash - prev.onYouDirty < dDirty : c.cleanCash - prev.wallet < dClean;
     const kind = dClean > 0 && dDirty > 0 ? 'CLEAN + DIRTY CASH' : isDirty ? 'DIRTY CASH' : 'CLEAN CASH';
     const ev = snap.hud.eventLog.find((e) => e.age < 1.5 && e.text.includes('+$'));
     let kicker = 'PAYDAY';
@@ -1038,7 +1044,7 @@ export class FeedbackFx {
     // A second payout while the first is still up adds onto it and keeps counting from what is shown
     const live = this.payout && simSec - this.payout.t0 < PAYOUT_SHOW_SEC - 0.6 ? this.payout : null;
     const from = live ? live.amount : 0;
-    this.payout = { amount: from + gain, from, t0: simSec, kicker: live ? live.kicker : kicker, sub, dirty: isDirty };
+    this.payout = { amount: from + gain, from, t0: simSec, kicker: live ? live.kicker : kicker, sub, dirty: isDirty, safe };
     this.showToast({ tone: isDirty ? 'dirty' : 'cash', kicker: this.payout.kicker, main: `+$${from.toLocaleString()}`, sub: esc(sub), xl: true }, simSec, PAYOUT_SHOW_SEC);
     this.walletDeltaEl.className = `hh-wallet-delta ${isDirty ? 'hh-wd-dirty' : ''}`;
     this.walletDeltaEl.textContent = `+$${(from + gain).toLocaleString()}`;
@@ -1060,12 +1066,17 @@ export class FeedbackFx {
 
   private updatePayout(simSec: number, W: number, H: number): void {
     const p = this.payout;
-    const walletRow = this.walletRow(p?.dirty ?? false);
+    const walletRow = this.walletRow(p?.dirty ?? false, p?.safe ?? false);
     const age = p ? simSec - p.t0 : -1;
     if (!p || age > PAYOUT_SHOW_SEC || age < -0.01) {
       this.payout = null;
       this.walletDeltaEl.style.display = 'none';
       for (const b of this.bills) b.el.style.display = 'none';
+      // the HUD only rebuilds its wallet when the text changes, so clear the pulse styles it was given
+      if (this.pulsedEl) {
+        for (const k of ['display', 'transition', 'background', 'boxShadow', 'transform', 'transformOrigin'] as const) this.pulsedEl.style[k] = '';
+        this.pulsedEl = null;
+      }
       return;
     }
     const countT = age / PAYOUT_COUNT_SEC;
@@ -1123,6 +1134,8 @@ export class FeedbackFx {
     // Wallet row pulse once the first bills land, and the amount pinned beside the figure it went into
     const landT = age - (BURST + FLY);
     if (walletRow && landT > 0) {
+      this.pulsedEl = walletRow;
+      if (p.safe) walletRow.style.display = 'inline-block'; // a span on the SAFE line: let it scale
       const pulse = landT < 0.9 ? Math.sin(Math.min(1, landT / 0.9) * Math.PI) : 0;
       const tint = p.dirty ? '255, 210, 63' : '79, 240, 176';
       walletRow.style.transition = 'none';
@@ -1144,8 +1157,11 @@ export class FeedbackFx {
   }
 
   /** The HUD wallet's CLEAN or DIRTY row (rebuilt by the HUD every frame, so styles are re-applied each frame). */
-  private walletRow(dirty: boolean): HTMLElement | null {
+  private pulsedEl: HTMLElement | null = null;
+
+  private walletRow(dirty: boolean, safe = false): HTMLElement | null {
     const host = this.layer.parentElement ?? document;
+    if (safe) return host.querySelector<HTMLElement>(dirty ? '.sr-safe-dirty' : '.sr-safe-clean') ?? host.querySelector<HTMLElement>('.sr-fund-safe');
     const cash = host.querySelector(dirty ? '.sr-cash-dirty' : '.sr-cash-clean');
     return (cash?.closest('.sr-lcd-row') as HTMLElement | null) ?? null;
   }
