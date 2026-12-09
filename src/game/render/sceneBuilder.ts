@@ -27,6 +27,20 @@ function flatMat(color: number, roughness = 0.82, metalness = 0.08): THREE.MeshS
   });
 }
 
+/**
+ * Marks a material as a thin overlay lying on another opaque surface (a lane dash on the road, the parking
+ * pad on a drivable roof). These sit only 1-4 cm above what they cover, which depth precision cannot
+ * separate at a distance, so they flickered or lost to the surface below depending on draw order. Polygon
+ * offset pulls them toward the camera in depth only (no visible shift). Keep it to small overlays: on a large
+ * surface the offset grows at grazing angles and hides decals above it (the street-lamp light pools).
+ */
+function overlay<T extends THREE.Material>(mat: T, layer: number): T {
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -layer;
+  mat.polygonOffsetUnits = -layer * 2;
+  return mat;
+}
+
 function createSignTexture(title: string, subtitle?: string, bgHex = '#1e3a5f'): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -324,7 +338,7 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
   addNeonDressing(group, b);
 
   if (b.roofDriveable) {
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(b.width - 0.8, 0.04, b.depth - 0.8), flatMat(0x52575e, 0.9, 0.05));
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(b.width - 0.8, 0.04, b.depth - 0.8), overlay(flatMat(0x52575e, 0.9, 0.05), 1));
     pad.position.y = b.height + 0.02;
     pad.receiveShadow = true;
     group.add(pad);
@@ -472,7 +486,7 @@ function createCityExitBridgeMesh(br: BridgeDef): { group: THREE.Group; handle: 
   group.add(deck);
 
   // Center yellow dashed markings across bridge
-  const lineMat = flatMat(0xd9be6c, 0.7);
+  const lineMat = overlay(flatMat(0xd9be6c, 0.7), 1);
   for (let dz = -12; dz <= 12; dz += 8) {
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.014, 4.2), lineMat);
     dash.position.set(br.x, 0.032, br.z + dz);
@@ -600,7 +614,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
 
   // 2. Asphalt road network + center dashed markings
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3e, roughness: 0.88, metalness: 0.02 });
-  const lineMat = flatMat(0xd9be6c, 0.7, 0.05);
+  const lineMat = overlay(flatMat(0xd9be6c, 0.7, 0.05), 1);
   for (const road of city.roads) {
     const rMesh = new THREE.Mesh(new THREE.BoxGeometry(road.width, 0.025, road.depth), roadMat);
     rMesh.position.set(road.x, 0.0125, road.z);

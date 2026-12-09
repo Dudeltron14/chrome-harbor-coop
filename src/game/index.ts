@@ -28,6 +28,8 @@ import { GameSimulation } from './sim/simulation';
 import { buildBridgeBarricadeColliders, querySupportSurface, type SolidBox } from './sim/math';
 import { AgentHarness } from './harness/agentHarness';
 import { runCommand, type CommandResponse, type HarnessCommand } from './harness/commands';
+import { PoseInterpolator } from './render/poseInterpolation';
+import { batchStaticMeshes } from './render/staticBatcher';
 
 export type HudPanelId = 'phone' | 'hideout' | 'map' | 'help' | 'debug';
 
@@ -53,8 +55,26 @@ declare global {
       runCommand: (cmd: HarnessCommand) => CommandResponse;
       /** Open exactly one HUD panel (or close all with null) */
       openPanel: (panel: HudPanelId | null) => void;
+      /** Smoothness probe: per-frame timing and rendered motion since the last call (oldest first), then cleared */
+      takeFrameStats: () => FrameStat[];
     };
   }
+}
+
+/** One rendered frame, as recorded by the smoothness probe. */
+export interface FrameStat {
+  /** Wall-clock time since the previous frame (ms) */
+  dtMs: number;
+  /** Fixed 60 Hz sim steps run before this frame */
+  steps: number;
+  /** Main-thread time spent on this frame: sim steps, scene sync and render submission (ms) */
+  cpuMs: number;
+  /** Draw calls and triangles submitted this frame (all passes, shadows included) */
+  calls: number;
+  triangles: number;
+  /** Rendered position of the local vehicle (or agent) and of the camera */
+  subject: [number, number, number];
+  cam: [number, number, number];
 }
 
 export function mountHarborHeatGame(container: HTMLElement): () => void {
@@ -75,6 +95,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   container.appendChild(renderer.domElement);
+  // counted per frame (all passes together) by the smoothness probe; reset at the start of each frame
+  renderer.info.autoReset = false;
 
   const scene = new THREE.Scene();
   const skyDome = createSkyDome();
@@ -95,6 +117,12 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   // 3. Build Two-Zone Bay Map from declarative CityConfig
   const cityScene = buildCityScene(sim.city);
+  // Merge the static city into a few hundred batches (?batch=0 skips it, for A/B checks). Every handle the
+  // game animates at runtime (beacons, waypoint, racks, bridge gantries) stays a separate object.
+  if (params.get('batch') !== '0') {
+    const stats = batchStaticMeshes(cityScene.root, [cityScene.secretBeacons, cityScene.waypointBeacon, cityScene.rackGroup, cityScene.bridgeHandles]);
+    if (params.get('debug') === '1') console.info('[staticBatcher]', stats);
+  }
   scene.add(cityScene.root);
 
   // 4. Camera Rig & Diegetic HUD
@@ -292,6 +320,10 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     return inp;
   };
 
+  // Cars and people are drawn between their last two sim poses, so motion is even at any refresh rate.
+  const poses = new PoseInterpolator();
+  const noInterp = params.get('interp') === '0';
+
   const syncSceneMeshes = () => {
     const snap = sim.getSnapshot();
 
@@ -310,7 +342,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         scene.add(rig.root);
         vehicleRigs.set(v.id, rig);
       }
-      syncVehicleRig(rig, v, sim.elapsedSec);
+      syncVehicleRig(rig, poses.vehicle(v), sim.elapsedSec);
       easeObjectFade(rig.root, cameraRig.occludingVehicleIds.has(v.id) ? OCCLUDER_ALPHA : 1);
     }
 
@@ -332,7 +364,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         agentRigs.set(a.id, rig);
       }
       const held = a.slots[a.activeSlot];
-      syncAgentRig(rig, a, cameraRig.hidesLocalBody, held !== null && bulkIds.has(held), gunFx.gunPose(a, snap, sim.elapsedSec));
+      syncAgentRig(rig, poses.agent(a, a.isLocal), cameraRig.hidesLocalBody, held !== null && bulkIds.has(held), gunFx.gunPose(a, snap, sim.elapsedSec));
     }
 
     // Sync physical items
@@ -354,7 +386,16 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     }
     gunFx.placeHeldPistols(snap, itemRigs, agentRigs);
     // Carry / trunk placement, pickup + load cues, payout popup, exhaust and tyre puffs
-    feedbackFx.update(snap, sim.elapsedSec, itemRigs, vehicleRigs, cameraRig.camera.position);
+    // Cargo, carried loads and effects are placed from the same interpolated poses the rigs are drawn with,
+    // so a carried pallet stays in the player's hands instead of trailing the body by a sim step.
+    const drawnSnap = poses.alpha >= 1 ? snap : {
+      ...snap,
+      agents: snap.agents.map((a) => poses.agent(a, a.isLocal)),
+      vehicles: snap.vehicles.map((v) => poses.vehicle(v)),
+      localAgent: poses.agent(snap.localAgent, true),
+      localVehicle: snap.localVehicle && poses.vehicle(snap.localVehicle),
+    };
+    feedbackFx.update(drawnSnap, sim.elapsedSec, itemRigs, vehicleRigs, cameraRig.camera.position);
     // Crosshair, shot tracers/flash/sparks/sound
     gunFx.update(snap, sim.elapsedSec, itemRigs, overlaysVisible && !snap.localVehicle && !hud.isAnyModalBlockingPointer() && !cameraRig.debugPreset && !cameraRig.freePose);
 
@@ -413,6 +454,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     cameraRig.focusPoint = wp ? camFocus.set(wp.x, 0, wp.z) : null;
   };
   const renderOnce = () => {
+    poses.alpha = 1;
+    renderer.info.reset();
     syncSceneMeshes();
     const camSteps = Math.max(1, Math.min(180, Math.round((sim.elapsedSec - lastRenderSimSec) * 60)));
     lastRenderSimSec = sim.elapsedSec;
@@ -426,7 +469,19 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     postFx.render();
   };
 
+  // Smoothness probe ring buffer (a few numbers per frame), read through takeFrameStats().
+  const frameStats: FrameStat[] = [];
+  const recordFrameStat = (dtMs: number, steps: number, cpuMs: number) => {
+    const localVeh = sim.getLocalVehicle();
+    const rig = localVeh ? vehicleRigs.get(localVeh.id) : agentRigs.get(sim.getLocalAgent().id);
+    const p = rig?.root.position;
+    const c = cameraRig.camera.position;
+    frameStats.push({ dtMs, steps, cpuMs, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, subject: p ? [p.x, p.y, p.z] : [0, 0, 0], cam: [c.x, c.y, c.z] });
+    if (frameStats.length > 1200) frameStats.shift();
+  };
+
   window.__HARBOR_HEAT_DEBUG__ = {
+    takeFrameStats: () => frameStats.splice(0, frameStats.length),
     setVerificationView: (target, angle = 'approach') => {
       cameraRig.setVerificationView(target, angle);
       renderOnce();
@@ -524,30 +579,40 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   const frame = (now: number) => {
     rafId = requestAnimationFrame(frame);
-    const frameDt = Math.min(0.05, (now - lastTime) / 1000);
+    const rawDtMs = now - lastTime;
+    const frameDt = Math.min(0.05, rawDtMs / 1000);
     lastTime = now;
+    const cpuStart = performance.now();
+    renderer.info.reset();
     accumulator += frameDt;
     if (paused) accumulator = 0;
+    let steps = 0;
     while (accumulator >= FIXED_DT) {
+      poses.capture(sim.vehicles, sim.agents);
       sim.step(readInput(), FIXED_DT);
       accumulator -= FIXED_DT;
+      steps++;
     }
+    // ?interp=0 draws raw sim poses (A/B checks of frame smoothness)
+    poses.alpha = paused || noInterp ? 1 : accumulator / FIXED_DT;
     syncSceneMeshes();
     updateCameraFocus();
     // Mouse movement since the last 60 Hz sim step is previewed on the camera right away, so looking around
     // stays smooth on high-refresh screens (the sim applies the same delta on its next step).
-    const me = sim.getLocalAgent();
-    const localVeh = sim.getLocalVehicle();
+    const me = poses.agent(sim.getLocalAgent(), true);
+    const simVeh = sim.getLocalVehicle();
+    const localVeh = simVeh ? poses.vehicle(simVeh) : null;
     const viewAgent =
       !localVeh && (mouseLookX !== 0 || mouseLookY !== 0) && !(hud.phoneOpen || hud.hideoutOpen)
         ? { ...me, yaw: me.yaw - mouseLookX * LOOK_SENS_X, pitch: Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, me.pitch - mouseLookY * LOOK_SENS_Y)) }
         : me;
-    cameraRig.update(viewAgent, localVeh, sim.vehicles[0], frameDt);
+    cameraRig.update(viewAgent, localVeh, sim.vehicles[0] && poses.vehicle(sim.vehicles[0]), frameDt);
     skyDome.position.copy(cameraRig.camera.position);
     hud.updateObjectiveMarker(cameraRig.camera);
     feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
     updateLighting();
     postFx.render();
+    recordFrameStat(rawDtMs, steps, performance.now() - cpuStart);
   };
 
   renderOnce();

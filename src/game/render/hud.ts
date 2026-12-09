@@ -48,6 +48,18 @@ const HEAT_RAMP = ['#ffd23f', '#ffa53a', '#ff7a3d', '#ff4a4a', '#ff1f6b'];
 /** The work week is five rent days; naming them explains the old bare "1/5". */
 const WEEKDAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI'];
 
+/**
+ * Sets an element's HTML only when it differs from what this helper last wrote there. The HUD rebuilds its
+ * panels every frame; rewriting identical markup still throws away and re-creates the DOM nodes, which costs
+ * style recalculation, layout and garbage on every frame.
+ */
+const lastHtml = new WeakMap<Element, string>();
+function setHtml(el: Element, html: string): void {
+  if (lastHtml.get(el) === html) return;
+  lastHtml.set(el, html);
+  el.innerHTML = html;
+}
+
 const SEG_RECTS: Record<string, [number, number, number, number]> = {
   a: [2.2, 0, 7.6, 2.2],
   b: [9.8, 2.2, 2.2, 6.8],
@@ -395,7 +407,7 @@ export class GameHUD {
     const next = force !== undefined ? force : !this.hideoutOpen;
     // Restrict Hideout Terminal [U] to Outskirts Settlement (keeps bridge extraction meaningful!)
     if (next && this.latestSnap && !this.latestSnap.inOutskirts) {
-      this.promptEl.textContent = 'Return to Outskirts Settlement across an Exit Bridge to access Hideout Terminal [U]!';
+      setHtml(this.promptEl, 'Return to Outskirts Settlement across an Exit Bridge to access Hideout Terminal [U]!');
       this.promptEl.style.opacity = '1';
       return;
     }
@@ -650,7 +662,7 @@ export class GameHUD {
       distStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)} KM` : `${Math.round(dist)} M`;
     }
 
-    this.compassBar.innerHTML = `
+    setHtml(this.compassBar, `
       <div class="sr-cmp-row">
         <span class="sr-cardinal"><b>${cardinal}</b>${String(Math.round(deg) % 360).padStart(3, '0')}°</span>
         <span class="sr-district"><span class="sr-chrome" title="${esc(snap.currentDistrict)}">${esc(shortDistrict(snap.currentDistrict))}</span></span>
@@ -658,11 +670,11 @@ export class GameHUD {
         ${snap.inOutskirts ? '<span class="sr-zone sr-zone-safe">SAFE ZONE</span>' : '<span class="sr-zone sr-zone-city">CITY</span>'}
       </div>
       ${this.renderTape(deg, relBearing)}
-    `;
+    `);
     const alerts: string[] = [];
     if (snap.localAgent.masked) alerts.push('<span class="sr-tag-red">MASKED</span>');
     if (snap.career.bustedTimer > 0.2) alerts.push(`<span class="sr-tag-red">BUSTED ${Math.round((snap.career.bustedTimer / 3.5) * 100)}%</span>`);
-    this.compassAlerts.innerHTML = alerts.join('');
+    setHtml(this.compassAlerts, alerts.join(''));
 
     // Objective card: what to do now, where it is, how far, which way
     const briefEl = this.topLeft.querySelector('#sr-brief') as HTMLDivElement;
@@ -689,14 +701,14 @@ export class GameHUD {
         ? `<span class="sr-obj-nav"><span class="sr-obj-dial"><svg viewBox="0 0 20 20" style="transform:rotate(${relBearing.toFixed(1)}deg)"><path d="M10 2.5 L16 12 L10 9.2 L4 12 Z" fill="currentColor"/><rect x="9" y="12.5" width="2" height="4" fill="currentColor" opacity="0.55"/></svg></span>${distStr}</span>`
         : '';
     briefEl.className = `sr-brief sr-obj-${objTone}`;
-    briefEl.innerHTML = `
+    setHtml(briefEl, `
       <div class="sr-obj-head"><span class="sr-obj-kicker sr-chrome">${objKicker}</span><span class="sr-stripes"></span>${navHtml}</div>
       <div class="sr-obj-body">
         <div class="sr-obj-main">${objMain}</div>
         ${objSub ? `<div class="sr-obj-sub">${objSub}</div>` : ''}
         ${raid ? `<div class="sr-obj-raid">RAID ON ${esc(raid.frontName)} · ${Math.ceil(raid.timeRemainingSec)}s</div>` : ''}
       </div>
-    `;
+    `);
     // A changed objective flashes the card itself instead of repeating it in the feed
     const objSig = `${objKicker}|${objMain}`;
     if (objSig !== this.objSig) {
@@ -712,7 +724,7 @@ export class GameHUD {
       this.bannerSig = bannerSig;
       if (banner) {
         const [head, tail] = banner.text.split(/\s+—\s+/);
-        this.bannerEl.innerHTML = `<span class="sr-banner-head">${esc(head)}</span>${tail ? `<span class="sr-banner-tail">${esc(tail)}</span>` : ''}`;
+        setHtml(this.bannerEl, `<span class="sr-banner-head">${esc(head)}</span>${tail ? `<span class="sr-banner-tail">${esc(tail)}</span>` : ''}`);
         this.bannerEl.animate?.([{ transform: 'translateX(-50%) scaleX(0.2)', opacity: 0 }, { transform: 'translateX(-50%) scaleX(1)', opacity: 1 }], { duration: 220, easing: 'ease-out' });
       }
     }
@@ -732,13 +744,13 @@ export class GameHUD {
       if (same) same.count++;
       else feed.push({ text, tone: e.tone, age: e.age, count: 1 });
     }
-    logEl.innerHTML = feed
+    setHtml(logEl, feed
       .slice(0, 3)
       .map((e) => {
         const op = Math.max(0, Math.min(1, (EVENT_SHOW_SEC - e.age) / EVENT_FADE_SEC));
         return `<div class="sr-log-item sr-tone-${e.tone}" style="opacity:${op.toFixed(2)}">${esc(e.text)}${e.count > 1 ? ` <b class="sr-log-count">×${e.count}</b>` : ''}</div>`;
       })
-      .join('');
+      .join(''));
 
     // Top-Right wallet: small LED plate. Head = weekday; LCD = clock (same clock that drives the sky) + cash.
     // The clock only stops in the Outskirts, and then says why in plain words.
@@ -746,9 +758,9 @@ export class GameHUD {
     const paused = snap.career.clockPausedInOutskirts;
     const clock = formatGameClock(snap.career);
     const weekday = WEEKDAYS[(snap.career.day - 1) % WEEKDAYS.length] ?? `DAY ${snap.career.day}`;
-    metaEl.innerHTML = `
+    setHtml(metaEl, `
       <div class="sr-band"><span class="sr-band-title">${weekday}</span><span class="sr-stripes"></span><span class="sr-band-right">WEEK ${snap.career.week}</span></div>
-    `;
+    `);
 
     const fundsEl = this.topRight.querySelector('#sr-funds') as HTMLDivElement;
     const debt = snap.career.loanSharkDebt;
@@ -757,7 +769,7 @@ export class GameHUD {
     const foot: string[] = [`<span>RENT $${snap.career.dailyRent.toLocaleString()}/DAY</span>`];
     if (debt > 0) foot.push(`<span class="sr-debt">OWED $${debt.toLocaleString()}</span>`);
     if (snap.peerCount > 1) foot.push(`<span>${snap.peerCount} CREW</span>`);
-    fundsEl.innerHTML = `
+    setHtml(fundsEl, `
       <div class="sr-lcd">
         <div class="sr-lcd-row"><span class="sr-lcd-lbl">TIME</span><span class="sr-clock ${paused ? 'sr-clock-held' : ''}" id="sr-clock">${sevenSeg(clock, 17)}<span class="sr-vh">${clock}</span></span></div>
         <div class="sr-lcd-row"><span class="sr-lcd-lbl sr-lbl-clean">CLEAN</span><span class="sr-cash sr-cash-clean">${cashLed(clean, 13)}<span class="sr-vh">${clean}</span></span></div>
@@ -765,11 +777,11 @@ export class GameHUD {
       </div>
       ${paused ? '<div class="sr-clk-stop" title="The work-day clock only runs in the City">CLOCK STOPPED · SAFE ZONE</div>' : ''}
       <div class="sr-fund-foot">${foot.join('')}</div>
-    `;
+    `);
 
     if (snap.contextPrompt) {
       const html = promptHtml(snap.contextPrompt);
-      if (this.promptEl.innerHTML !== html) this.promptEl.innerHTML = html;
+      setHtml(this.promptEl, html);
       this.promptEl.style.opacity = '1';
     } else {
       this.promptEl.style.opacity = '0';
@@ -795,10 +807,10 @@ export class GameHUD {
       .map((k) => `<span class="sr-belt-chip"><svg viewBox="0 0 12 12"><path d="${BELT_ICONS[k].path}" fill="currentColor" fill-rule="evenodd"/></svg>${BELT_ICONS[k].name}</span>`)
       .join('');
 
-    this.bottomLeft.innerHTML = `
+    setHtml(this.bottomLeft, `
       <div class="sr-band"><span class="sr-band-title">HANDS</span>${beltBadges ? `<span class="sr-belt" title="Tools on your belt">${beltBadges}</span>` : '<span class="sr-stripes"></span>'}</div>
       <div class="sr-slots">${slotHtml}</div>
-    `;
+    `);
 
     // Bottom-Right: Vehicle Telemetry & Trunk Status
     const v = snap.localVehicle;
@@ -808,7 +820,7 @@ export class GameHUD {
       const gearLabel = v.gear === -1 ? 'R' : String(v.gear);
       const hpPct = Math.round((v.health / v.maxHealth) * 100);
       const kmhStr = String(kmh).padStart(3, '0');
-      this.bottomRight.innerHTML = `
+      setHtml(this.bottomRight, `
         <div class="sr-band"><span class="sr-band-title">${esc(spec.name.toUpperCase())}</span><span class="sr-stripes"></span><span class="sr-band-right">TRUNK ${v.trunkSlots.length}/${spec.trunkCapacity}</span></div>
         <div class="sr-speed-row">
           <span class="sr-speed">${sevenSeg(kmhStr, 30)}<span class="sr-vh">${kmh}</span></span>
@@ -819,13 +831,13 @@ export class GameHUD {
         </div>
         <div class="sr-bar-row"><span>BOOST</span><div class="sr-bar"><div class="sr-bar-fill sr-fill-gold" style="width:${Math.round(v.boost)}%"></div></div></div>
         <div class="sr-bar-row"><span>ARMOR</span><div class="sr-bar"><div class="sr-bar-fill sr-fill-green" style="width:${hpPct}%"></div></div></div>
-      `;
+      `);
     } else {
       const hp = Math.round(snap.localAgent.health);
-      this.bottomRight.innerHTML = `
+      setHtml(this.bottomRight, `
         <div class="sr-band"><span class="sr-band-title">${snap.localAgent.insideBuildingId ? 'INTERIOR' : 'ON FOOT'}</span><span class="sr-stripes"></span><span class="sr-band-right">HP ${hp}%</span></div>
         <div class="sr-bar-row"><span>HEALTH</span><div class="sr-bar"><div class="sr-bar-fill sr-fill-green" style="width:${Math.max(0, Math.min(100, hp))}%"></div></div></div>
-      `;
+      `);
     }
 
     if (this.mapOpen) this.drawScoutingMap(snap);
