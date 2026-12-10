@@ -607,7 +607,7 @@ const scenarios: Scenario[] = [
       // 3. Roof (quiet): the fire escape, the hatch into the security room, then staff offices, the public
       //    gallery and balcony, the grand stair, and down through the showroom to the strongroom
       place(24, 12.5);
-      walk('fire escape', [[16, 12.5], [16, 9.2], [16, -4.3], [16, -6], [20, -6], [20, -4.2], [20, 9.3], [19, 10], [7.2, 10], [7.2, -7.8]]);
+      walk('fire escape', [[16, 12.5], [16, 9.2], [16, -4.3], [16, -6], [17.9, -6], [17.9, -4.2], [17.9, 9.3], [17.2, 10], [7.2, 10], [7.2, -7.8]]);
       expect(Math.abs(local.pos.y - shell.height) < 0.15 && local.insideBuildingId === null, `the fire escape should reach the roof: y ${local.pos.y.toFixed(2)}`);
       walk('hatch', [[7.2, -9.5], [7.2, -10]]); // straight down the hatch ladder to the security office floor
       expect(Math.abs(local.pos.y - 4) < 0.15 && local.insideBuildingId === site.id, `the hatch should drop into the security room: y ${local.pos.y.toFixed(2)}`);
@@ -625,6 +625,78 @@ const scenarios: Scenario[] = [
       const getaway = resolveCityPlacementVec3(city, 'jewelry_getaway');
       expect(local.slots.includes(bagId!) && Math.hypot(local.pos.x - getaway.x, local.pos.z - getaway.z) < 0.5,
         'the bag should reach the getaway spot still in your hands');
+    },
+  },
+  {
+    name: 'art gallery (#102): front, service and roof entries all reach the vault; a heavy bag goes straight out to the van bay',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const site = city.sites.find(({ id }) => id === 'bldg_art_gallery')!;
+      const shell = city.buildings.find(({ id }) => id === site.id)!;
+      const local = h.sim.getLocalAgent();
+      const car = h.sim.getLocalVehicle()!;
+      car.driverId = null;
+      local.vehicleId = null;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      const L = (lx: number, lz: number) => ({ x: shell.x + lx, z: shell.z + lz });
+      const place = (lx: number, lz: number, y = 0) => {
+        local.pos = { ...L(lx, lz), y };
+        local.vel = { x: 0, y: 0, z: 0 };
+      };
+      const walk = (label: string, path: [number, number][]) => {
+        for (const [lx, lz] of path) {
+          const to = L(lx, lz);
+          let tick = 0;
+          for (; tick < 1500 && Math.hypot(to.x - local.pos.x, to.z - local.pos.z) > 0.3; tick++) {
+            local.yaw = Math.atan2(to.x - local.pos.x, to.z - local.pos.z);
+            stepAgentOnFoot(local, input, city, colliders, 1 / 60);
+          }
+          expect(tick < 1500, `${label}: stalled at (${(local.pos.x - shell.x).toFixed(1)}, ${(local.pos.z - shell.z).toFixed(1)}, y ${local.pos.y.toFixed(2)}) heading for (${lx}, ${lz})`);
+          local.vel = { x: 0, y: 0, z: 0 };
+        }
+        for (let tick = 0; tick < 120; tick++) stepAgentOnFoot(local, createEmptyPlayerInput(), city, colliders, 1 / 60);
+      };
+      const loot = site.nodes.vault;
+      const atLoot = () => Math.hypot(local.pos.x - loot.x, local.pos.z - loot.z) < 0.5 && local.pos.y < 0.2;
+      const hallToVault: [number, number][] = [[3, -4.8], [7, -4.8], [14.2, -4.8], [14.2, 0], [9, 0], [8, 4.5]];
+
+      // 1. Front door (loud): the hall, the keycard door into the workshop, the corridor, the vault
+      place(0, -11);
+      walk('front', [[0, -6]]);
+      expect(local.insideBuildingId === site.id, 'the front door should lead into the exhibition hall');
+      walk('front', hallToVault);
+      expect(atLoot(), 'the front route should reach the vault');
+
+      // 2. Service door (quiet): the yard, straight down the corridor to the vault door
+      place(25, 0);
+      walk('service', [[18, 0], [15, 0]]);
+      expect(local.insideBuildingId === site.id, 'the service door should lead into the staff corridor');
+      walk('service', [[9, 0], [8, 4.5]]);
+      expect(atLoot(), 'the service route should reach the vault');
+
+      // 3. Roof (quiet): the fire escape from the promenade, the hatch into the security office, the north
+      //    balcony through the upstairs keycard door, the west balcony, the grand stair, the hall, the vault
+      place(-20, -10);
+      walk('fire escape', [[-20, -6.3], [-20, 6.3], [-20, 7.8], [-23.5, 7.8], [-23.5, 6.3], [-23.5, -6.3], [-22, -7], [-16, -7], [10, -2.6], [14.25, -2.6]]);
+      expect(Math.abs(local.pos.y - shell.height) < 0.15 && local.insideBuildingId === null, `the fire escape should reach the roof: y ${local.pos.y.toFixed(2)}`);
+      walk('hatch', [[14.25, -5.25], [14.25, -7]]);
+      expect(Math.abs(local.pos.y - 4) < 0.15 && local.insideBuildingId === site.id, `the hatch should drop into the security office: y ${local.pos.y.toFixed(2)}`);
+      walk('balconies', [[7, -6.5], [3, -6.5], [-15.5, -6.8], [-15.5, 6.4], [-14.3, 6.4]]);
+      expect(Math.abs(local.pos.y - 4) < 0.15, `the balconies are on the upper floor: y ${local.pos.y.toFixed(2)}`);
+      walk('grand stair', [[-1.9, 6.4], [2, 6.4], [2, -1]]);
+      expect(local.pos.y < 0.15, `the grand stair should come down to the hall: y ${local.pos.y.toFixed(2)}`);
+      walk('roof route', hallToVault);
+      expect(atLoot(), 'the roof route should reach the vault');
+
+      // 4. Carry-out: a heavy bag out of the vault, straight down the corridor to the van bay
+      const bagId = h.cheatGiveItem('vault_duffel');
+      expect(bagId !== null, 'the bag should go into your hands');
+      walk('carry-out', [[9, 0], [17.5, 0], [25, 0]]);
+      const getaway = resolveCityPlacementVec3(city, 'gallery_getaway');
+      expect(local.slots.includes(bagId!) && Math.hypot(local.pos.x - getaway.x, local.pos.z - getaway.z) < 0.5,
+        'the bag should reach the van bay still in your hands');
     },
   },
   {
