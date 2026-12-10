@@ -81,6 +81,8 @@ const props: PropDef[] = [
   solid('parapet_north', 'partition', 0, -10.85, 28, 0.3, 0.7, 0xd8d0bf, H),
   solid('parapet_south', 'partition', 0, 10.85, 28, 0.3, 0.7, 0xd8d0bf, H),
   solid('parapet_east', 'partition', 13.85, -1.4, 0.3, 19.2, 0.7, 0xd8d0bf, H),
+  solid('hatch_house_west', 'partition', 5.95, -9.55, 0.2, 2.3, 2.4, 0xd8d0bf, H),
+  solid('hatch_house_east', 'partition', 8.45, -9.55, 0.2, 2.3, 2.4, 0xd8d0bf, H),
   // fire-escape railings on the landing and the roof walk
   solid('rail_escape_landing_n', 'railing', 18.25, -7.9, 7.9, 0.15, 1.1, 0x4b5153, 4.25),
   solid('rail_escape_landing_e', 'railing', 22.1, -6, 0.15, 4, 1.1, 0x4b5153, 4.25),
