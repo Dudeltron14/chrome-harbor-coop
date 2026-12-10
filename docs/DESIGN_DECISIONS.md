@@ -224,3 +224,30 @@ This document records every locked design decision made for **Harbor Heat '86** 
   - Crafting from the start (deferred: too much at once).
   - Printing only while the day clock runs (rejected: printers looked broken at the hideout).
   - Collecting straight into the stash (rejected: cash should be at risk until the player stashes it).
+
+---
+
+## ADR-020: Big-Score Interior Layout Template
+- **Status:** Proposed
+- **Decision:**
+  - Every **Big Score** interior (bank, casino-hotel, art gallery, jewelry exchange, armored-car depot, police evidence lockup) follows one layout template, in the spirit of heist games like Payday. The template takes their structure, not their maps; no level copies a real game's layout.
+  - **Three zones**, each a Site area with named nodes:
+    - **Public:** the lobby, shop floor or casino floor. Anyone can walk in unmasked. It has the counter or display cases.
+    - **Staff:** offices, a break room and a **security room** with camera monitors, behind locked or keycard doors.
+    - **Secure:** the vault, safe room, strongroom or evidence cage, behind a blast door, keycard or drill point.
+  - **At least four entries, matching `docs/MAP_SPEC.md` (side, rear and roof access):** the front door, a **side** door, a separate **rear** or alley service door, and the **roof** (a hatch, skylight or roof door with a stair or ladder down). Add a loading dock, basement or sewer access where the building calls for it. At least one entry favours sneaking in (quiet, out of sight) and one favours going loud (fast, exposed).
+  - **Sightlines and cover:** guard posts and cameras watch the doors into the staff and secure zones. The public and staff zones have solid cover (desks, pillars, counters, display cases, vehicles) for a loud shootout. No room is an open box.
+  - **Vertical play:** every Big Score has a usable **interior** second level: a mezzanine, balcony, upper floor or basement. The roof entry doesn't count towards this; a single-floor building with a roof hatch fails. It's reachable without a ramp jump.
+  - **Carry-out route:** there is a walkable route from the secure zone to a getaway point (an alley parking spot or loading dock where a van can stand), wide enough to carry a heavy bag. It's close enough to be worth running, and long enough that heavy loot matters.
+  - **Named nodes** (Site nodes, so gameplay binds to them through Placements, rule 5):
+    - **Already on `main`:** `front_entry` and `counter` (as on Quick Stops), `breach` for the secure-zone door and `vault` for the loot (as the heist Placements use).
+    - **From the reference bank (preview branch):** `side_entry` (side door), `back_entry` (rear or alley service door), `roof_access` (where the roof route arrives on the roof), `roof_entry` (the hatch or roof door into the building) and `security_office`.
+    - **New with this template:** `getaway`, plus `guard_*` and `camera_*` posts.
+    - Quick Stops on `main` have only `front_entry`, `back_room`, `counter` and `shakedown`. `back_entry` is a new name for them too: Quick Stops gain it for their back door when they're next touched.
+  - **Reference build:** Harbor Credit Bank on the North Exchange preview (#40; [`src/game/data/harborBank.ts` at c36c5c3](https://github.com/Dudeltron14/harbor-heat-86/blob/c36c5c3a161b0a0fc3e37eee47dac86768ccd587/src/game/data/harborBank.ts), not on `main` yet): public lobby with teller stations, a separate security corridor to the vault, a west side door and rear service door, an east service stair to the roof, and a roof hatch down into security. It has `front_entry`, `counter`, `side_entry`, `back_entry`, `roof_access`, `roof_entry`, `security_office` and `vault`. It still **lacks** `breach`, `getaway`, `guard_*` and `camera_*`; they're added when the bank gets its heist wiring.
+  - **Quick Stops** use a reduced version: a public front with a counter, a back room, and front and back doors.
+  - **Review:** this checklist is an **addition** to the Rule 7 blind A/B review, not a replacement. The reviewer compares captures under randomized labels as usual: for a change to an existing building, before against after; for a new building with no "before", the new building against the reference bank from matching views. It is asked about the points above: the zones, the entries, cover, the interior second level and the carry-out route (front approach, each entry, the main room from the mezzanine, the secure room, the carry-out route).
+- **Rationale:** The five remaining Big Scores (#88) are the same kinds of jobs heist games are built around. A shared template keeps them consistent across builders and sessions, gives every job both a quiet and a loud way in, and makes them reviewable against a checklist rather than taste. Building on Sites and Placements keeps heist logic portable to any layout.
+- **Considered Options:**
+  - Free-form interiors per building (rejected: inconsistent, and hard to review blind).
+  - One entry plus a vault (rejected: no choice of approach, which is the core of a heist).

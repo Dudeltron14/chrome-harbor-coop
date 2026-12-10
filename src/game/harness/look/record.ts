@@ -294,6 +294,8 @@ async function vehicles(d: Driver): Promise<string[]> {
     await d.still(`${arch}_parked`);
     await press('enter_exit');
     await d.wait(0.6);
+    const entered = (await d.run({ cmd: 'observe' })).obs!.vehicle?.id;
+    if (entered !== id) log.push(`${arch}: entered ${entered ?? 'nothing'} instead of ${id}`);
     const drive = await d.goto(dest, { fast: true, maxSec: CLIP ? 3.5 : 7 });
     log.push(`${arch} drive: ${drive}`);
     await d.still(`${arch}_driving`);

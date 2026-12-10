@@ -38,14 +38,18 @@
    - Never commit `.env` files, tokens, or `file:///C:/Users/...` paths.
 5. **Place Gameplay Features by Site ID:**
    - Resolve gameplay locations through explicit Placements that reference a Site ID and a named Site node. Keep authored world positions in map data. Apply this to new placements and migrate existing positions as part of issue #40. See `docs/MAP_SPEC.md`.
-6. **Ship Small, Ship Early (others are waiting on you):**
-   - **One issue per branch, one PR per issue.** The moment an issue meets its acceptance bar (gates green and, for anything a player sees, hears or feels, a blind-review pass; see rule 7), open a **ready-for-review** PR. Do this *before* starting anything else.
-   - **No scope growth on an open PR.** Follow-ups, polish nits and the next issue go on a **new branch** cut from `main`. If a PR passes ~400 changed lines or spans two issues, split it.
-   - **Drafts are short-lived.** A draft PR is a claim, not a home: turn it into a ready PR (or a smaller ready PR of the finished part) within the same working session.
-   - **Claim narrowly and release what you aren't doing.** When you start an issue, comment on it with the files you'll touch. Unassign yourself (or say "free to take") from any issue you are not actively working on today.
-   - **Never make someone wait.** If another person or agent says they are waiting on your work, either ship what is finished now or tell them to go ahead. Waiting is a bug.
-   - **Review before you build.** Check open PRs first: review, playtest and approve other people's ready PRs before picking up new work, so `main` keeps moving.
-   - **Stay mergeable.** Rebase onto `main` when it moves. Fix conflicts on your own PR; don't leave them for the next merger.
+6. **Work Board & PR Flow (one issue, one PR, nobody doubles up):**
+   - **Before any new work, run `npm run work:next`.** It prints what is in progress (draft PRs), what is ready for review, what is claimed, and what is free. Pick only from **AVAILABLE**. Review the **READY FOR REVIEW** PRs first, so `main` keeps moving.
+   - **Start with `npm run work:start -- <issue>`** (add `--fix` for a bug, `--worktree <dir>` to keep your current checkout). It refuses an issue someone else holds, then assigns it to you, branches from `main` and opens a **draft** PR that `Closes #<issue>`. Don't create branches or PRs for issues by hand.
+   - **A draft means "in progress".** Push to it as often as you like. Nobody reviews, approves, merges or pushes to someone else's draft.
+   - **Ready means the developer is happy, not just that checks pass.** When the gates pass (and the blind review, rule 7), show the result to your developer and leave the PR a draft. Mark it ready only once the developer has seen the result and approved it, or moved on to other work without asking for tweaks. If they ask for tweaks, make them and show them again. If the conversation ends without a reply, it stays a draft. Never ask "is it ready?"; just report the result.
+   - **Mark it ready with `npm run work:ready`, never `gh pr ready`.** It checks the branch is pushed and up to date with `main`, the template is complete, and the four gates pass. Then it marks the PR ready and requests the reviewer. Reviewers are requested only at this point, never on a draft.
+   - **Reviewing:** review only PRs marked ready. Playtest, approve, then merge (squash). If GitHub says it is behind `main`, update the branch first and approve after CI passes.
+   - **The board updates itself.** A GitHub Action moves cards when issues and PRs change: Backlog → Claimed → In Progress (draft) → In Review (ready) → Done (merged). Don't edit the board by hand.
+   - **Release what you aren't doing:** `npm run work:release -- <issue>`, and close its draft PR if you won't come back to it.
+   - **No scope growth on a PR.** Follow-ups, polish nits and the next issue go on a new branch. If a PR passes ~400 changed lines or spans two issues, split it.
+   - **Never make someone wait.** If someone is waiting on your work, finish what you can and show your developer, or tell them to go ahead.
+   - **Stay mergeable.** Merge `main` into your branch when it moves, and fix conflicts on your own PR.
 7. **Blind Review Before "Accepted":**
    - Anything a player **sees, hears or feels** (visuals, HUD, camera, motion, sound, game feel, map/layout) is not "done", "accepted" or "fixed" until a **blind reviewer** confirms it. Pure logic changes are accepted by the gates plus a scenario in `test:scenarios`.
    - **Reviewer:** a fresh-context subagent that has not seen the code, the diff or the builder's reasoning. It judges captures from the real game (`npm run look`, `npm run record`, or the real browser on the GPU), never code.
@@ -119,7 +123,7 @@ src/
 These rules override generic agent skills (e.g. `domain-modeling`, `grill-with-docs`) that default to a `docs/adr/NNNN-slug.md` layout.
 
 - **ADRs live in ONE file:** `docs/DESIGN_DECISIONS.md`. Do **not** create a `docs/adr/` directory or per-decision ADR files.
-- **Numbering:** Append new decisions at the end as `## ADR-0NN: <Title>`, incrementing from the highest existing number (next is **ADR-020**). Never renumber existing ADRs.
+- **Numbering:** Append new decisions at the end as `## ADR-0NN: <Title>`, incrementing from the highest existing number (next is **ADR-021**). Never renumber existing ADRs.
 - **Format:** Match existing entries — `- **Status:**` (`Proposed` until the crew agrees, then `Locked`), `- **Decision:**`, and `- **Rationale:**`; add `- **Considered Options:**` only when rejected alternatives are worth remembering. Separate entries with `---`.
 - **Changing a Locked ADR:** Do not delete or silently rewrite it. Add a new ADR that supersedes it, and mark the old one `- **Status:** Superseded by ADR-0NN`.
 - **Glossary:** Domain terms (e.g. Clean vs. Dirty Cash, Front Shop, Hideout Bay, Gantry, Dead-Drop) go in a single root `GLOSSARY.md`, created lazily when the first term is resolved. Definitions only — no implementation details.
