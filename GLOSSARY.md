@@ -115,6 +115,14 @@ _Avoid_: Anchor, marker
 The hand-made assignment of a gameplay feature to a **Site Node**.
 _Avoid_: Spawn point (for anything that isn't a spawn), tag
 
+**Big Score**:
+A **Site** with a full heist interior: a public, a staff and a secure zone, and several ways in.
+_Avoid_: Heist building, big job
+
+**Quick Stop**:
+A small **Site** that can be robbed quickly: a counter, a back room, and a front and back door.
+_Avoid_: Small job, minor heist
+
 **Hideout Area**:
 A cluster of neighbouring, individually owned **Hideout** units, so friends can buy next door.
 _Avoid_: Hideout district, compound
