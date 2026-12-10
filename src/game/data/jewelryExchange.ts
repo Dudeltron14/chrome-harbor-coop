@@ -81,11 +81,13 @@ const props: PropDef[] = [
   solid('parapet_north', 'partition', 0, -10.85, 28, 0.3, 0.7, 0xd8d0bf, H),
   solid('parapet_south', 'partition', 0, 10.85, 28, 0.3, 0.7, 0xd8d0bf, H),
   solid('parapet_east', 'partition', 13.85, -1.4, 0.3, 19.2, 0.7, 0xd8d0bf, H),
+  solid('hatch_house_west', 'partition', 5.95, -9.55, 0.2, 2.3, 2.4, 0xd8d0bf, H),
+  solid('hatch_house_east', 'partition', 8.45, -9.55, 0.2, 2.3, 2.4, 0xd8d0bf, H),
   // fire-escape railings on the landing and the roof walk
-  solid('rail_escape_landing_n', 'railing', 18.25, -7.9, 7.9, 0.15, 1.1, 0x4b5153, 4.25),
-  solid('rail_escape_landing_e', 'railing', 22.1, -6, 0.15, 4, 1.1, 0x4b5153, 4.25),
-  solid('rail_escape_walk_s', 'railing', 18, 11.3, 8, 0.15, 1.1, 0x4b5153, H),
-  solid('rail_escape_walk_e', 'railing', 21.9, 9.9, 0.15, 3, 1.1, 0x4b5153, H),
+  solid('rail_escape_landing_n', 'railing', 16.85, -7.9, 5.1, 0.15, 1.1, 0x4b5153, 4.25),
+  solid('rail_escape_landing_e', 'railing', 19.3, -6, 0.15, 4, 1.1, 0x4b5153, 4.25),
+  solid('rail_escape_walk_s', 'railing', 16.7, 11.3, 5.4, 0.15, 1.1, 0x4b5153, H),
+  solid('rail_escape_walk_e', 'railing', 19.3, 9.9, 0.15, 3, 1.1, 0x4b5153, H),
   // outside: the sills of the two bay display windows, and a dumpster in the alley (cover by the van spot)
   solid('window_sill_north', 'partition', -14.45, -5.2, 0.9, 6.2, 0.8, 0x2e2b2a),
   solid('window_sill_south', 'partition', -14.45, 5.2, 0.9, 6.2, 0.8, 0x2e2b2a),
@@ -107,8 +109,8 @@ const decks: DeckSlabDef[] = [
   deck('roof_hatch_north', 'Gem Exchange roof', 6.2, 8.2, -11, -10.5, H, 0.35, 0x777e7a),
   deck('roof_hatch_south', 'Gem Exchange roof', 6.2, 8.2, -8.5, 11, H, 0.35, 0x777e7a),
   // east fire escape: a landing between the two flights, and a walk onto the roof
-  deck('escape_landing', 'Gem Exchange fire escape', 14.3, 22.2, -8, -4, 4.25, 0.25, 0x5f6466),
-  deck('escape_roof_walk', 'Gem Exchange fire escape', 14, 22, 8.4, 11.4, H, 0.35, 0x5f6466),
+  deck('escape_landing', 'Gem Exchange fire escape', 14.3, 19.4, -8, -4, 4.25, 0.25, 0x5f6466),
+  deck('escape_roof_walk', 'Gem Exchange fire escape', 14, 19.4, 8.4, 11.4, H, 0.35, 0x5f6466),
 ];
 
 const stair = { category: 'return', width: 3, length: 13, approachClearance: 3.2, color: 0x6c7173, stripeColor: 0xd9b25a,
@@ -116,9 +118,9 @@ const stair = { category: 'return', width: 3, length: 13, approachClearance: 3.2
 const ramps: RampDef[] = [
   { ...stair, id: 'gem_grand_stair', name: 'Gem Exchange grand stair', ...at(-5, STAIR_Z), length: 12, width: 2.6,
     baseY: 0, topY: UPPER, dirX: -1, dirZ: 0, solidBase: true, color: 0x7a5a44, landingTargetId: 'gem_upper_balcony' },
-  { ...stair, id: 'gem_escape_lower', name: 'Gem Exchange fire escape', ...at(16, 2.5), baseY: 0, topY: 4.25,
+  { ...stair, id: 'gem_escape_lower', name: 'Gem Exchange fire escape', ...at(16, 2.5), width: 1.6, baseY: 0, topY: 4.25,
     dirX: 0, dirZ: -1, landingTargetId: 'gem_escape_landing' },
-  { ...stair, id: 'gem_escape_upper', name: 'Gem Exchange fire escape', ...at(20, 2.5), baseY: 4.25, topY: H,
+  { ...stair, id: 'gem_escape_upper', name: 'Gem Exchange fire escape', ...at(17.9, 2.5), width: 1.6, baseY: 4.25, topY: H,
     dirX: 0, dirZ: 1, landingTargetId: 'gem_escape_roof_walk' },
 ];
 
@@ -126,8 +128,8 @@ const pillars: PillarDef[] = [
   // showroom columns under the gallery corners (cover), and the fire-escape posts
   { id: 'gem_column_west', ...at(-10.6, -1.4), baseY: 0, topY: UPPER - 0.25, width: 0.6, depth: 0.6, color: 0xd9cfbd },
   { id: 'gem_column_east', ...at(2, -1.4), baseY: 0, topY: UPPER - 0.25, width: 0.6, depth: 0.6, color: 0xd9cfbd },
-  { id: 'gem_escape_post_landing', ...at(21.8, -7.6), baseY: 0, topY: 4, width: 0.35, depth: 0.35, color: 0x4b5153 },
-  { id: 'gem_escape_post_walk', ...at(21.7, 11), baseY: 0, topY: H - 0.35, width: 0.35, depth: 0.35, color: 0x4b5153 },
+  { id: 'gem_escape_post_landing', ...at(19.1, -7.6), baseY: 0, topY: 4, width: 0.35, depth: 0.35, color: 0x4b5153 },
+  { id: 'gem_escape_post_walk', ...at(19.1, 11), baseY: 0, topY: H - 0.35, width: 0.35, depth: 0.35, color: 0x4b5153 },
 ];
 
 // Routes from the road, checked step by step by the spatial validator (SITE_ENTRY_*): every entry and the
@@ -135,8 +137,8 @@ const pillars: PillarDef[] = [
 const alleyIn = [p3(-37, -27), p3(0, -27)];
 const frontIn = [p3(-25, 15), p3(-22, 0)];
 const roofPath = [
-  p3(24, -27), p3(24, 12.5), p3(16, 12.5), p3(16, 9.1), p3(16, -4.1, 4.25), p3(16, -6, 4.25), p3(20, -6, 4.25),
-  p3(20, -4.1, 4.25), p3(20, 9.1, H), p3(19, 10, H), p3(7, 10, H),
+  p3(24, -27), p3(24, 12.5), p3(16, 12.5), p3(16, 9.1), p3(16, -4.1, 4.25), p3(16, -6, 4.25), p3(17.9, -6, 4.25),
+  p3(17.9, -4.1, 4.25), p3(17.9, 9.1, H), p3(17.2, 10, H), p3(7, 10, H),
 ];
 const node = (lx: number, lz: number, yaw: number, baseY = 0, approach?: SiteNode['approach']): SiteNode =>
   ({ ...at(lx, lz), baseY, yaw, ...(approach ? { approach } : {}) });
