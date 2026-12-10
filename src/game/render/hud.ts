@@ -251,12 +251,12 @@ export class GameHUD {
       <span class="sr-hint"><kbd>P</kbd>Phone</span>
       <span class="sr-hint"><kbd>M</kbd>Map</span>
       <span class="sr-hint"><kbd>U</kbd>Hideout</span>
-      <span class="sr-hint"><kbd>H</kbd>Controls</span>
+      <span class="sr-hint sr-hint-help"><kbd>H</kbd>Controls</span>
       ${showDebugButtons ? '<button class="sr-btn sr-btn-sm" id="sr-chase-btn">CHASE</button><button class="sr-btn sr-btn-sm" id="sr-dbg-btn">4-ANGLE [V]</button>' : ''}
     `;
     this.root.appendChild(this.keyHints);
-    // First session: the hint strip stays. Returning players see it for a moment, then it fades; [H] still lists
-    // every key, and the strip comes back while the controls card is open (#134). ?sessions=N (captures) overrides the
+    // First session: the hint strip stays. Returning players see it for a moment, then it shrinks to a small [H] Controls
+    // keycap, which lists every key, and the strip comes back while the controls card is open (#134). ?sessions=N (captures) overrides the
     // count and shows the settled state at once.
     const forcedSessions = new URLSearchParams(globalThis.location?.search ?? '').has('sessions');
     if (countSession() > 1) setTimeout(() => this.keyHints.classList.add('sr-keyhints-faded'), forcedSessions ? 0 : HINT_SHOW_MS);
@@ -983,7 +983,8 @@ export class GameHUD {
       .sr-keyhints { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; white-space: nowrap; padding: 6px 14px 6px 12px; background: var(--hh-panel); border-left: 5px solid var(--hh-gold); box-shadow: inset 1px 1px 0 rgba(255,255,255,0.12), 4px 4px 0 rgba(5,2,10,0.55); font: 700 12.5px/1 var(--hh-label); letter-spacing: 0.1em; color: #fff; }
       .sr-keyhints .sr-btn { pointer-events: auto; }
       .sr-keyhints { transition: opacity 0.6s, transform 0.6s; }
-      .sr-keyhints.sr-keyhints-faded:not(.sr-keyhints-help) { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
+      .sr-keyhints.sr-keyhints-faded:not(.sr-keyhints-help) { opacity: 0.8; gap: 0; padding: 5px 10px 5px 8px; font-size: 11.5px; }
+      .sr-keyhints.sr-keyhints-faded:not(.sr-keyhints-help) > :not(.sr-hint-help) { display: none; }
       .sr-hint { display: inline-flex; align-items: center; gap: 3px; text-transform: uppercase; }
       .sr-prompt { position: absolute; bottom: 64px; display: flex; align-items: center; gap: 2px; white-space: nowrap; left: 50%; transform: translateX(-50%); max-width: 560px; text-align: center; background: var(--hh-panel); border-left: 5px solid var(--hh-gold); color: #ffe9a8; padding: 7px 16px; font: 700 13.5px/1.25 var(--hh-label); letter-spacing: 0.03em; transition: opacity 0.15s; box-shadow: 4px 4px 0 rgba(5,2,10,0.55); }
       .sr-prompt kbd { font-size: 13px; min-width: 20px; padding: 2px 5px 3px; margin: 0 7px 0 0; }
