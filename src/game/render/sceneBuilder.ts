@@ -910,6 +910,6 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
         !vehicles.some((v) => Math.hypot(ring.position.x - v.pos.x, ring.position.z - v.pos.z) < 7);
   };
 
-  root.add(buildStreetDressing(city)); // sidewalks, street furniture, entrances, lots, dock clutter (#33)
+  root.add(buildStreetDressing(city).group); // sidewalks, street furniture, entrances, lots, dock clutter (#33)
   return { root, secretBeacons, updateNodeRings, bridgeHandles, rackGroup, updateRacks };
 }
