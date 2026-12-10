@@ -1,0 +1,11 @@
+name: dbg-e
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions: {}
+jobs:
+  review:
+    if: github.event_name == 'never'
+    runs-on: [self-hosted, noah-review]
+    steps:
+      - run: echo hi
