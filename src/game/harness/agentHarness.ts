@@ -741,9 +741,16 @@ export class AgentHarness {
   }
 
   /** Test setup: add a player-owned vehicle (new careers only start with the crew sedan). */
+  /**
+   * Spawns a vehicle near the player, in the first spot with no other vehicle within 6 m. Next to the car the
+   * player just left, a tie for "nearest" would decide which one [E] enters (#94).
+   */
   public cheatGiveVehicle(archetype: VehicleArchetypeId): string {
     const me = this.sim.getLocalAgent();
-    const car = this.sim.spawnPlayerVehicle(archetype, { x: me.pos.x + 6, z: me.pos.z + 6 });
+    const offsets: [number, number][] = [[6, 6], [-6, 6], [6, -6], [-6, -6], [10, 0], [-10, 0], [0, 10], [0, -10], [12, 12], [-12, -12]];
+    const clear = (x: number, z: number) => !this.sim.vehicles.some((v) => Math.hypot(v.pos.x - x, v.pos.z - z) < 6);
+    const [dx, dz] = offsets.find(([ox, oz]) => clear(me.pos.x + ox, me.pos.z + oz)) ?? offsets[0];
+    const car = this.sim.spawnPlayerVehicle(archetype, { x: me.pos.x + dx, z: me.pos.z + dz });
     return car.id;
   }
 
