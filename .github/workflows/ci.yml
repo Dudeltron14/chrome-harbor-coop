@@ -5,6 +5,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # the merge queue tests main + the PR together before it lands; the required `verify` check must report there (#147)
+  merge_group:
 
 jobs:
   verify:
