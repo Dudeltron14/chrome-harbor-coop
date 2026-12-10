@@ -23,6 +23,7 @@ import { parseWords } from '../commands';
  *          --district north-exchange (load the opt-in North Exchange map)
  *          --browser chromium|msedge|chrome
  *          --gpu (render on the machine's GPU instead of SwiftShader: SwiftShader leaks far geometry through near walls, #118)
+ *          --query <k=v> (repeatable: extra game URL query, e.g. sessions=3 for a returning player's HUD)
  */
 
 const ROOT = process.cwd();
@@ -58,12 +59,14 @@ interface Args {
   gpu: boolean;
   browser?: string;
   hour?: number;
+  /** Extra URL query for the game page, e.g. sessions=3 (repeatable) */
+  query: string[];
   size: { width: number; height: number };
   out: string;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { mode: argv[0] ?? 'help', targets: [], doCmds: [], views: [], hideHud: false, headed: false, gpu: false, size: { width: 1280, height: 720 }, out: resolve(ROOT, 'agent-captures') };
+  const a: Args = { mode: argv[0] ?? 'help', targets: [], doCmds: [], views: [], hideHud: false, headed: false, gpu: false, query: [], size: { width: 1280, height: 720 }, out: resolve(ROOT, 'agent-captures') };
   for (let i = 1; i < argv.length; i++) {
     const w = argv[i];
     if (w === '--do') a.doCmds.push(argv[++i]);
@@ -71,6 +74,7 @@ function parseArgs(argv: string[]): Args {
     else if (w === '--hide-hud') a.hideHud = true;
     else if (w === '--hour') a.hour = Number(argv[++i]);
     else if (w === '--district') a.district = argv[++i];
+    else if (w === '--query') a.query.push(argv[++i]);
     else if (w === '--headed') a.headed = true;
     else if (w === '--gpu') a.gpu = true;
     else if (w === '--browser') a.browser = argv[++i];
@@ -122,7 +126,7 @@ function collectErrors(page: Page): string[] {
 }
 
 async function openGame(page: Page, base: string, args: Args): Promise<unknown[]> {
-  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}${args.hour !== undefined ? `&hour=${args.hour}` : ''}${args.district ? `&district=${encodeURIComponent(args.district)}` : ''}`);
+  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}${args.hour !== undefined ? `&hour=${args.hour}` : ''}${args.district ? `&district=${encodeURIComponent(args.district)}` : ''}${args.query.map((q) => `&${q}`).join('')}`);
   await page.waitForFunction(() => Boolean(window.__HARBOR_HEAT_DEBUG__), null, { timeout: 60_000 });
   const results: unknown[] = [];
   for (const line of args.doCmds) {

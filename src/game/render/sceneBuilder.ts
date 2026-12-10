@@ -1,6 +1,8 @@
 import { dressHarborBank } from './bankInterior';
 import { dressJewelryExchange } from './jewelryInterior';
 import { dressArtGallery } from './galleryInterior';
+import { streetLayout } from '../data/streetLayout';
+import { propPose, type PropFallState } from './propMeshes';
 import * as THREE from 'three';
 import { sampleHeightfield, type Heightfield } from '../data/terrain';
 import { buildStreetDressing } from './streetDressing';
@@ -24,6 +26,8 @@ export interface BuiltCityScene {
   bridgeHandles: Map<string, BridgeVisualHandle>;
   rackGroup: THREE.Group;
   updateRacks: (racks: HideoutRackState[]) => void;
+  /** Draw knocked-over street props lying where they fell (and standing again once they respawn) */
+  updateProps: (bodies: readonly PropFallState[]) => void;
 }
 
 function flatMat(color: number, roughness = 0.82, metalness = 0.08): THREE.MeshStandardMaterial {
@@ -1146,7 +1150,8 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     }
   }
 
-  root.add(createStreetLighting(city));
+  const lighting = createStreetLighting(city);
+  root.add(lighting.group);
   root.add(createDistantSkyline(city));
 
   // 12. Dynamic production racks inside the local hideout.
@@ -1192,6 +1197,25 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
         !vehicles.some((v) => Math.hypot(ring.position.x - v.pos.x, ring.position.z - v.pos.z) < 7);
   };
 
-  root.add(buildStreetDressing(city).group); // sidewalks, street furniture, entrances, lots, dock clutter (#33)
-  return { root, secretBeacons, updateNodeRings, bridgeHandles, rackGroup, updateRacks };
+  const dressing = buildStreetDressing(city);
+  root.add(dressing.group); // sidewalks, street furniture, entrances, lots, dock clutter (#33)
+  // Knocked props (prop library): redraw the ones flying or sliding, and the ones that just landed or stood back up
+  const layoutProps = new Map(streetLayout(city).props.map((p) => [p.id, p]));
+  const shown = new Map<string, 'standing' | 'moving' | 'resting'>();
+  const pose = new THREE.Matrix4();
+  const updateProps = (bodies: readonly PropFallState[]) => {
+    for (const b of bodies) {
+      const state = !b.rigid ? 'standing' : b.rigid.asleep ? 'resting' : 'moving';
+      const was = shown.get(b.id) ?? 'standing';
+      if (state === was && state !== 'moving') continue;
+      const p = layoutProps.get(b.id);
+      if (!p) continue;
+      propPose(p, b, pose);
+      if (p.asset === 'street_lamp') lighting.setLampPose(b.id, pose, state === 'standing');
+      else dressing.props.setPose(b.id, pose);
+      shown.set(b.id, state);
+    }
+  };
+
+  return { root, secretBeacons, updateNodeRings, bridgeHandles, rackGroup, updateRacks, updateProps };
 }

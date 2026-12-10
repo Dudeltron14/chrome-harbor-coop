@@ -17,12 +17,15 @@ export function overlapsVehicleSpace(city: CityConfig, x: number, z: number, cle
     );
 }
 
-export function findStreetLampPositions(city: CityConfig): Vec3[] {
-  const lamps: Vec3[] = [];
+/** A street lamp spot; `axis` is the direction its kerb runs (absent on a cul-de-sac ring) */
+export type StreetLampSpot = Vec3 & { axis?: 'x' | 'z' };
+
+export function findStreetLampPositions(city: CityConfig): StreetLampSpot[] {
+  const lamps: StreetLampSpot[] = [];
   const reserved = city.props.filter(({ kind }) => kind === 'lamp');
   const spacing = 26;
 
-  function addLamp(x: number, z: number): void {
+  function addLamp(x: number, z: number, axis?: 'x' | 'z'): void {
     if (overlapsVehicleSpace(city, x, z, 0.65)) return;
     if (city.buildings.some((building) =>
       Math.abs(x - building.x) < building.width / 2 + 1 && Math.abs(z - building.z) < building.depth / 2 + 1
@@ -31,7 +34,7 @@ export function findStreetLampPositions(city: CityConfig): Vec3[] {
       reserved.some((lamp) => Math.hypot(x - lamp.x, z - lamp.z) < 5)) return;
     const ground = city.terrain && sampleHeightfield(city.terrain, x, z);
     if (city.terrain ? !ground || ground.y < city.waterY : z > city.canalMinZ && z < city.canalMaxZ) return;
-    lamps.push({ x, y: ground?.y ?? 0, z });
+    lamps.push({ x, y: ground?.y ?? 0, z, axis });
   }
 
   for (const road of city.roads) {
@@ -50,7 +53,7 @@ export function findStreetLampPositions(city: CityConfig): Vec3[] {
     for (const side of [-1, 1]) {
       for (let along = -length / 2 + 8 + (side > 0 ? spacing / 2 : 0); along < length / 2 - 4; along += spacing) {
         const offset = side * (halfWidth + 1.25);
-        addLamp(road.x + (northSouth ? offset : along), road.z + (northSouth ? along : offset));
+        addLamp(road.x + (northSouth ? offset : along), road.z + (northSouth ? along : offset), northSouth ? 'z' : 'x');
       }
     }
   }

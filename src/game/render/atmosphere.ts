@@ -385,8 +385,14 @@ export function createDistantSkyline(city: CityConfig): THREE.Group {
 
 /* ---------------- street lighting ---------------- */
 
+export interface StreetLighting {
+  group: THREE.Group;
+  /** Pose one lamp (by prop id) with this world matrix of its base; `lit` false puts its pool and cone out */
+  setLampPose(id: string, world: THREE.Matrix4, lit: boolean): void;
+}
+
 /** Sodium-vapour street lamps: dark by day, warm pools and soft cones after dusk. */
-export function createStreetLighting(city: CityConfig): THREE.Group {
+export function createStreetLighting(city: CityConfig): StreetLighting {
   const group = new THREE.Group();
   // lamp positions are prop-library 'street_lamp' instances from the shared street layout
   const lamps = streetLayout(city).props.filter((p) => p.asset === 'street_lamp');
@@ -426,7 +432,29 @@ export function createStreetLighting(city: CityConfig): THREE.Group {
   cones.renderOrder = 3;
   cones.frustumCulled = false;
   group.add(poles, heads, pools, cones);
-  return group;
+  const index = new Map(lamps.map((l, i) => [l.id, i]));
+  const headOffset = new THREE.Matrix4().makeTranslation(0, 7.1, 0);
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+  // a knocked-over lamp is dark: its lit head is swapped for an unlit one
+  const deadHeads = new THREE.InstancedMesh(heads.geometry, new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.6 }), n);
+  for (let i = 0; i < n; i++) deadHeads.setMatrixAt(i, hidden);
+  deadHeads.frustumCulled = false; // its bounds start as the hidden instances at the origin
+  group.add(deadHeads);
+  return {
+    group,
+    setLampPose(id, world, lit) {
+      const i = index.get(id);
+      if (i === undefined) return;
+      const l = lamps[i];
+      poles.setMatrixAt(i, world);
+      mtx.copy(world).multiply(headOffset);
+      heads.setMatrixAt(i, lit ? mtx : hidden);
+      deadHeads.setMatrixAt(i, lit ? hidden : mtx);
+      pools.setMatrixAt(i, lit ? mtx.makeScale(26, 1, 26).setPosition(l.x, 0.12, l.z) : hidden);
+      cones.setMatrixAt(i, lit ? mtx.makeTranslation(l.x, 0, l.z) : hidden);
+      for (const m of [poles, heads, deadHeads, pools, cones]) m.instanceMatrix.needsUpdate = true;
+    },
+  };
 }
 
 /** Soft volumetric light cones hanging under each lamp head (additive, fades toward the ground and at the silhouette). */

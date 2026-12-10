@@ -1,3 +1,4 @@
+import { PropField, VEHICLE_KG } from './propCollision';
 import { findPlacement, resolveCityPlacementVec3 } from '../data/sites';
 import { starterBayPlacementIds } from '../data/starterGarages';
 import { CITY_CONFIG } from '../data/cityConfig';
@@ -142,6 +143,8 @@ export function repairCost(v: { health: number; maxHealth: number; disabled: boo
 export class GameSimulation {
   public readonly city: CityConfig;
   public readonly staticColliders: SolidBox[];
+  /** Prop-library props: rigid ones block, light ones get knocked over by fast vehicles */
+  public readonly props: PropField;
   /** Static colliders plus deck and bridge floor slabs: everything a bullet can hit that never moves */
   private readonly shotColliders: SolidBox[];
   public readonly spatialReport: SpatialValidationReport;
@@ -193,6 +196,7 @@ export class GameSimulation {
       },
     } : city;
     this.staticColliders = buildSolidColliders(this.city);
+    this.props = new PropField(this.city);
     this.shotColliders = [...this.staticColliders, ...buildShotFloorBoxes(this.city)];
     this.spatialReport = validateCitySpatialInvariants(this.city);
 
@@ -896,7 +900,16 @@ export class GameSimulation {
 
     // Combine static colliders with dynamic Bridge Roadblock Barricades
     const barricadeColliders = buildBridgeBarricadeColliders(this.city, this.career.blockedBridgeIds);
+    // Prop-library props: stand knocked ones back up, then knock over what fast vehicles are about to hit
+    this.props.respawn(this.elapsedSec, [...this.vehicles, ...this.agents.filter((a) => !a.vehicleId)]);
+    const carBodies = this.vehicles.map((v) => {
+      const spec = VEHICLE_ARCHETYPES[v.archetype];
+      return { pos: v.pos, vel: v.vel, yaw: v.yaw, width: spec.width, length: spec.length, height: spec.height, mass: spec.mass * VEHICLE_KG };
+    });
+    this.props.knockByVehicles(carBodies, this.elapsedSec, dt);
+    // vehicles meet props through their footprint (blockVehicles below); people on foot hit every standing prop
     const activeColliders = barricadeColliders.length > 0 ? [...this.staticColliders, ...barricadeColliders] : this.staticColliders;
+    const footColliders = [...activeColliders, ...this.props.solid()];
 
     // 1. Discrete local player actions
     if (input.selectSlot !== null && input.selectSlot >= 0 && input.selectSlot <= 2) {
@@ -1019,6 +1032,9 @@ export class GameSimulation {
       if (v.trunkOpen && v.driverId && Math.abs(v.speed) > 2.5) v.trunkOpen = false;
     }
 
+    this.props.blockVehicles(this.vehicles.map((v, i) => ({ ...carBodies[i], yaw: v.yaw, pos: v.pos, vel: v.vel })));
+    this.props.stepDebris(this.city, activeColliders, dt);
+
     // 3. Vehicle-to-vehicle collisions (ram damage, item spill, freight integrity)
     const carHits = resolveVehicleToVehicleCollisions(this.vehicles);
     for (const hit of carHits) {
@@ -1070,7 +1086,7 @@ export class GameSimulation {
         }
       } else if (a.isLocal) {
         const before = { ...a.pos };
-        stepAgentOnFoot(a, input, this.city, activeColliders, dt, holdingBulk ? 0.78 : 1.0);
+        stepAgentOnFoot(a, input, this.city, footColliders, dt, holdingBulk ? 0.78 : 1.0);
         pushAgentOutOfVehicles(a, this.vehicles);
         if (holdingBulk) {
           const carried = distXZ(before, a.pos);

@@ -75,7 +75,11 @@ export interface StreetLayout {
 
 const cache = new WeakMap<CityConfig, StreetLayout>();
 
+/** Keep-clear radius around a validated Site route: the largest solid prop's half-diagonal (~1.1 m) plus 0.3 m */
+const ROUTE_CLEAR = 1.5;
+
 /** The street layout for a city, computed once per city config. */
+
 export function streetLayout(city: CityConfig): StreetLayout {
   let layout = cache.get(city);
   if (!layout) cache.set(city, (layout = buildLayout(city)));
@@ -128,24 +132,37 @@ function buildLayout(city: CityConfig): StreetLayout {
   };
 
   /* ---------------- street lamps: every 26 m along both kerbs ---------------- */
+  // the axis each lamp's kerb runs along, so a lamp that has to move off a doorway slides along its own kerb
+  const kerbAxis = new Map<PropInstance, 'x' | 'z'>();
   const inAnyRoad = (x: number, z: number, skip: number) =>
     roads.some((r, i) => i !== skip && Math.abs(x - r.x) < r.width / 2 + 0.2 && Math.abs(z - r.z) < r.depth / 2 + 0.2);
   const circularRoads = roads.some((r) => r.shape === 'circle');
-  if (circularRoads) for (const lamp of findStreetLampPositions(city)) put('street_lamp', lamp.x, 0, lamp.z, 0);
+  if (circularRoads) {
+    for (const lamp of findStreetLampPositions(city)) {
+      put('street_lamp', lamp.x, 0, lamp.z, 0);
+      if (lamp.axis) kerbAxis.set(props[props.length - 1], lamp.axis);
+    }
+  }
   if (!circularRoads) roads.forEach((r, ri) => {
     const step = 26;
     if (r.orientation === 'ns') {
       for (let z = r.z - r.depth / 2 + 8; z < r.z + r.depth / 2 - 4; z += step) {
         for (const side of [-1, 1]) {
           const x = r.x + side * (r.width / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) put('street_lamp', x, 0, z + (side > 0 ? step / 2 : 0), 0);
+          if (!inAnyRoad(x, z, ri)) {
+            put('street_lamp', x, 0, z + (side > 0 ? step / 2 : 0), 0);
+            kerbAxis.set(props[props.length - 1], 'z');
+          }
         }
       }
     } else {
       for (let x = r.x - r.width / 2 + 8; x < r.x + r.width / 2 - 4; x += step) {
         for (const side of [-1, 1]) {
           const z = r.z + side * (r.depth / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) put('street_lamp', x + (side > 0 ? step / 2 : 0), 0, z, 0);
+          if (!inAnyRoad(x, z, ri)) {
+            put('street_lamp', x + (side > 0 ? step / 2 : 0), 0, z, 0);
+            kerbAxis.set(props[props.length - 1], 'x');
+          }
         }
       }
     }
@@ -219,10 +236,55 @@ function buildLayout(city: CityConfig): StreetLayout {
   });
 
   circles.push(...doorways); // keep every doorway clear of the furniture placed below
-  // street lamps were placed before the doors were known: a lamp at the kerb in front of a door gives way to it
+  // ...and every validated route from the road to a Site node (front doors, back doors, carry-out routes),
+  // sampled each metre at ground level, wide enough for the biggest prop plus the validator's 0.3 m (#121)
+  const routeClear: { x: number; z: number; r: number }[] = [];
+  for (const site of city.sites) {
+    for (const node of Object.values(site.nodes)) {
+      if (!node.approach) continue;
+      const road = city.roadGraph.find(({ id }) => id === node.approach!.roadNodeId);
+      if (!road) continue;
+      const pts = [{ x: road.x, y: 0, z: road.z }, ...node.approach.via, { x: node.x, y: node.baseY, z: node.z }];
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          if (a.y + (b.y - a.y) * t > 0.5) continue; // props only stand at street level
+          routeClear.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, r: ROUTE_CLEAR });
+        }
+      }
+    }
+  }
+  circles.push(...routeClear);
+  // Street lamps were placed before doors and routes were known. A lamp standing in front of a door or on a
+  // route slides along its kerb until it's clear (keeping the light), and only goes if no spot nearby works.
+  const keepOut = [...doorways, ...routeClear];
+  const inKeepOut = (x: number, z: number) => keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
   for (let i = props.length - 1; i >= 0; i--) {
     const lamp = props[i];
-    if (lamp.asset === 'street_lamp' && doorways.some((d) => Math.hypot(lamp.x - d.x, lamp.z - d.z) < d.r)) props.splice(i, 1);
+    if (lamp.asset !== 'street_lamp' || !inKeepOut(lamp.x, lamp.z)) continue;
+    // slide along the kerb only (never across it, onto the sidewalk or into a lot), both ways at each distance;
+    // a lamp on a cul-de-sac ring has no straight kerb, so it gives way instead
+    const axis = kerbAxis.get(lamp);
+    const along = axis === 'x';
+    let moved = false;
+    for (let d = 1; d <= 10 && !moved && axis; d++) {
+      for (const [dx, dz] of along ? [[d, 0], [-d, 0]] : [[0, d], [0, -d]]) {
+        const x = lamp.x + dx;
+        const z = lamp.z + dz;
+        const inBuilding = buildingRects.some((r) => x > r.x0 - 0.5 && x < r.x1 + 0.5 && z > r.z0 - 0.5 && z < r.z1 + 0.5);
+        const nearLamp = props.some((p, j) => j !== i && p.asset === 'street_lamp' && Math.hypot(p.x - x, p.z - z) < 8);
+        if (!inKeepOut(x, z) && !inRoad(x, z, 0.2) && !inBuilding && inWorld(x, z) && !nearLamp) {
+          lamp.x = x;
+          lamp.z = z;
+          moved = true;
+          break;
+        }
+      }
+    }
+    if (!moved) props.splice(i, 1);
   }
 
   /* ---------------- street furniture along the sidewalks ---------------- */
