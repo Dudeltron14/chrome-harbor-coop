@@ -35,7 +35,22 @@ export interface HudCallbacks {
 
 /** Event-feed lines are shown for this long after they appear, fading out over the last EVENT_FADE_SEC. */
 const EVENT_SHOW_SEC = 6;
-const EVENT_FADE_SEC = 1.5;
+const EVENT_FADE_SEC = 0.6;
+/** How long a returning player sees the key-hint strip before it fades (#134) */
+const HINT_SHOW_MS = 20_000;
+
+/** Counts page loads (sessions) in localStorage; ?sessions=N overrides it for captures. */
+function countSession(): number {
+  const forced = Number(new URLSearchParams(globalThis.location?.search ?? '').get('sessions'));
+  if (forced > 0) return forced;
+  try {
+    const n = (Number(localStorage.getItem('hh-sessions')) || 0) + 1;
+    localStorage.setItem('hh-sessions', String(n));
+    return n;
+  } catch {
+    return 1;
+  }
+}
 /** Alert banners (bridge lockdown, raid) are short, centred and timed instead of sitting in the feed. */
 const BANNER_SHOW_SEC = 4.5;
 const BANNER_FADE_SEC = 0.8;
@@ -175,7 +190,10 @@ export class GameHUD {
   private lastModalSig = '';
   private objSig = '';
   private lastHeat = -1;
-  private heatFlashUntil = 0;
+  private heatFlashUntil = 0;
+  /** COOLING explainer under the compass, shown for a moment each time the label swaps to COOLING (#134) */
+  private wasCooling = false;
+  private coolingNoteUntil = 0;
 
   constructor(container: HTMLElement, city: CityConfig, callbacks: HudCallbacks, showDebugButtons = false) {
     this.city = city;
@@ -233,10 +251,15 @@ export class GameHUD {
       <span class="sr-hint"><kbd>P</kbd>Phone</span>
       <span class="sr-hint"><kbd>M</kbd>Map</span>
       <span class="sr-hint"><kbd>U</kbd>Hideout</span>
-      <span class="sr-hint"><kbd>H</kbd>Controls</span>
+      <span class="sr-hint sr-hint-help"><kbd>H</kbd>Controls</span>
       ${showDebugButtons ? '<button class="sr-btn sr-btn-sm" id="sr-chase-btn">CHASE</button><button class="sr-btn sr-btn-sm" id="sr-dbg-btn">4-ANGLE [V]</button>' : ''}
     `;
-    this.root.appendChild(this.keyHints);
+    this.root.appendChild(this.keyHints);
+    // First session: the hint strip stays. Returning players see it for a moment, then it shrinks to a small [H] Controls
+    // keycap, which lists every key, and the strip comes back while the controls card is open (#134). ?sessions=N (captures) overrides the
+    // count and shows the settled state at once.
+    const forcedSessions = new URLSearchParams(globalThis.location?.search ?? '').has('sessions');
+    if (countSession() > 1) setTimeout(() => this.keyHints.classList.add('sr-keyhints-faded'), forcedSessions ? 0 : HINT_SHOW_MS);
     this.keyHints.querySelector('#sr-chase-btn')?.addEventListener('click', callbacks.onProvokeChase);
     this.keyHints.querySelector('#sr-dbg-btn')?.addEventListener('click', () => this.toggleDebugBar());
 
@@ -349,7 +372,8 @@ export class GameHUD {
 
   public toggleHelp(): void {
     this.helpVisible = !this.helpVisible;
-    this.helpModal.style.display = this.helpVisible ? 'block' : 'none';
+    this.helpModal.style.display = this.helpVisible ? 'block' : 'none';
+    this.keyHints.classList.toggle('sr-keyhints-help', this.helpVisible);
   }
 
   public toggleDebugBar(): void {
@@ -507,7 +531,10 @@ export class GameHUD {
     if (this.lastHeat >= 0 && heat !== this.lastHeat) this.heatFlashUntil = now + 1600;
     this.lastHeat = heat;
     const heatFlash = now < this.heatFlashUntil && Math.floor(now / 160) % 2 === 0;
-    const heatLabel = snap.inOutskirts && heat > 0 ? 'COOLING' : 'HEAT';
+    const cooling = snap.inOutskirts && heat > 0;
+    const heatLabel = cooling ? 'COOLING' : 'HEAT';
+    if (cooling && !this.wasCooling) this.coolingNoteUntil = now + 6000;
+    this.wasCooling = cooling;
     const wp = snap.career.pinnedWaypoint;
     let relBearing: number | null = null;
     let distStr = '';
@@ -524,12 +551,13 @@ export class GameHUD {
       <div class="sr-cmp-row">
         <span class="sr-cardinal"><b>${cardinal}</b>${String(Math.round(deg) % 360).padStart(3, '0')}°</span>
         <span class="sr-district"><span class="sr-chrome" title="${esc(snap.currentDistrict)}">${esc(shortDistrict(snap.currentDistrict))}</span></span>
-        <span class="sr-heat-wrap ${heat >= 3 ? 'sr-heat-hot' : ''} ${heatFlash ? 'sr-heat-flash' : ''}" title="Police heat ${heat}/5"><span class="sr-heat-lbl">${heatLabel}</span>${heatPips}</span>
+        <span class="sr-heat-wrap ${heat >= 3 ? 'sr-heat-hot' : ''} ${heatFlash ? 'sr-heat-flash' : ''}" title="${cooling ? `Police heat ${heat}/5: it cools down while you stay in the Safe Zone` : `Police heat ${heat}/5`}"><span class="sr-heat-lbl">${heatLabel}</span>${heatPips}</span>
         ${snap.inOutskirts ? '<span class="sr-zone sr-zone-safe">SAFE ZONE</span>' : '<span class="sr-zone sr-zone-city">CITY</span>'}
       </div>
       ${this.renderTape(deg, relBearing)}
     `);
     const alerts: string[] = [];
+    if (now < this.coolingNoteUntil) alerts.push('<span class="sr-tag-mint">SAFE ZONE: HEAT COOLS DOWN HERE</span>');
     if (snap.localAgent.masked) alerts.push('<span class="sr-tag-red">MASKED</span>');
     if (snap.career.bustedTimer > 0.2) alerts.push(`<span class="sr-tag-red">BUSTED ${Math.round((snap.career.bustedTimer / 3.5) * 100)}%</span>`);
     setHtml(this.compassAlerts, alerts.join(''));
@@ -919,7 +947,7 @@ export class GameHUD {
       .sr-obj-pay { color: var(--hh-mint); font-weight: 700; margin-left: 4px; }
       .sr-obj-raid { margin-top: 6px; padding: 3px 6px; font: 700 12px/1.2 var(--hh-label); letter-spacing: 0.08em; color: #fff; background: #d6223b; }
       .sr-log { margin-top: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-      .sr-log-item { max-width: 340px; font-size: 13px; line-height: 1.25; padding: 3px 9px 3px 8px; background: rgba(17,10,31,0.8); box-shadow: 3px 3px 0 rgba(5,2,10,0.45); text-shadow: 0 1px 1px rgba(0,0,0,0.6); transition: opacity 0.2s; }
+      .sr-log-item { max-width: 340px; font-size: 13px; line-height: 1.25; padding: 3px 9px 3px 8px; background: rgba(17,10,31,0.92); box-shadow: 3px 3px 0 rgba(5,2,10,0.45); text-shadow: 0 1px 1px rgba(0,0,0,0.6); transition: opacity 0.2s; }
       .sr-log-count { color: #fff; font-weight: 700; }
       .sr-tone-gold { color: #ffe27a; border-left: 4px solid #ffd23f; }
       .sr-tone-alert { color: #ffb3b3; border-left: 4px solid #ff3b3b; }
@@ -956,7 +984,10 @@ export class GameHUD {
       .sr-btn-sm { padding: 4px 7px; font-size: 11px; }
       .sr-btn-gold { background: #ffd23f; color: #1c1030; }
       .sr-keyhints { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; white-space: nowrap; padding: 6px 14px 6px 12px; background: var(--hh-panel); border-left: 5px solid var(--hh-gold); box-shadow: inset 1px 1px 0 rgba(255,255,255,0.12), 4px 4px 0 rgba(5,2,10,0.55); font: 700 12.5px/1 var(--hh-label); letter-spacing: 0.1em; color: #fff; }
-      .sr-keyhints .sr-btn { pointer-events: auto; }
+      .sr-keyhints .sr-btn { pointer-events: auto; }
+      .sr-keyhints { transition: opacity 0.6s, transform 0.6s; }
+      .sr-keyhints.sr-keyhints-faded:not(.sr-keyhints-help) { opacity: 0.8; gap: 0; padding: 5px 10px 5px 8px; font-size: 11.5px; }
+      .sr-keyhints.sr-keyhints-faded:not(.sr-keyhints-help) > :not(.sr-hint-help) { display: none; }
       .sr-hint { display: inline-flex; align-items: center; gap: 3px; text-transform: uppercase; }
       .sr-prompt { position: absolute; bottom: 64px; display: flex; align-items: center; gap: 2px; white-space: nowrap; left: 50%; transform: translateX(-50%); max-width: 560px; text-align: center; background: var(--hh-panel); border-left: 5px solid var(--hh-gold); color: #ffe9a8; padding: 7px 16px; font: 700 13.5px/1.25 var(--hh-label); letter-spacing: 0.03em; transition: opacity 0.15s; box-shadow: 4px 4px 0 rgba(5,2,10,0.55); }
       .sr-prompt kbd { font-size: 13px; min-width: 20px; padding: 2px 5px 3px; margin: 0 7px 0 0; }
@@ -977,6 +1008,7 @@ export class GameHUD {
       .sr-gear { margin-left: auto; display: flex; flex-direction: column; align-items: center; min-width: 34px; padding: 2px 5px 3px; background: var(--hh-void); border: 1px solid rgba(69,214,255,0.5); color: var(--hh-cyan); font: 700 17px/1 var(--hh-label); }
       .sr-gear small { font-size: 11px; letter-spacing: 0.12em; color: #ddd2ea; margin-bottom: 1px; }
       .sr-tag-gold { font: 700 10.5px/1 var(--hh-label); padding: 3px 5px; background: var(--hh-gold); color: #1c1030; letter-spacing: 0.08em; }
+      .sr-tag-mint { font: 700 12px/1 var(--hh-label); padding: 4px 7px; background: var(--hh-mint); color: #062a1c; letter-spacing: 0.08em; box-shadow: 3px 3px 0 rgba(5,2,10,0.5); }
       .sr-tag-red { font: 700 11px/1 var(--hh-label); padding: 3px 6px; background: #e11d48; color: #fff; letter-spacing: 0.1em; box-shadow: 3px 3px 0 rgba(5,2,10,0.5); }
       .sr-bar-row { display: flex; align-items: center; gap: 8px; font: 700 12.5px/1 var(--hh-label); letter-spacing: 0.1em; color: #ddd2ea; margin-top: 4px; }
       .sr-bar-row span { width: 50px; letter-spacing: 0.04em; }
