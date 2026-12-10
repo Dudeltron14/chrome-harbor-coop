@@ -31,6 +31,8 @@ import {
   payImpoundFee,
   hiddenSlotCap,
   stashSplitText,
+  stashInTheOpen,
+  RAID_EXPOSURE_RELIEF,
   raiseExposure,
   lowerExposure,
   EXPOSURE_MAX,
@@ -114,6 +116,8 @@ const SIDEARM_COOLDOWN_SEC = 0.3;
 const SIDEARM_DAMAGE = 38;
 const SIDEARM_RANGE = 90;
 const CHOP_SHOP_COOLDOWN_SEC = 90;
+/** A Hideout Raid (#45) searches the ground and parked cars this close to your hideout */
+const HIDEOUT_RAID_RADIUS = 24;
 /** Metres between parking bays in the precinct impound lot (#44); the lot strip holds about four cars */
 const IMPOUND_BAY_SPACING = 6;
 /** Chop shop is a small side payout: stolen cars are easy to come by. */
@@ -165,7 +169,7 @@ export class GameSimulation {
   private replaceContractUntil = 0;
   private freightJobIdx = 0;
 
-  constructor(roomId = 'harbor-heat-01', wsUrl?: string, city = CITY_CONFIG) {
+  constructor(roomId = 'harbor-heat-01', wsUrl?: string, city = CITY_CONFIG, private readonly careerProfile?: string) {
     this.city = city;
     this.staticColliders = buildSolidColliders(this.city);
     this.shotColliders = [...this.staticColliders, ...buildShotFloorBoxes(this.city)];
@@ -182,7 +186,7 @@ export class GameSimulation {
       wsUrl
     );
 
-    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
+    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex, this.careerProfile);
     this.resetWorld();
   }
 
@@ -222,7 +226,7 @@ export class GameSimulation {
     this.sandbox.reset();
     this.triggeredSecrets.clear();
     this.activeHeist = null;
-    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
+    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex, this.careerProfile);
     this.spawnWorldEntities();
   }
 
@@ -519,7 +523,61 @@ export class GameSimulation {
   }
 
   public hideoutEndDayAndPayRent(): void {
-    advanceWorkDay(this.career, this.city, this.sandbox.pushEvent);
+    // a raid that was coming today lands while you sleep
+    if (this.career.hideoutRaidAtSec !== null) this.runHideoutRaid();
+    advanceWorkDay(this.career, this.city, this.sandbox.pushEvent, this.hideoutRaidRoll);
+  }
+
+  /** Dice for Hideout Raid tip-offs (#45); scenarios swap in a fixed roll */
+  public hideoutRaidRoll: () => number = Math.random;
+
+  /**
+   * Hideout Raid (#45): police search your hideout. They take illicit goods lying there or in your cars parked
+   * there, and stashed dirty cash above the hidden limit. Hidden Storage, and anything on you, is untouched.
+   */
+  private runHideoutRaid(): void {
+    this.career.hideoutRaidAtSec = null;
+    const home = resolveCityPlacementVec3(this.city, 'hideout');
+    const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+    const bays = this.city.garageBays;
+    const homeBay = bays.reduce<(typeof bays)[number] | undefined>(
+      (closest, bay) => !closest || distance(home, bay) < distance(home, closest) ? bay : closest,
+      undefined,
+    );
+    const inRaidArea = (pos: { x: number; z: number }) => {
+      if (distance(pos, home) > HIDEOUT_RAID_RADIUS) return false;
+      if (!homeBay) return true;
+      // The radius can overlap the next bay. Leave shared boundaries out of the raid.
+      const distanceToHomeBay = distance(pos, homeBay);
+      return !bays.some((bay) => bay !== homeBay && distance(pos, bay) <= distanceToHomeBay);
+    };
+    const local = this.getLocalAgent();
+    const took: ItemKind[] = [];
+    const seize = (item: ItemEntity | undefined) => {
+      if (!item || item.consumed || !isIllicit(item.kind)) return false;
+      item.consumed = true;
+      item.holderId = null;
+      item.inVehicleTrunkId = null;
+      took.push(item.kind);
+      return true;
+    };
+    for (const item of this.items) if (!item.holderId && !item.inVehicleTrunkId && inRaidArea(item.pos)) seize(item);
+    for (const v of this.vehicles) {
+      if (v.ownerId !== local.id || v.driverId || !inRaidArea(v.pos)) continue;
+      v.trunkSlots = v.trunkSlots.filter((id) => !seize(this.items.find((i) => i.id === id)));
+    }
+    const cash = stashInTheOpen(this.career);
+    this.career.hideoutDirtyCash -= cash;
+    this.career.exposure = Math.max(0, this.career.exposure - RAID_EXPOSURE_RELIEF);
+    saveCareerToStorage(this.career);
+
+    const names = [...new Set(took)].map((k) => {
+      const n = took.filter((x) => x === k).length;
+      return `${n > 1 ? `${n}× ` : ''}${ITEM_TEMPLATES[k]?.shortLabel ?? k}`;
+    });
+    const lost = [...names, ...(cash > 0 ? [`$${cash.toLocaleString()} dirty from the stash`] : [])];
+    const kept = this.career.hiddenItems.length > 0 || this.career.hideoutDirtyCash > 0 ? ' · Hidden storage untouched' : '';
+    this.sandbox.pushEvent(`HIDEOUT RAIDED · ${lost.length > 0 ? `Seized: ${lost.join(', ')}` : 'They found nothing'}${kept}`, 'alert');
   }
 
   public setPinnedWaypoint(wp: { label: string; x: number; z: number } | null): void {
@@ -666,7 +724,15 @@ export class GameSimulation {
     // Local player spawned inside their sedan at assigned Outskirts Garage Bay
     const playerCar = this.vehicles[0];
     const bay = this.city.garageBays[(this.career.bayIndex - 1) % this.city.garageBays.length];
-    if (bay) {
+    const startId = this.city.initialDrivePlacementId;
+    const placement = startId && this.city.placements[startId];
+    const start = placement ? findPlacement(this.city.sites, placement)?.node : undefined;
+    if (start) {
+      playerCar.pos = { x: start.x, y: start.baseY, z: start.z };
+      playerCar.yaw = start.yaw;
+      playerCar.lastSafePos = { ...playerCar.pos };
+      playerCar.lastSafeYaw = start.yaw;
+    } else if (bay) {
       playerCar.pos = { x: bay.x, y: 0, z: bay.z };
       playerCar.yaw = bay.yaw;
       playerCar.lastSafePos = { ...playerCar.pos };
@@ -1043,7 +1109,8 @@ export class GameSimulation {
     }
 
     // 9. Tick Sandbox Economy (Day Clock, Hideout Benches, AI Fleet, Raids, Heat Cooling)
-    tickCareerEconomy(this.career, this.city, inOutskirts, dt, this.sandbox.pushEvent);
+    tickCareerEconomy(this.career, this.city, inOutskirts, dt, this.sandbox.pushEvent, this.hideoutRaidRoll);
+    if (this.career.hideoutRaidAtSec !== null && this.career.dayTimeSec >= this.career.hideoutRaidAtSec) this.runHideoutRaid();
 
     // 10. Safe Zones, Secrets, Freight/Taxi Drops
     this.checkZonesAndDeliveries(local);

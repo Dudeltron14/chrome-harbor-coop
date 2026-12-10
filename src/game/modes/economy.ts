@@ -3,6 +3,7 @@ import { FREIGHT_JOBS, REAL_ESTATE_TIERS, WORK_WEEK_RENT } from '../data/economy
 import type { CareerEconomyState, CityConfig, ItemKind, UtilityToolId } from '../data/types';
 
 const STORAGE_KEY = 'harbor_heat_save_v1';
+const careerStorageKeys = new WeakMap<CareerEconomyState, string>();
 /** Saves written before the Harbor Heat '86 rename; read once so nobody loses progress. */
 const LEGACY_STORAGE_KEY = 'chrome_harbor_sandbox_v1';
 
@@ -33,6 +34,7 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     exposure: 0,
     exposureRaisedToday: false,
     hiddenItems: [],
+    hideoutRaidAtSec: null,
     heatClearTimer: 0,
     bustedTimer: 0,
     blockedBridgeIds: [],
@@ -44,10 +46,17 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
   };
 }
 
-export function loadCareerFromStorage(bayIndex = 1): CareerEconomyState {
+export function loadCareerFromStorage(bayIndex = 1, profile?: string): CareerEconomyState {
+  const key = profile ? `${STORAGE_KEY}:${profile}` : STORAGE_KEY;
+  const career = readCareerFromStorage(bayIndex, key);
+  careerStorageKeys.set(career, key);
+  return career;
+}
+
+function readCareerFromStorage(bayIndex: number, key: string): CareerEconomyState {
   if (typeof localStorage === 'undefined') return createInitialCareerState(bayIndex);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+    const raw = localStorage.getItem(key) ?? (key === STORAGE_KEY ? localStorage.getItem(LEGACY_STORAGE_KEY) : null);
     if (!raw) return createInitialCareerState(bayIndex);
     const parsed = JSON.parse(raw) as Partial<CareerEconomyState> & { syndicateDebt?: number; ownedVehicleArchetypes?: unknown };
     // Migrate pre-rename saves (Syndicate Debt -> Loan Shark Debt)
@@ -200,7 +209,7 @@ export function takeFromStash(state: CareerEconomyState): { ok: boolean; msg: st
 export function saveCareerToStorage(state: CareerEconomyState): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(careerStorageKeys.get(state) ?? STORAGE_KEY, JSON.stringify(state));
   } catch {
     // ignore quota errors
   }
@@ -225,7 +234,8 @@ export function tickCareerEconomy(
   city: CityConfig,
   inOutskirts: boolean,
   dt: number,
-  pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void
+  pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void,
+  roll: () => number = Math.random
 ): { aiFleetTickPayout: boolean; raidTriggered: boolean } {
   let aiFleetTickPayout = false;
   let raidTriggered = false;
@@ -235,7 +245,7 @@ export function tickCareerEconomy(
   if (!inOutskirts) {
     state.dayTimeSec += dt;
     if (state.dayTimeSec >= state.dayLengthSec) {
-      advanceWorkDay(state, city, pushEvent);
+      advanceWorkDay(state, city, pushEvent, roll);
     }
   }
 
@@ -328,10 +338,23 @@ export function tickCareerEconomy(
   return { aiFleetTickPayout, raidTriggered };
 }
 
+/** Hideout Raid odds per day (#45): 6% per point of Exposure, +30% when the day ends at heat 5 */
+export const RAID_CHANCE_PER_EXPOSURE = 0.06;
+export const RAID_CHANCE_AT_HEAT_5 = 0.3;
+/** A tipped-off raid lands this far into the next day, so there's time to get home and hide things */
+export const RAID_AT_DAY_FRACTION = 0.4;
+/** A raid tells the police what they wanted to know: Exposure drops by this much afterwards */
+export const RAID_EXPOSURE_RELIEF = 3;
+
+export function hideoutRaidChance(state: CareerEconomyState): number {
+  return Math.min(1, state.exposure * RAID_CHANCE_PER_EXPOSURE + (state.heat >= 5 ? RAID_CHANCE_AT_HEAT_5 : 0));
+}
+
 export function advanceWorkDay(
   state: CareerEconomyState,
   city: CityConfig,
-  pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void
+  pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void,
+  roll: () => number = Math.random
 ): void {
   // each front's daily laundering cap starts over
   state.launderedTodayByFront = {};
@@ -390,6 +413,12 @@ export function advanceWorkDay(
   }
   state.dayTimeSec = 0;
   state.dailyRent = WORK_WEEK_RENT[state.day] ?? 18000;
+
+  // Hideout Raid tip-off (#45): the more the police can tie to you, the likelier they come for your hideout
+  if (state.hideoutRaidAtSec === null && roll() < hideoutRaidChance(state)) {
+    state.hideoutRaidAtSec = Math.round(state.dayLengthSec * RAID_AT_DAY_FRACTION);
+    pushEvent('TIP-OFF: police will raid your hideout later today. Hide what you can, and keep the stash under the hidden limit.', 'alert');
+  }
   saveCareerToStorage(state);
   pushEvent(`WEEK ${state.week} · DAY ${state.day}/5 BEGINS — Next Clean Rent: $${state.dailyRent.toLocaleString()}`, 'gold');
 }

@@ -567,6 +567,28 @@ function createCityExitBridgeMesh(br: BridgeDef): { group: THREE.Group; handle: 
   return { group, handle: { statusBarMat, barricadeGroup } };
 }
 
+function addHeightfield(root: THREE.Group, field: NonNullable<CityConfig['terrain']>): void {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let row = 0; row < field.rows; row++) {
+    for (let column = 0; column < field.columns; column++) {
+      const cell = row * field.columns + column;
+      positions.push(field.minX + column * field.cellSize, field.heights[cell], field.minZ + row * field.cellSize);
+      if (row + 1 < field.rows && column + 1 < field.columns) {
+        const below = cell + field.columns;
+        indices.push(cell, below, cell + 1, cell + 1, below, below + 1);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const ground = new THREE.Mesh(geometry, flatMat(0x9a9992, 0.94, 0.02));
+  ground.receiveShadow = true;
+  root.add(ground);
+}
+
 export function buildCityScene(city: CityConfig): BuiltCityScene {
   const root = new THREE.Group();
   const secretBeacons: THREE.Mesh[] = [];
@@ -574,25 +596,27 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
 
   const fullW = city.worldHalfX * 2 + 40;
 
-  // 1. TWO-ZONE GROUND SLABS separated cleanly by the Harbor Canal (z in [canalMinZ, canalMaxZ])
-  const cityDepth = city.canalMinZ - (-city.worldHalfZ - 20);
-  const cityGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, cityDepth), flatMat(0x9a9992, 0.94, 0.02));
-  cityGround.position.set(0, -1.2, -city.worldHalfZ - 20 + cityDepth * 0.5);
-  cityGround.receiveShadow = true;
-  root.add(cityGround);
+  if (city.terrain) {
+    addHeightfield(root, city.terrain);
+  } else {
+    const cityDepth = city.canalMinZ - (-city.worldHalfZ - 20);
+    const cityGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, cityDepth), flatMat(0x9a9992, 0.94, 0.02));
+    cityGround.position.set(0, -1.2, -city.worldHalfZ - 20 + cityDepth * 0.5);
+    cityGround.receiveShadow = true;
 
-  const outskirtsDepth = city.worldHalfZ + 20 - city.canalMaxZ;
-  const outskirtsGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, outskirtsDepth), flatMat(0xb2a996, 0.95, 0.02));
-  outskirtsGround.position.set(0, -1.2, city.canalMaxZ + outskirtsDepth * 0.5);
-  outskirtsGround.receiveShadow = true;
-  root.add(outskirtsGround);
+    const outskirtsDepth = city.worldHalfZ + 20 - city.canalMaxZ;
+    const outskirtsGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, outskirtsDepth), flatMat(0xb2a996, 0.95, 0.02));
+    outskirtsGround.position.set(0, -1.2, city.canalMaxZ + outskirtsDepth * 0.5);
+    outskirtsGround.receiveShadow = true;
+    root.add(cityGround, outskirtsGround);
+  }
 
   // Harbor Canal Blue Water Plane (strictly tucked inside perimeter seawalls)
   const canalWater = new THREE.Mesh(
-    new THREE.BoxGeometry(city.worldHalfX * 2, 0.6, city.canalMaxZ - city.canalMinZ + 4),
+    new THREE.BoxGeometry(city.worldHalfX * 2, 0.6, city.terrain ? city.worldHalfZ * 2 : city.canalMaxZ - city.canalMinZ + 4),
     new THREE.MeshStandardMaterial({ color: 0x0b2a4a, roughness: 0.18, metalness: 0.6, emissive: 0x0a3a66, emissiveIntensity: 0.55 })
   );
-  canalWater.position.set(0, city.waterY - 0.3, (city.canalMinZ + city.canalMaxZ) * 0.5);
+  canalWater.position.set(0, city.waterY - 0.3, city.terrain ? 0 : (city.canalMinZ + city.canalMaxZ) * 0.5);
   root.add(canalWater);
 
   // Canal Landing Apron stripe on South Outskirts Shore opposite Secret Canal Stunt Crossing (x=62, z=104..116)
@@ -683,6 +707,32 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   // 3. Street Gantries
   for (const g of city.gantries) {
     root.add(createStreetGantryMesh(g));
+  }
+
+  for (const sign of city.wayfindingSigns ?? []) {
+    const texture = createSignTexture(sign.label, sign.sublabel, sign.color);
+    if (!texture) continue;
+    const faceHeight = sign.width / 3.4;
+    const group = new THREE.Group();
+    group.position.set(sign.pos.x, sign.baseY, sign.pos.z);
+    group.rotation.y = sign.yaw;
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(sign.width, faceHeight),
+      new THREE.MeshBasicMaterial({ map: texture }),
+    );
+    board.position.y = sign.pos.y - sign.baseY;
+    const backing = new THREE.Mesh(new THREE.PlaneGeometry(sign.width, faceHeight), flatMat(0x465056, 0.7));
+    backing.position.set(0, board.position.y, -0.025);
+    backing.rotation.y = Math.PI;
+    group.add(board, backing);
+    const postHeight = board.position.y - faceHeight * 0.25;
+    const steel = flatMat(0x465056, 0.7);
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, postHeight, 0.11), steel);
+      post.position.set(side * sign.width * 0.37, postHeight / 2, -0.09);
+      group.add(post);
+    }
+    root.add(group);
   }
 
   // 4. Buildings (solid towers + 5 hollow walkable Hero Interiors)

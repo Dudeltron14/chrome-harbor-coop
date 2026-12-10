@@ -1,4 +1,5 @@
 import type { BuildingDef, CityConfig, RampDef, Vec3 } from '../data/types';
+import { sampleHeightfield } from '../data/terrain';
 
 export interface SurfaceHit {
   y: number;
@@ -125,10 +126,11 @@ export function sampleRampSurface(ramp: RampDef, x: number, z: number): { y: num
  * Properly returns harbor water elevation when over the canal off-bridge.
  */
 export function querySupportSurface(city: CityConfig, x: number, z: number, currentY: number): SurfaceHit {
-  const overWater = isOverCanalWater(city, x, z);
+  const ground = city.terrain && sampleHeightfield(city.terrain, x, z);
+  const overWater = city.terrain ? !ground || ground.y < city.waterY : isOverCanalWater(city, x, z);
   let best: SurfaceHit = {
-    y: overWater ? city.waterY : 0,
-    normal: { x: 0, y: 1, z: 0 },
+    y: overWater ? city.waterY : (ground?.y ?? 0),
+    normal: overWater ? { x: 0, y: 1, z: 0 } : (ground?.normal ?? { x: 0, y: 1, z: 0 }),
     surfaceId: overWater ? 'canal_water' : 'ground',
     isRamp: false,
     isWater: overWater,
