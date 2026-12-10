@@ -260,6 +260,7 @@ export interface RoadGraphNode {
 }
 
 export interface CityConfig {
+  terrain?: import('./terrain').Heightfield;
   sites: import('./sites').Site[];
   placements: Record<string, import('./placements').Placement>;
   name: string;
