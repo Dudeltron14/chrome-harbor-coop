@@ -632,7 +632,10 @@ export class GameHUD {
     const foot: string[] = [`<span>RENT $${snap.career.dailyRent.toLocaleString()}/DAY</span>`];
     // what's safe from robbery and busts, under the cash you're carrying
     const safe = [`<span class="sr-safe-clean">BANK $${snap.career.bankCash.toLocaleString()}</span>`];
-    if (snap.career.hideoutDirtyCash > 0) safe.push(`<span class="sr-safe-dirty">STASH $${snap.career.hideoutDirtyCash.toLocaleString()}</span>`);
+    // only the hidden part of the stash is safe from a raid (#45); the rest gets its own warning row below
+    const openStash = stashInTheOpen(snap.career);
+    const hiddenStash = snap.career.hideoutDirtyCash - openStash;
+    if (hiddenStash > 0) safe.push(`<span class="sr-safe-dirty">STASH $${hiddenStash.toLocaleString()}</span>`);
     if (debt > 0) foot.push(`<span class="sr-debt">OWED $${debt.toLocaleString()}</span>`);
     // Exposure only shows once the police have something on you (#45)
     const exposure = snap.career.exposure;
@@ -640,6 +643,10 @@ export class GameHUD {
       exposure > 0
         ? `<div class="sr-exposure ${exposure >= 6 ? 'sr-exposure-high' : ''}" title="Exposure: how much the police can tie crimes to you. Drops with quiet days and legit work."><span>EXPOSURE</span><b>${exposure}/${EXPOSURE_MAX}</b></div>`
         : '';
+    const raidRow = [
+      snap.career.hideoutRaidAtSec !== null ? `<div class="sr-exposure sr-exposure-high" title="Police were tipped off: they raid your hideout later today"><span>RAID TODAY</span><b>HIDE IT</b></div>` : '',
+      openStash > 0 ? `<div class="sr-exposure" title="Stashed dirty cash above the hidden limit: a raid can take it"><span>STASH IN THE OPEN</span><b>$${openStash.toLocaleString()}</b></div>` : '',
+    ].join('');
     if (snap.peerCount > 1) foot.push(`<span>${snap.peerCount} CREW</span>`);
     setHtml(fundsEl, `
       <div class="sr-lcd">
@@ -652,6 +659,7 @@ export class GameHUD {
       ${paused ? '<div class="sr-clk-stop" title="The work-day clock only runs in the City">CLOCK STOPPED · SAFE ZONE</div>' : ''}
       <div class="sr-fund-foot">${foot.join('')}</div>
       ${exposureRow}
+      ${raidRow}
     `);
 
     if (snap.contextPrompt) {

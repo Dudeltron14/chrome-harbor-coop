@@ -480,6 +480,8 @@ export interface CareerEconomyState {
   exposureRaisedToday: boolean;
   /** Illicit items in the hideout's Hidden Storage (#45); saved, since world items aren't */
   hiddenItems: { kind: ItemKind; value: number }[];
+  /** A tipped-off Hideout Raid lands when the day clock reaches this (#45); null when none is coming */
+  hideoutRaidAtSec: number | null;
   heatClearTimer: number;
   bustedTimer: number;
   blockedBridgeIds: string[];

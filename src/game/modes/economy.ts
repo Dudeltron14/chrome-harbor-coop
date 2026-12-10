@@ -33,6 +33,7 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     exposure: 0,
     exposureRaisedToday: false,
     hiddenItems: [],
+    hideoutRaidAtSec: null,
     heatClearTimer: 0,
     bustedTimer: 0,
     blockedBridgeIds: [],
@@ -225,7 +226,8 @@ export function tickCareerEconomy(
   city: CityConfig,
   inOutskirts: boolean,
   dt: number,
-  pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void
+  pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void,
+  roll: () => number = Math.random
 ): { aiFleetTickPayout: boolean; raidTriggered: boolean } {
   let aiFleetTickPayout = false;
   let raidTriggered = false;
@@ -235,7 +237,7 @@ export function tickCareerEconomy(
   if (!inOutskirts) {
     state.dayTimeSec += dt;
     if (state.dayTimeSec >= state.dayLengthSec) {
-      advanceWorkDay(state, city, pushEvent);
+      advanceWorkDay(state, city, pushEvent, roll);
     }
   }
 
@@ -328,10 +330,23 @@ export function tickCareerEconomy(
   return { aiFleetTickPayout, raidTriggered };
 }
 
+/** Hideout Raid odds per day (#45): 6% per point of Exposure, +30% when the day ends at heat 5 */
+export const RAID_CHANCE_PER_EXPOSURE = 0.06;
+export const RAID_CHANCE_AT_HEAT_5 = 0.3;
+/** A tipped-off raid lands this far into the next day, so there's time to get home and hide things */
+export const RAID_AT_DAY_FRACTION = 0.4;
+/** A raid tells the police what they wanted to know: Exposure drops by this much afterwards */
+export const RAID_EXPOSURE_RELIEF = 3;
+
+export function hideoutRaidChance(state: CareerEconomyState): number {
+  return Math.min(1, state.exposure * RAID_CHANCE_PER_EXPOSURE + (state.heat >= 5 ? RAID_CHANCE_AT_HEAT_5 : 0));
+}
+
 export function advanceWorkDay(
   state: CareerEconomyState,
   city: CityConfig,
-  pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void
+  pushEvent: (text: string, tone?: 'info' | 'gold' | 'alert' | 'success') => void,
+  roll: () => number = Math.random
 ): void {
   // each front's daily laundering cap starts over
   state.launderedTodayByFront = {};
@@ -390,6 +405,12 @@ export function advanceWorkDay(
   }
   state.dayTimeSec = 0;
   state.dailyRent = WORK_WEEK_RENT[state.day] ?? 18000;
+
+  // Hideout Raid tip-off (#45): the more the police can tie to you, the likelier they come for your hideout
+  if (state.hideoutRaidAtSec === null && roll() < hideoutRaidChance(state)) {
+    state.hideoutRaidAtSec = Math.round(state.dayLengthSec * RAID_AT_DAY_FRACTION);
+    pushEvent('TIP-OFF: police will raid your hideout later today. Hide what you can, and keep the stash under the hidden limit.', 'alert');
+  }
   saveCareerToStorage(state);
   pushEvent(`WEEK ${state.week} · DAY ${state.day}/5 BEGINS — Next Clean Rent: $${state.dailyRent.toLocaleString()}`, 'gold');
 }
