@@ -29,7 +29,8 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       !github.event.pull_request.draft
     runs-on: [self-hosted, noah-review]
-    timeout-minutes: 60
+    # up to 24 h of waiting out a Claude usage limit (retries every 30 min), plus the review itself
+    timeout-minutes: 1500
     steps:
       - name: Review as Noah (local script on the runner)
         shell: pwsh
