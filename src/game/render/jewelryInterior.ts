@@ -226,9 +226,9 @@ export function dressJewelryExchange(group: THREE.Group): void {
   box(dumpster, 3.25, 0.12, 1.65, 8, 1.56, -15);
   box(std(0x1f5a3d, 0.6), 3.3, 0.08, 1.7, 8, 1.66, -15.05);
   for (const dx of [-1.3, 1.3]) box(std(0x1a1a1a, 0.8), 0.25, 0.25, 0.25, 8 + dx, 0.12, -14.3);
-  for (const [x, z, top] of [[14.6, -7.8, 4], [22.0, -4.2, 4], [14.4, 11.2, 8.15], [21.8, 8.6, 8.15]] as const) box(steel, 0.18, top, 0.18, x, top / 2, z);
-  for (const z of [-7.8, -4.2]) box(steel, 8, 0.2, 0.15, 18.1, 3.9, z);
-  for (const z of [8.6, 11.2]) box(steel, 8, 0.2, 0.15, 18, 8.05, z);
+  for (const [x, z, top] of [[14.6, -7.8, 4], [19.3, -4.2, 4], [14.4, 11.2, 8.15], [19.3, 8.6, 8.15]] as const) box(steel, 0.18, top, 0.18, x, top / 2, z);
+  for (const z of [-7.8, -4.2]) box(steel, 5.2, 0.2, 0.15, 16.8, 3.9, z);
+  for (const z of [8.6, 11.2]) box(steel, 5.4, 0.2, 0.15, 16.7, 8.05, z);
   for (const z of [-7, 9.8]) box(steel, 0.15, 0.2, 1.6, 14.2, z < 0 ? 3.9 : 8.05, z);
   placard('FIRE ESCAPE', 'ROOF ACCESS', 2.8, 14.12, 2.4, 6, Math.PI / 2, '#20282a');
   for (const z of [-8, 4]) {
@@ -244,24 +244,24 @@ export function dressJewelryExchange(group: THREE.Group): void {
   sign('HARBOR GEM EXCHANGE', 'FINE JEWELRY  ·  EST. 1961', 9, 1.35, 0, 6.6, 11.36, 0);
   for (const dy of [-0.78, 0.78]) box(neonGold, 9.3, 0.08, 0.08, 0, 6.6 + dy, 11.46);
   // the fire escape hangs on one steel frame bolted to the east wall: outer columns, girts and cross braces
-  for (const z of [-7.8, 11.2]) box(steel, 0.2, 8.15, 0.2, 22.05, 8.15 / 2, z);
-  for (const y of [4.1, 8.1]) box(steel, 0.14, 0.2, 19.2, 22.05, y, 1.7);
+  for (const z of [-7.8, 11.2]) box(steel, 0.2, 8.15, 0.2, 19.45, 8.15 / 2, z);
+  for (const y of [4.1, 8.1]) box(steel, 0.14, 0.2, 19.2, 19.45, y, 1.7);
   // short knee braces where the girts meet the columns: a rigid frame without bracing across the whole face
   for (const z of [-7.8, 11.2]) for (const y of [4.1, 8.1]) for (const dir of [-1, 1]) {
     if ((z === -7.8 && dir < 0) || (z === 11.2 && dir > 0)) continue;
-    const knee = box(steel, 0.08, 0.1, 1.6, 22.06, y - 0.55, z + dir * 0.55);
+    const knee = box(steel, 0.08, 0.1, 1.6, 19.46, y - 0.55, z + dir * 0.55);
     knee.rotation.x = dir * Math.PI / 4;
   }
   for (const [y, z] of [[4.1, -7.8], [8.1, 11.2], [8.1, -7.8], [4.1, 11.2]] as const) {
     box(steel, 0.5, 0.5, 0.06, 14.16, y, z);
     for (const dy of [-0.15, 0.15]) box(steel, 0.08, 0.08, 0.04, 14.2, y + dy, z + 0.15);
   }
-  for (const [y, z] of [[1.6, 7], [3.0, 1.5], [3.9, -6], [5.6, -1], [7.2, 5], [8.1, 9.8]] as const) box(steel, 7.6, 0.14, 0.14, 18, y, z);
+  for (const [y, z] of [[1.6, 7], [3.0, 1.5], [3.9, -6], [5.6, -1], [7.2, 5], [8.1, 9.8]] as const) box(steel, 5, 0.14, 0.14, 16.7, y, z);
   // lamps on the fire escape so the climb reads after dark
-  box(steel, 0.4, 0.2, 0.3, 21.6, 6.6, -7.6);
-  light(0xffe6b0, 5, 9, 20, 6.3, -6);
-  box(steel, 0.4, 0.2, 0.3, 21.6, 10.6, 11);
-  light(0xffe6b0, 5, 9, 18, 10.3, 9.5);
+  box(steel, 0.4, 0.2, 0.3, 19.1, 6.6, -7.6);
+  light(0xffe6b0, 5, 9, 16.8, 6.3, -6);
+  box(steel, 0.4, 0.2, 0.3, 19.1, 10.6, 11);
+  light(0xffe6b0, 5, 9, 16.5, 10.3, 9.5);
   const bayPaint = std(0xe0b429, 0.7);
   for (const z of [-17.7, -14.3]) box(bayPaint, 6.6, 0.012, 0.14, 0, 0.06, z);
   for (const x of [-3.3, 3.3]) box(bayPaint, 0.14, 0.012, 3.54, x, 0.06, -16);
