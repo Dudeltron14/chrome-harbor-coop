@@ -43,8 +43,8 @@
    - **Start with `npm run work:start -- <issue>`** (add `--fix` for a bug, `--worktree <dir>` to keep your current checkout). It refuses an issue someone else holds, then assigns it to you, branches from `main` and opens a **draft** PR that `Closes #<issue>`. Don't create branches or PRs for issues by hand.
    - **A draft means "in progress".** Push to it as often as you like. Nobody reviews, approves, merges or pushes to someone else's draft.
    - **Ready means the developer is happy, not just that checks pass.** When the gates pass (and the blind review, rule 7), show the result to your developer and leave the PR a draft. Mark it ready only once the developer has seen the result and approved it, or moved on to other work without asking for tweaks. If they ask for tweaks, make them and show them again. If the conversation ends without a reply, it stays a draft. Never ask "is it ready?"; just report the result.
-   - **Mark it ready with `npm run work:ready`, never `gh pr ready`.** It checks the branch is pushed and up to date with `main`, the template is complete, and the four gates pass. Then it marks the PR ready and requests the reviewer. Reviewers are requested only at this point, never on a draft.
-   - **Reviewing:** review only PRs marked ready. Playtest, approve, then merge (squash). If GitHub says it is behind `main`, update the branch first and approve after CI passes.
+   - **Mark it ready with `npm run work:ready`, never `gh pr ready`.** It checks the branch is pushed and up to date with `main`, the template is complete, and the four gates pass. Then it marks the PR ready, turns on **auto-merge (squash)** and requests the reviewer. Reviewers are requested only at this point, never on a draft.
+   - **The author lands their own PR; reviewers approve, never merge.** Review only PRs marked ready: playtest, then approve or request changes. Don't merge someone else's PR: auto-merge lands it once it is approved and CI passes. After requested changes, the author fixes them and re-requests review (auto-merge stays on). If GitHub says the PR is behind `main`, the author merges `main` in, and it lands after CI passes again.
    - **The board updates itself.** A GitHub Action moves cards when issues and PRs change: Backlog → Claimed → In Progress (draft) → In Review (ready) → Done (merged). Don't edit the board by hand.
    - **Release what you aren't doing:** `npm run work:release -- <issue>`, and close its draft PR if you won't come back to it.
    - **No scope growth on a PR.** Follow-ups, polish nits and the next issue go on a new branch. If a PR passes ~400 changed lines or spans two issues, split it.
@@ -123,7 +123,7 @@ src/
 These rules override generic agent skills (e.g. `domain-modeling`, `grill-with-docs`) that default to a `docs/adr/NNNN-slug.md` layout.
 
 - **ADRs live in ONE file:** `docs/DESIGN_DECISIONS.md`. Do **not** create a `docs/adr/` directory or per-decision ADR files.
-- **Numbering:** Append new decisions at the end as `## ADR-0NN: <Title>`, incrementing from the highest existing number (next is **ADR-020**). Never renumber existing ADRs.
+- **Numbering:** Append new decisions at the end as `## ADR-0NN: <Title>`, incrementing from the highest existing number (next is **ADR-021**). Never renumber existing ADRs.
 - **Format:** Match existing entries — `- **Status:**` (`Proposed` until the crew agrees, then `Locked`), `- **Decision:**`, and `- **Rationale:**`; add `- **Considered Options:**` only when rejected alternatives are worth remembering. Separate entries with `---`.
 - **Changing a Locked ADR:** Do not delete or silently rewrite it. Add a new ADR that supersedes it, and mark the old one `- **Status:** Superseded by ADR-0NN`.
 - **Glossary:** Domain terms (e.g. Clean vs. Dirty Cash, Front Shop, Hideout Bay, Gantry, Dead-Drop) go in a single root `GLOSSARY.md`, created lazily when the first term is resolved. Definitions only — no implementation details.
