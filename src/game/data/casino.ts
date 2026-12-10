@@ -71,6 +71,9 @@ const props: PropDef[] = [
   ...[[1, -3.5], [1, 3.5], [6, -3.5]].map(([lx, lz]) => solid(`blackjack_${lx}_${lz}`, 'counter', lx, lz, 2.6, 1.3, 0.9, 0x1f5a3c)),
   solid('craps', 'counter', 6, 3.5, 3.4, 1.6, 0.95, 0x1f5a3c),
   solid('roulette', 'counter', -2.5, 0.2, 1.6, 1.6, 0.95, 0x2a1a14),
+  solid('roulette_2', 'counter', -3, -5.5, 1.6, 1.6, 0.95, 0x2a1a14),
+  ...[-1.8, 1.8].map((lz) => solid(`poker_${lz}`, 'counter', 11.5, lz, 2.6, 1.3, 0.9, 0x1f5a3c)),
+  solid('slots_stair', 'partition', 1, 6.5, 4, 0.9, 1.9, 0x6b2a4e),
   ...[-5.5, 5.5].map((lz) => solid(`slots_${lz}`, 'partition', 11.5, lz, 4, 0.9, 1.9, 0x6b2a4e)),
   solid('hotel_desk', 'counter', 14.5, -9.6, 3.6, 1, 1.1, 0x5a3f2e),
   solid('under_stair', 'partition', 0.3, STAIR_Z, 5.6, 2.4, 1.9, 0x7a5266),
@@ -100,6 +103,9 @@ const props: PropDef[] = [
   solid('rail_stair_landing', 'railing', -21.75, 9.9, 6.5, 0.15, 1.1, 0x4b5153, UPPER),
   solid('rail_stair_walk', 'railing', -21, -8.5, 8, 0.15, 1.1, 0x4b5153, H),
   solid('yard_dumpster', 'dumpster', -9, -14.5, 3.2, 1.6, 1.5, 0x3d6f8f),
+  // the service yard's chain-link fence: north and west sides, open to the east where vans drive in
+  solid('yard_fence_n', 'railing', -12.5, -25, 19, 0.12, 2.2, 0x8a9396),
+  solid('yard_fence_w', 'railing', -22, -18, 0.12, 14, 2.2, 0x8a9396),
 ];
 
 const deck = (id: string, label: string, lx0: number, lx1: number, lz0: number, lz1: number, topY: number,
@@ -172,9 +178,11 @@ const site: Site = {
     camera_floor: node(16.4, -10.4, -Math.PI * 0.75, 3.6),
     camera_cage_door: node(-5.6, -10.4, -Math.PI * 0.25, 3.2),
     camera_count: node(-16.4, -10.4, Math.PI * 0.25, 3.2),
-    camera_vault_door: node(-11.8, 0.6, -Math.PI * 0.5, 3.2),
+    camera_vault_door: node(-12.6, 0.5, -Math.PI * 0.5, 3.4),
     camera_vault: node(-16.4, 10.4, Math.PI * 0.75, 3.2),
     camera_side_door: node(16.4, 10.4, Math.PI * 0.75, 3.6),
+    camera_front: node(18.4, -4.6, -Math.PI * 0.2, 3.9),
+    camera_service: node(-11.6, -11.4, Math.PI * 0.8, 3.4),
   },
 };
 
@@ -183,7 +191,8 @@ export function addCasino(city: CityConfig): CityConfig {
   return {
     ...city,
     // the casino takes over the Pierlight Ballroom's lot
-    buildings: [...city.buildings.filter(({ id }) => id !== 'tideline_ballroom'), building],
+    // in the ballroom's place in the list, so the street layout around the rest of the boardwalk stays as it was
+    buildings: city.buildings.map((b) => (b.id === 'tideline_ballroom' ? building : b)),
     sites: [...city.sites.filter(({ id }) => id !== 'tideline_ballroom'), site],
     placements: {
       ...city.placements,
@@ -196,9 +205,6 @@ export function addCasino(city: CityConfig): CityConfig {
     decks: [...city.decks, ...decks],
     ramps: [...city.ramps, ...ramps],
     pillars: [...city.pillars, ...pillars],
-    wayfindingSigns: [...(city.wayfindingSigns ?? []),
-      { label: 'FIRE STAIR', sublabel: 'ROOF ACCESS', pos: { ...at(-21.5, -12.2), y: 2.7 }, baseY: 0, width: 3.2, yaw: Math.PI, color: '#4b5153' },
-    ],
     gpsExits: {
       ...city.gpsExits,
       ...Object.fromEntries(decks.filter(({ topY }) => topY > UPPER).map(({ id }) => [id, { roadNodeId: YARD_ROAD, via: descend }])),
