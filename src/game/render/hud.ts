@@ -926,7 +926,7 @@ export class GameHUD {
       .sr-cash-clean { color: var(--hh-mint); } .sr-cash-dirty { color: var(--hh-gold); }
       .sr-fund-foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; font: 700 11px/1 var(--hh-label); letter-spacing: 0.08em; color: #e2d6f0; white-space: nowrap; }
       .sr-debt { color: #ff6b8a; }
-      .sr-exposure { display: flex; justify-content: space-between; margin-top: 4px; font: 700 11px/1 var(--hh-label); letter-spacing: 0.08em; color: #ffb86b; } .sr-exposure-high { color: #ff6b6b; }
+      .sr-exposure { display: flex; justify-content: space-between; margin-top: 5px; padding: 4px 4px 0; border-top: 1px solid rgba(255,255,255,0.12); font: 700 11px/1 var(--hh-label); letter-spacing: 0.08em; color: #ffb86b; } .sr-exposure-high { color: #fff1e6; background: rgba(255,112,48,0.32); border-top-color: #ff7a3d; padding-bottom: 3px; }
       .sr-mode-row, .sr-action-row { display: flex; gap: 5px; flex-wrap: wrap; }
       .sr-btn { background: #2d2246; color: #f3e8ff; border: 1px solid #05020a; border-radius: 0; padding: 5px 8px; font: 700 11.5px/1.1 var(--hh-label); letter-spacing: 0.05em; cursor: pointer; box-shadow: inset 1px 1px 0 rgba(255,255,255,0.18), inset -1px -1px 0 rgba(0,0,0,0.5); }
       .sr-btn:hover { background: #4a3672; }
