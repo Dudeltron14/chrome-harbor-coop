@@ -38,6 +38,7 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     activeFreightJob: null,
     pinnedWaypoint: null,
     bayIndex,
+    impoundedVehicleIds: [],
   };
 }
 
@@ -105,11 +106,12 @@ export function chargeFine(state: CareerEconomyState, amount: number): { paid: n
 /** Impound fee (#44): pay it in clean cash at the precinct counter to get a busted car back */
 export const IMPOUND_FEE = 500;
 
-export function payImpoundFee(state: CareerEconomyState, label: string): { ok: boolean; msg: string } {
+export function payImpoundFee(state: CareerEconomyState, car: { id: string; label: string }): { ok: boolean; msg: string } {
   const from = payClean(state, IMPOUND_FEE);
   if (!from) return { ok: false, msg: `The impound fee is $${IMPOUND_FEE.toLocaleString()} Clean. Your Bank and Wallet can't cover it.` };
+  state.impoundedVehicleIds = state.impoundedVehicleIds.filter((id) => id !== car.id);
   saveCareerToStorage(state);
-  return { ok: true, msg: `Paid the $${IMPOUND_FEE.toLocaleString()} impound fee (${from}). ${label} is released: it's in the lot beside the precinct.` };
+  return { ok: true, msg: `Paid the $${IMPOUND_FEE.toLocaleString()} impound fee (${from}). ${car.label} is released: it's in the lot beside the precinct.` };
 }
 
 export const BANK_WITHDRAWAL = 1000;

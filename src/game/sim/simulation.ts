@@ -710,6 +710,20 @@ export class GameSimulation {
       this.spawnAiFleetVan();
     }
 
+    // Cars still in the impound lot when the game was saved wait there again (#82). Ids that no longer
+    // spawn (e.g. a dev cheat car) are dropped, so the save never holds a car you can't get back.
+    this.career.impoundedVehicleIds = this.career.impoundedVehicleIds.filter((id) => {
+      const car = this.vehicles.find((v) => v.id === id && v.ownerId === LOCAL_AGENT_ID);
+      if (!car || !this.city.placements.impound_lot) return false;
+      if (localAgent.vehicleId === car.id) {
+        // you start the session on foot at your bay instead of in a car that's still at the precinct
+        localAgent.vehicleId = null;
+        car.driverId = null;
+      }
+      this.parkInImpoundLot(car);
+      return true;
+    });
+
     // Starter Physical Item: 9mm Street Sidearm (starter $5k Dirty Cash lives in the wallet only — no duplicate cash item)
     const pistol = createItem('sidearm', localAgent.pos);
     this.items.push(pistol);
@@ -1336,7 +1350,7 @@ export class GameSimulation {
     // 6e. Precinct front desk: pay the impound fee to release a busted car (#44)
     const held = this.impoundedCarAtCounter(local);
     if (held) {
-      const res = payImpoundFee(this.career, held.label);
+      const res = payImpoundFee(this.career, held);
       if (res.ok) held.impounded = false;
       this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'alert');
       return;
@@ -1474,14 +1488,8 @@ export class GameSimulation {
       lv.trunkOpen = false;
       local.vehicleId = null;
       if (lv.isPersonalOwned && lv.ownerId === local.id) {
-        // take the first bay along the strip that no car is standing in (impounded, or released but not yet collected)
-        const lot = resolveCityPlacementVec3(this.city, 'impound_lot');
-        const bayZ = (bay: number) => lot.z + bay * IMPOUND_BAY_SPACING;
-        let bay = 0;
-        while (this.vehicles.some((v) => v !== lv && Math.hypot(v.pos.x - lot.x, v.pos.z - bayZ(bay)) < IMPOUND_BAY_SPACING / 2)) bay++;
-        lv.pos = { x: lot.x, y: lot.y, z: bayZ(bay) };
-        lv.yaw = findPlacement(this.city.sites, this.city.placements.impound_lot)?.node.yaw ?? 0;
-        lv.impounded = true;
+        this.parkInImpoundLot(lv);
+        if (!this.career.impoundedVehicleIds.includes(lv.id)) this.career.impoundedVehicleIds.push(lv.id);
         impounded = lv;
       }
       local.pos = resolveCityPlacementVec3(this.city, 'impound_counter');
@@ -1713,6 +1721,17 @@ export class GameSimulation {
     const mine = (it: ItemEntity) => this.vehicles.some((v) => v.id === it.inVehicleTrunkId && v.ownerId === local.id);
     if (!this.items.some((it) => this.isJobPalletInVan(it, dropoff.id) && mine(it))) return null;
     return 'The pallet is still in your van · drive it onto the dock, or carry it here from the rear doors [E]';
+  }
+
+  /** Park a car in the first impound bay no other car is standing in (impounded, or released but not yet collected) */
+  private parkInImpoundLot(car: VehicleState): void {
+    const lot = resolveCityPlacementVec3(this.city, 'impound_lot');
+    const bayZ = (bay: number) => lot.z + bay * IMPOUND_BAY_SPACING;
+    let bay = 0;
+    while (this.vehicles.some((v) => v !== car && Math.hypot(v.pos.x - lot.x, v.pos.z - bayZ(bay)) < IMPOUND_BAY_SPACING / 2)) bay++;
+    car.pos = { x: lot.x, y: lot.y, z: bayZ(bay) };
+    car.yaw = findPlacement(this.city.sites, this.city.placements.impound_lot)?.node.yaw ?? 0;
+    car.impounded = true;
   }
 
   /** On foot at the precinct front desk while one of your cars is in the impound lot */

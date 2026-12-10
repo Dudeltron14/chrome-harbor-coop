@@ -25,7 +25,7 @@ import { createPostFx, createSkyDome, createTimeOfDayLighting } from './render/a
 import { gameHours } from './modes/economy';
 import { createEmptyPlayerInput } from './sim/botAI';
 import { GameSimulation } from './sim/simulation';
-import { buildBridgeBarricadeColliders, querySupportSurface, type SolidBox } from './sim/math';
+import { createCameraCollisionWorld } from './render/cameraCollision';
 import { AgentHarness } from './harness/agentHarness';
 import { runCommand, type CommandResponse, type HarnessCommand } from './harness/commands';
 import { PoseInterpolator } from './render/poseInterpolation';
@@ -129,21 +129,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   // 4. Camera Rig & Diegetic HUD
   const cameraRig = new CameraRig((container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight));
   const postFx = createPostFx(renderer, scene, cameraRig.camera);
-  let camBarricadeKey = '';
-  let camColliders: SolidBox[] = sim.staticColliders;
-  cameraRig.setCollisionWorld({
-    getColliders: () => {
-      const key = sim.career.blockedBridgeIds.join('|');
-      if (key !== camBarricadeKey) {
-        camBarricadeKey = key;
-        const barricades = buildBridgeBarricadeColliders(sim.city, sim.career.blockedBridgeIds);
-        camColliders = barricades.length > 0 ? [...sim.staticColliders, ...barricades] : sim.staticColliders;
-      }
-      return camColliders;
-    },
-    getVehicles: () => sim.vehicles,
-    groundAt: (x, z, y) => querySupportSurface(sim.city, x, z, y).y,
-  });
+  cameraRig.setCollisionWorld(createCameraCollisionWorld(sim.city, sim.staticColliders, () => sim.vehicles, () => sim.career.blockedBridgeIds));
   const hud = new GameHUD(
     container,
     sim.city,

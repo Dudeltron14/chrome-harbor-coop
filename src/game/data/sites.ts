@@ -134,6 +134,8 @@ export const SITES: Site[] = [
     tierHint: 'exterior',
     nodes: {
       sedan_parking: { x: 38, baseY: 0, z: -68, yaw: Math.PI },
+      /** Street outside the ground-floor entrance, lined up with the ramp to deck 1 (review drives, #30) */
+      drive_in: { x: 26, baseY: 0, z: -46, yaw: Math.PI },
     },
   },
   {

@@ -55,6 +55,7 @@ export const PLACEMENTS = {
   taxi_credit: { siteId: 'credit_plaza', nodeId: 'cab_stand' },
   spawn_burner_2: { siteId: 'commercial_alley', nodeId: 'coupe_parking' },
   spawn_burner_3: { siteId: 'garage_ground', nodeId: 'sedan_parking' },
+  garage_drive_in: { siteId: 'garage_ground', nodeId: 'drive_in' },
   freight_east_depot: { siteId: 'east_freight_depot', nodeId: 'loading_dock' },
   freight_dock_bay: { siteId: 'waterfront_cargo_apron', nodeId: 'dropoff' },
   chop_outskirts: { siteId: 'rustvale_chop_shop', nodeId: 'dropoff' },

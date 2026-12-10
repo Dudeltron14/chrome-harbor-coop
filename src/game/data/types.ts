@@ -483,6 +483,8 @@ export interface CareerEconomyState {
   activeFreightJob: FreightJobState | null;
   pinnedWaypoint: { label: string; x: number; z: number } | null;
   bayIndex: number;
+  /** Your cars held at the precinct impound lot (#44); saved so a reload doesn't release them for free (#82) */
+  impoundedVehicleIds: string[];
 }
 
 export interface SandboxHUDState {

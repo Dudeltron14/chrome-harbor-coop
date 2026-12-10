@@ -1,6 +1,6 @@
-import type { VehicleState } from '../data/types';
+import type { CityConfig, VehicleState } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
-import type { SolidBox } from '../sim/math';
+import { buildBridgeBarricadeColliders, querySupportSurface, type SolidBox } from '../sim/math';
 
 /** What the camera boom can collide with: static city solids, live vehicles and the ground height. */
 export interface CameraCollisionWorld {
@@ -8,6 +8,65 @@ export interface CameraCollisionWorld {
   getVehicles(): readonly VehicleState[];
   /** Walkable surface height under (x, z) for a probe at height y. */
   groundAt(x: number, z: number, y: number): number;
+}
+
+/**
+ * Slabs a car drives on but the lens must stay under or over: garage decks and bridge decks (#30). The sim
+ * treats them as walkable surfaces, not solids, so without these the boom passes through the floor above.
+ */
+export function buildCameraSlabColliders(city: CityConfig): SolidBox[] {
+  const out: SolidBox[] = [];
+  for (const d of city.decks) {
+    out.push({ id: `${d.id}_slab`, minX: d.x - d.width / 2, maxX: d.x + d.width / 2, minY: d.topY - d.thickness, maxY: d.topY, minZ: d.z - d.depth / 2, maxZ: d.z + d.depth / 2 });
+  }
+  for (const br of city.bridges) {
+    if (br.topY - br.thickness <= br.groundY + 0.5) continue; // flush with the ground: nothing to be under
+    out.push({ id: `${br.id}_slab`, minX: br.x - br.lengthX / 2, maxX: br.x + br.lengthX / 2, minY: br.topY - br.thickness, maxY: br.topY, minZ: br.z - br.widthZ / 2, maxZ: br.z + br.widthZ / 2 });
+  }
+  return out;
+}
+
+/**
+ * The play camera's view of the world: the sim's solids plus the overhead slabs and any raised bridge
+ * barricades, live vehicles, and the ground under the lens. Shared by the game and the camera scenarios.
+ */
+export function createCameraCollisionWorld(
+  city: CityConfig,
+  staticColliders: readonly SolidBox[],
+  getVehicles: () => readonly VehicleState[],
+  getBlockedBridgeIds: () => readonly string[]
+): CameraCollisionWorld {
+  const base = [...staticColliders, ...buildCameraSlabColliders(city)];
+  let key = '';
+  let colliders: readonly SolidBox[] = base;
+  return {
+    getColliders: () => {
+      const ids = getBlockedBridgeIds();
+      const k = ids.join('|');
+      if (k !== key) {
+        key = k;
+        const barricades = buildBridgeBarricadeColliders(city, [...ids]);
+        colliders = barricades.length > 0 ? [...base, ...barricades] : base;
+      }
+      return colliders;
+    },
+    getVehicles,
+    // Only surfaces at or just above the lens count as its ground. The sim's 1.25 m step-up would otherwise
+    // "ground" a lens under a garage deck onto the deck's top, out of sight of the car below (#30).
+    groundAt: (x, z, y) => querySupportSurface(city, x, z, y - 1.25 + LENS_GROUND_TOLERANCE).y,
+  };
+}
+
+/** How far below a surface the lens may already be and still be lifted back onto it (a sagging boom on a ramp) */
+const LENS_GROUND_TOLERANCE = 0.3;
+
+/** Underside of the lowest solid directly above (x, z) that starts higher than y, or Infinity in the open. */
+export function ceilingAbove(world: CameraCollisionWorld, x: number, z: number, y: number): number {
+  let best = Infinity;
+  for (const b of world.getColliders()) {
+    if (b.minY > y && b.minY < best && x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) best = b.minY;
+  }
+  return best;
 }
 
 /** Camera "sphere" radius used to inflate every obstacle so the near plane never pokes into a wall. */
