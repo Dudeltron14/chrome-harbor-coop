@@ -467,6 +467,7 @@ const scenarios: Scenario[] = [
     name: 'exposure (#45): unmasked crimes raise it up to a cap; it only drops after a day with none',
     run: (h) => {
       const exp = () => h.sim.career.exposure; // a getter, so TypeScript doesn't narrow it between steps
+      h.sim.hideoutRaidRoll = () => 1; // this test is about Exposure itself: no raid (#45 part 3) in the way
       expect(exp() === 0 && !h.sim.getLocalAgent().masked, 'a new career starts unexposed and unmasked');
       h.sim.addCrimeHeat(3, 'Test alarm!');
       expect(exp() === 3, `an unmasked 3-heat crime should give 3 Exposure: ${exp()}`);
@@ -544,6 +545,115 @@ const scenarios: Scenario[] = [
       expect(payClean(c, 500) === 'Bank' && B() === bank - 500 && W() === 1000, 'a small payment should come from the Bank');
       expect(payClean(c, B() + 400) === 'Bank + Wallet' && B() === 0 && W() === 600, 'the rest should come from the Wallet');
       expect(payClean(c, 5000) === null && W() === 600, 'a payment you cannot cover changes nothing');
+    },
+  },
+  {
+    name: 'hidden storage (#45): [E] hides crates up to the tier limit, they survive a reload, the terminal gives them back',
+    run: (h) => {
+      const g = globalThis as { localStorage?: unknown };
+      const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const store = new Map<string, string>();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
+      });
+      try {
+        const c = () => h.sim.career;
+        const hands = () => h.observe().player.hands.join(' | ');
+        h.press('enter_exit');
+        arrived(h, 'hideout');
+        h.cheatCash(undefined, 0);
+        const crates = [h.cheatGiveItem('cyber_stash'), h.cheatGiveItem('cyber_stash')];
+        const crateValue = h.sim.items.find((i) => i.id === crates[0])!.value;
+        expect(h.observe().prompt?.includes('Hide the Tech Crate'), `the hideout should offer to hide a held crate: ${h.observe().prompt}`);
+        h.press('interact');
+        h.press('interact');
+        expect(c().hiddenItems.length === 2 && !hands().includes('Cyber-Tech'), `both crates should be hidden: ${c().hiddenItems.length} hidden, hands ${hands()}`);
+        expect(hands().includes('Sidearm'), `the pistol stays on you: ${hands()}`);
+
+        // tier 1 holds 2: a third stays in your hands, and dirty cash still stashes past it
+        h.cheatGiveItem('cyber_stash');
+        expect(h.observe().prompt?.includes('full'), `a full store should say so: ${h.observe().prompt}`);
+        h.cheatCash(undefined, 12000);
+        h.press('interact');
+        const msg = h.observe().events.at(-1) ?? '';
+        expect(c().hiddenItems.length === 2 && c().hideoutDirtyCash === 12000 && c().dirtyCash === 0, `with storage full, [E] should still stash the cash: stash ${c().hideoutDirtyCash}`);
+        expect(msg.includes('$10,000 hidden') && msg.includes('$2,000 in the open'), `the stash message should split hidden and open cash: ${msg}`);
+        h.press('interact');
+        expect(h.observe().events.at(-1)?.includes('Hidden storage is full'), `then [E] says it's full: ${h.observe().events.at(-1)}`);
+
+        // saved: a reload keeps what's hidden
+        h.sim.resetWorld();
+        expect(c().hiddenItems.length === 2 && c().hiddenItems.every((i) => i.kind === 'cyber_stash'), `hidden items should survive a reload: ${JSON.stringify(c().hiddenItems)}`);
+
+        // the terminal hands one back, with its value
+        h.press('enter_exit');
+        arrived(h, 'hideout');
+        h.menu('take_hidden');
+        const back = h.sim.items.find((i) => i.kind === 'cyber_stash' && i.holderId === h.sim.getLocalAgent().id && !i.consumed);
+        expect(back && back.value === crateValue && c().hiddenItems.length === 1, `take_hidden should give back a crate worth ${crateValue}: ${back?.value}, ${c().hiddenItems.length} left`);
+      } finally {
+        if (real) Object.defineProperty(globalThis, 'localStorage', real);
+        else delete g.localStorage;
+      }
+    },
+  },
+  {
+    name: 'hideout raid (#45): Exposure brings a tip-off, then police take what is not hidden',
+    run: (h) => {
+      const sim = h.sim;
+      const c = () => sim.career;
+      const me = () => sim.getLocalAgent();
+      const events = () => h.observe().events.join(' | ');
+
+      // no Exposure, no raid; with Exposure the dice decide (6% a point, counted after the quiet-day drop: 5 -> 4 = 24%)
+      sim.hideoutRaidRoll = () => 0.2;
+      h.menu('end_day');
+      expect(c().hideoutRaidAtSec === null, 'no Exposure should mean no raid');
+      c().exposure = 5;
+      h.menu('end_day');
+      expect(c().hideoutRaidAtSec !== null && events().includes('TIP-OFF'), `4 Exposure (24%) and a 20% roll should bring a tip-off: ${events()}`);
+
+      // at home: one crate hidden, one left on the floor, one in the sedan's trunk, $12,000 stashed
+      h.press('enter_exit');
+      arrived(h, 'hideout');
+      h.cheatCash(undefined, 0);
+      h.cheatGiveItem('cyber_stash');
+      h.press('interact');
+      expect(c().hiddenItems.length === 1, 'one crate hidden');
+      const floorId = h.cheatGiveItem('cyber_stash');
+      const floor = sim.items.find((i) => i.id === floorId)!;
+      me().activeSlot = me().slots.indexOf(floorId);
+      h.press('drop');
+      expect(!floor.holderId, 'one crate left on the floor');
+      const sedan = sim.vehicles.find((v) => v.isPersonalOwned && v.archetype === 'sedan' && v.ownerId === me().id)!;
+      const bootId = h.cheatGiveItem('vault_duffel');
+      const boot = sim.items.find((i) => i.id === bootId)!;
+      me().slots[me().slots.indexOf(boot.id)] = null; // synthetic fixture: a duffel left in the parked sedan's trunk
+      boot.holderId = null;
+      boot.inVehicleTrunkId = sedan.id;
+      sedan.trunkSlots.push(boot.id);
+      c().hideoutDirtyCash = 12000;
+
+      // the raid lands when the day clock gets there
+      c().dayTimeSec = c().hideoutRaidAtSec!;
+      h.wait(0.1);
+      const msg = events();
+      expect(c().hideoutRaidAtSec === null && msg.includes('HIDEOUT RAIDED'), `the raid should land: ${msg}`);
+      expect(floor.consumed && boot.consumed && !sedan.trunkSlots.includes(boot.id), 'the floor crate and the duffel in the parked car should be seized');
+      expect(c().hiddenItems.length === 1 && c().hideoutDirtyCash === 10000, `hidden storage is untouched: ${c().hiddenItems.length} items, stash $${c().hideoutDirtyCash}`);
+      expect(me().slots.some((id) => sim.items.find((i) => i.id === id)?.kind === 'sidearm'), 'what you carry is not part of a hideout raid');
+      expect(msg.includes('$2,000 dirty') && msg.includes('Gold Duffel') && msg.includes('Hidden storage untouched'), `the raid message lists the losses: ${msg}`);
+      expect(c().exposure === 1, `a raid eases Exposure by 3 (4 -> 1): ${c().exposure}`);
+
+      // sleeping through a tipped-off day: the raid comes in the night, before the new day
+      sim.hideoutRaidRoll = () => 0;
+      c().exposure = 5;
+      h.menu('end_day');
+      expect(c().hideoutRaidAtSec !== null, 'tipped off again');
+      c().hideoutDirtyCash = 11000;
+      h.menu('end_day');
+      expect(c().hideoutDirtyCash === 10000 && events().includes('HIDEOUT RAIDED'), `a pending raid should land overnight: stash ${c().hideoutDirtyCash}`);
     },
   },
   {

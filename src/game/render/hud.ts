@@ -1,5 +1,6 @@
 import { RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
-import { REAL_ESTATE_TIERS } from '../data/economyConfig';
+import { REAL_ESTATE_TIERS } from '../data/economyConfig';
+import { ITEM_TEMPLATES } from '../data/itemConfig';
 import type {
   CityConfig,
   DebugAngleId,
@@ -8,7 +9,7 @@ import type {
   UtilityToolId,
 } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
-import { EXPOSURE_MAX, formatGameClock } from '../modes/economy';
+import { EXPOSURE_MAX, formatGameClock, hiddenCashCap, hiddenSlotCap, stashInTheOpen } from '../modes/economy';
 import type { SimSnapshot } from '../sim/simulation';
 import { Vector3, type Camera } from 'three';
 
@@ -28,6 +29,7 @@ export interface HudCallbacks {
   onEquipRamBumper: () => void;
   onPayDebt: () => void;
   onTakeStash: () => void;
+  onTakeHidden: () => void;
   onEndDay: () => void;
 }
 
@@ -432,6 +434,14 @@ export class GameHUD {
         <span>AI FLEET: <b>${c.aiFleetCount}/${estate.maxAiFleet}</b></span>
       </div>
 
+      <div class="sr-hq-sec">HIDDEN STORAGE · A POLICE RAID WON'T FIND WHAT'S HIDDEN</div>
+      <div class="sr-hq-stats">
+        <span>CASH HIDDEN: <b style="color:#f5b700">$${(c.hideoutDirtyCash - stashInTheOpen(c)).toLocaleString()} / $${hiddenCashCap(c).toLocaleString()}</b></span>
+        ${stashInTheOpen(c) > 0 ? `<span>IN THE OPEN: <b style="color:#f87171">$${stashInTheOpen(c).toLocaleString()}</b></span>` : ''}
+        <span>ITEMS: <b>${c.hiddenItems.length}/${hiddenSlotCap(c)}</b>${c.hiddenItems.length > 0 ? ` · ${c.hiddenItems.map((h) => ITEM_TEMPLATES[h.kind]?.shortLabel ?? h.kind).join(', ')}` : ' · [E] with a crate or duffel in hand to hide it'}</span>
+      </div>
+      ${c.hiddenItems.length > 0 ? `<div class="sr-action-row"><button class="sr-btn sr-btn-sm" id="sr-hq-hidden">Take out the ${ITEM_TEMPLATES[c.hiddenItems[c.hiddenItems.length - 1].kind]?.shortLabel ?? 'item'}</button></div>` : ''}
+
       <div class="sr-hq-sec">UTILITY BELT &amp; BLACK-MARKET GEAR (DIRTY CASH)</div>
       <div class="sr-action-row">${toolsHtml}
         <button class="sr-btn sr-btn-sm" id="sr-hq-gun">9mm Sidearm ($2,200D) / Refill ($350)</button>
@@ -479,6 +489,7 @@ export class GameHUD {
     this.hideoutModal.querySelector('#sr-hq-estate')?.addEventListener('click', this.callbacks.onUpgradeEstate);
     this.hideoutModal.querySelector('#sr-hq-debt')?.addEventListener('click', this.callbacks.onPayDebt);
     this.hideoutModal.querySelector('#sr-hq-stash')?.addEventListener('click', this.callbacks.onTakeStash);
+    this.hideoutModal.querySelector('#sr-hq-hidden')?.addEventListener('click', this.callbacks.onTakeHidden);
     this.hideoutModal.querySelector('#sr-hq-day')?.addEventListener('click', this.callbacks.onEndDay);
   }
 
@@ -621,7 +632,10 @@ export class GameHUD {
     const foot: string[] = [`<span>RENT $${snap.career.dailyRent.toLocaleString()}/DAY</span>`];
     // what's safe from robbery and busts, under the cash you're carrying
     const safe = [`<span class="sr-safe-clean">BANK $${snap.career.bankCash.toLocaleString()}</span>`];
-    if (snap.career.hideoutDirtyCash > 0) safe.push(`<span class="sr-safe-dirty">STASH $${snap.career.hideoutDirtyCash.toLocaleString()}</span>`);
+    // only the hidden part of the stash is safe from a raid (#45); the rest gets its own warning row below
+    const openStash = stashInTheOpen(snap.career);
+    const hiddenStash = snap.career.hideoutDirtyCash - openStash;
+    if (hiddenStash > 0) safe.push(`<span class="sr-safe-dirty">STASH $${hiddenStash.toLocaleString()}</span>`);
     if (debt > 0) foot.push(`<span class="sr-debt">OWED $${debt.toLocaleString()}</span>`);
     // Exposure only shows once the police have something on you (#45)
     const exposure = snap.career.exposure;
@@ -629,6 +643,10 @@ export class GameHUD {
       exposure > 0
         ? `<div class="sr-exposure ${exposure >= 6 ? 'sr-exposure-high' : ''}" title="Exposure: how much the police can tie crimes to you. Drops with quiet days and legit work."><span>EXPOSURE</span><b>${exposure}/${EXPOSURE_MAX}</b></div>`
         : '';
+    const raidRow = [
+      snap.career.hideoutRaidAtSec !== null ? `<div class="sr-exposure sr-exposure-high" title="Police were tipped off: they raid your hideout later today"><span>RAID TODAY</span><b>HIDE IT</b></div>` : '',
+      openStash > 0 ? `<div class="sr-exposure" title="Stashed dirty cash above the hidden limit: a raid can take it"><span>STASH IN THE OPEN</span><b>$${openStash.toLocaleString()}</b></div>` : '',
+    ].join('');
     if (snap.peerCount > 1) foot.push(`<span>${snap.peerCount} CREW</span>`);
     setHtml(fundsEl, `
       <div class="sr-lcd">
@@ -641,6 +659,7 @@ export class GameHUD {
       ${paused ? '<div class="sr-clk-stop" title="The work-day clock only runs in the City">CLOCK STOPPED · SAFE ZONE</div>' : ''}
       <div class="sr-fund-foot">${foot.join('')}</div>
       ${exposureRow}
+      ${raidRow}
     `);
 
     if (snap.contextPrompt) {
