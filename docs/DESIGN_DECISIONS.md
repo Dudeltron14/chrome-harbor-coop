@@ -193,7 +193,7 @@ This document records every locked design decision made for **Harbor Heat '86** 
 ---
 
 ## ADR-019: Money Printers Are Physical Hideout Items
-- **Status:** Proposed
+- **Status:** Locked
 - **Decision:**
   - A **Money Printer** is a physical item placed in the player's own **Hideout**. There are no racks. It prints **Dirty Cash** up to its **Daily Max** each in-game day and holds at most one day's output until collected. It prints in real play time wherever the player is, including while the day clock is stopped at the Hideout.
   - Three sizes (starting numbers, all Dirty Cash, open to tuning). Bigger printers earn more but take longer to pay back:
@@ -204,6 +204,7 @@ This document records every locked design decision made for **Harbor Heat '86** 
     | Medium | $10,000 | 2 | $2,500 | 4 days |
     | Huge | $36,000 | 4 | $6,000 | 6 days |
 
+  - **Tune when built:** Small printers have the best return per dollar (four on tier 1 cost $6,000 and earn $4,000 a day). Check them against freight and other hustles so they don't crowd out Play Your Way. Options: a higher Small price or lower Daily Max, a cap on Smalls per Hideout, or tuning against freight pay per in-game day.
   - **Buying:** cash only, on the **Darkweb Storefront**, with no crafting for now. The printer is left at a **Dead-Drop** and needs a van or bigger to bring home.
   - **Power:** each Hideout tier has a **Power Limit** (4 / 8 / 14). A printer over the limit can be placed but stays off.
   - **Using it:** looking at a printer shows a card with its name, state (Printing / Daily max reached / No power), today's count ("$600 / $1,000 today"), **[E] Collect** and **[Hold E] Pick up**. Collected cash goes on the player until stashed. A picked-up printer keeps its stored cash.
