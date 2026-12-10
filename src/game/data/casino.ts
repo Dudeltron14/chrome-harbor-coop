@@ -181,8 +181,8 @@ const site: Site = {
     camera_vault_door: node(-12.6, 0.5, -Math.PI * 0.5, 3.4),
     camera_vault: node(-16.4, 10.4, Math.PI * 0.75, 3.2),
     camera_side_door: node(16.4, 10.4, Math.PI * 0.75, 3.6),
-    camera_front: node(18.4, -4.6, -Math.PI * 0.2, 3.9),
-    camera_service: node(-11.6, -11.4, Math.PI * 0.8, 3.4),
+    camera_front: node(17.3, -4.6, Math.PI * 0.25, 3.9),
+    camera_service: node(-11.6, -11.3, -Math.PI * 0.75, 3.4),
   },
 };
 
