@@ -789,6 +789,88 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'casino (#103): front, side, service and roof entries all reach the vault; a heavy bag goes out to the van bay',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const site = city.sites.find(({ id }) => id === 'bldg_pierlight_casino')!;
+      const shell = city.buildings.find(({ id }) => id === site.id)!;
+      expect(!city.buildings.some(({ id }) => id === 'tideline_ballroom'), 'the casino takes over the ballroom lot');
+      const local = h.sim.getLocalAgent();
+      const car = h.sim.getLocalVehicle()!;
+      car.driverId = null;
+      local.vehicleId = null;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      // the building's own local metres (east +x, south +z), as authored in data/casino.ts
+      const L = (lx: number, lz: number) => ({ x: shell.x + lx, z: shell.z + lz });
+      const place = (lx: number, lz: number, y = 0) => {
+        local.pos = { ...L(lx, lz), y };
+        local.vel = { x: 0, y: 0, z: 0 };
+      };
+      const walk = (label: string, path: [number, number][]) => {
+        for (const [lx, lz] of path) {
+          const to = L(lx, lz);
+          let tick = 0;
+          for (; tick < 1500 && Math.hypot(to.x - local.pos.x, to.z - local.pos.z) > 0.3; tick++) {
+            local.yaw = Math.atan2(to.x - local.pos.x, to.z - local.pos.z);
+            stepAgentOnFoot(local, input, city, colliders, 1 / 60);
+          }
+          expect(tick < 1500, `${label}: stalled at (${(local.pos.x - shell.x).toFixed(1)}, ${(local.pos.z - shell.z).toFixed(1)}, y ${local.pos.y.toFixed(2)}) heading for (${lx}, ${lz})`);
+          local.vel = { x: 0, y: 0, z: 0 };
+        }
+        for (let tick = 0; tick < 120; tick++) stepAgentOnFoot(local, createEmptyPlayerInput(), city, colliders, 1 / 60);
+      };
+      const loot = site.nodes.vault;
+      const atLoot = () => Math.hypot(local.pos.x - loot.x, local.pos.z - loot.z) < 0.5 && local.pos.y < 0.2;
+      // across the casino floor, through the cage's keycard door, the count room and the blast door
+      const floorToVault: [number, number][] = [[-1, 0], [-1, -8.8], [-8, -8.8], [-8, -2.8], [-14.5, -2.8], [-14.5, 3], [-12, 5]];
+
+      // 1. Front door (loud): Marina Way, the casino floor, the cage, the count room, the vault
+      place(21, 0);
+      walk('front', [[15, 0]]);
+      expect(local.insideBuildingId === site.id, 'the front door should lead onto the casino floor');
+      walk('front', floorToVault);
+      expect(atLoot(), 'the front route should reach the vault');
+
+      // 2. Side door (the hotel guests' entrance, south): onto the floor east of the grand stair
+      place(14.6, 16);
+      walk('side', [[14.6, 12], [14.6, 8]]);
+      expect(local.insideBuildingId === site.id, 'the side door should lead onto the casino floor');
+      walk('side', [[14.6, 0], ...floorToVault]);
+      expect(atLoot(), 'the side route should reach the vault');
+
+      // 3. Service door (quiet): the yard, straight through the count room to the blast door
+      place(-14.5, -16);
+      walk('service', [[-14.5, -12], [-14.5, -9]]);
+      expect(local.insideBuildingId === site.id, 'the service door should lead into the count room');
+      walk('service', [[-14.5, 3], [-12, 5]]);
+      expect(atLoot(), 'the service route should reach the vault');
+
+      // 4. Roof (quiet): the west fire stair, the hatch into the security hub, the keycard door onto the mezzanine,
+      //    the west gallery and the grand stair down to the floor, then the cage route
+      place(-20, -14);
+      walk('fire stair', [[-20, -6.3], [-20, 6.3], [-20, 7.8], [-23.5, 7.8], [-23.5, 6.3], [-23.5, -6.3], [-22, -7], [-16, -7], [-9.75, -6.3]]);
+      expect(Math.abs(local.pos.y - shell.height) < 0.15 && local.insideBuildingId === null, `the fire stair should reach the roof: y ${local.pos.y.toFixed(2)}`);
+      walk('hatch', [[-9.75, -7.5], [-9.75, -8.25]]);
+      expect(Math.abs(local.pos.y - 4.5) < 0.15 && local.insideBuildingId === site.id, `the hatch should drop into the security hub: y ${local.pos.y.toFixed(2)}`);
+      walk('upstairs', [[-7.5, -9.5], [-4.25, -9.5], [-4.25, 9.2], [-2.6, 9.2]]);
+      expect(Math.abs(local.pos.y - 4.5) < 0.15, `the mezzanine and the west gallery are upstairs: y ${local.pos.y.toFixed(2)}`);
+      walk('grand stair', [[9.8, 9.2], [14.2, 9.2], [14.2, 0]]);
+      expect(local.pos.y < 0.15, `the grand stair should come down to the floor: y ${local.pos.y.toFixed(2)}`);
+      walk('roof route', floorToVault);
+      expect(atLoot(), 'the roof route should reach the vault');
+
+      // 5. Carry-out: a heavy bag through the blast door and the count room, out to the van bay in the yard
+      const bagId = h.cheatGiveItem('vault_duffel');
+      expect(bagId !== null, 'the bag should go into your hands');
+      walk('carry-out', [[-14.5, 3], [-14.5, -9], [-14.5, -12], [-14.5, -18], [-6, -18]]);
+      const getaway = resolveCityPlacementVec3(city, 'casino_getaway');
+      expect(local.slots.includes(bagId!) && Math.hypot(local.pos.x - getaway.x, local.pos.z - getaway.z) < 0.5,
+        'the bag should reach the van bay still in your hands');
+    },
+  },
+  {
     name: 'cash-out sites: the van has clear parking and the port has a clear patrol lane',
     city: createNorthExchange,
     run: (h) => {
