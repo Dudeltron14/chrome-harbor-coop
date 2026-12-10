@@ -474,6 +474,8 @@ export interface CareerEconomyState {
   aiFleetCount: number;
   aiFleetSmuggling: boolean;
   heat: number; // 0..5
+  /** How much the police can tie crimes to you personally: unmasked crimes raise it (#46; decay and raids in #45) */
+  exposure: number;
   heatClearTimer: number;
   bustedTimer: number;
   blockedBridgeIds: string[];

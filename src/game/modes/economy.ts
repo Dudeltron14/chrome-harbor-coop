@@ -30,6 +30,7 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     aiFleetCount: 0,
     aiFleetSmuggling: false,
     heat: 0,
+    exposure: 0,
     heatClearTimer: 0,
     bustedTimer: 0,
     blockedBridgeIds: [],
