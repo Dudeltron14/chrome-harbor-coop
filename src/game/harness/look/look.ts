@@ -20,6 +20,7 @@ import { parseWords } from '../commands';
  *
  * Options: --size 1280x720  --do "<harness cmd>" (repeatable, runs before ui/scene captures)
  *          --view <target>:<angle> (scene, repeatable)  --hour <0-24> (pin lighting clock)  --hide-hud  --out <dir>  --headed
+ *          --district north-exchange (load the opt-in North Exchange map)
  *          --browser chromium|msedge|chrome
  */
 
@@ -50,6 +51,7 @@ interface Args {
   doCmds: string[];
   views: string[];
   hideHud: boolean;
+  district?: string;
   headed: boolean;
   browser?: string;
   hour?: number;
@@ -65,6 +67,7 @@ function parseArgs(argv: string[]): Args {
     else if (w === '--view') a.views.push(argv[++i]);
     else if (w === '--hide-hud') a.hideHud = true;
     else if (w === '--hour') a.hour = Number(argv[++i]);
+    else if (w === '--district') a.district = argv[++i];
     else if (w === '--headed') a.headed = true;
     else if (w === '--browser') a.browser = argv[++i];
     else if (w === '--out') a.out = resolve(argv[++i]);
@@ -110,7 +113,7 @@ function collectErrors(page: Page): string[] {
 }
 
 async function openGame(page: Page, base: string, args: Args): Promise<unknown[]> {
-  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}${args.hour !== undefined ? `&hour=${args.hour}` : ''}`);
+  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}${args.hour !== undefined ? `&hour=${args.hour}` : ''}${args.district ? `&district=${encodeURIComponent(args.district)}` : ''}`);
   await page.waitForFunction(() => Boolean(window.__HARBOR_HEAT_DEBUG__), null, { timeout: 60_000 });
   const results: unknown[] = [];
   for (const line of args.doCmds) {

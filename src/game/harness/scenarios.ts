@@ -552,6 +552,79 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'jewelry exchange (#101): front, service and roof entries all reach the strongroom; a heavy bag goes out to the getaway',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const site = city.sites.find(({ id }) => id === 'bldg_jewelry_exchange')!;
+      const shell = city.buildings.find(({ id }) => id === site.id)!;
+      const local = h.sim.getLocalAgent();
+      const car = h.sim.getLocalVehicle()!;
+      car.driverId = null;
+      local.vehicleId = null;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      // the building's own local metres (east +x, south +z), as authored in data/jewelryExchange.ts
+      const L = (lx: number, lz: number) => ({ x: shell.x + lx, z: shell.z + lz });
+      const place = (lx: number, lz: number, y = 0) => {
+        local.pos = { ...L(lx, lz), y };
+        local.vel = { x: 0, y: 0, z: 0 };
+      };
+      const walk = (label: string, path: [number, number][]) => {
+        for (const [lx, lz] of path) {
+          const to = L(lx, lz);
+          let tick = 0;
+          for (; tick < 1500 && Math.hypot(to.x - local.pos.x, to.z - local.pos.z) > 0.3; tick++) {
+            local.yaw = Math.atan2(to.x - local.pos.x, to.z - local.pos.z);
+            stepAgentOnFoot(local, input, city, colliders, 1 / 60);
+          }
+          expect(tick < 1500, `${label}: stalled at (${(local.pos.x - shell.x).toFixed(1)}, ${(local.pos.z - shell.z).toFixed(1)}, y ${local.pos.y.toFixed(2)}) heading for (${lx}, ${lz})`);
+          local.vel = { x: 0, y: 0, z: 0 };
+        }
+        for (let tick = 0; tick < 120; tick++) stepAgentOnFoot(local, createEmptyPlayerInput(), city, colliders, 1 / 60); // settle after any drop
+      };
+      const loot = site.nodes.vault;
+      const atLoot = () => Math.hypot(local.pos.x - loot.x, local.pos.z - loot.z) < 0.5 && local.pos.y < 0.2;
+      const keycardToVault: [number, number][] = [[-11.8, 0], [-11.8, -8.6], [9.2, -8.6], [9.2, -4.5], [9.2, 7.5]];
+
+      // 1. Front door (loud): showroom, the keycard door behind the counter, the staff corridor, the strongroom
+      place(-18, 0);
+      walk('front', [[-12, 0]]);
+      expect(local.insideBuildingId === site.id, 'the front door should lead into the showroom');
+      walk('front', keycardToVault);
+      expect(atLoot(), 'the front route should reach the strongroom loot');
+
+      // 2. Service door (quiet): the alley, the staff corridor, the strongroom
+      place(0, -16);
+      walk('service', [[0, -12], [0, -9.2]]);
+      expect(local.insideBuildingId === site.id, 'the alley door should lead into the staff corridor');
+      walk('service', [[9.2, -8.6], [9.2, -4.5], [9.2, 7.5]]);
+      expect(atLoot(), 'the service route should reach the strongroom loot');
+
+      // 3. Roof (quiet): the fire escape, the hatch into the security room, then staff offices, the public
+      //    gallery and balcony, the grand stair, and down through the showroom to the strongroom
+      place(24, 12.5);
+      walk('fire escape', [[16, 12.5], [16, 9.2], [16, -4.3], [16, -6], [20, -6], [20, -4.2], [20, 9.3], [19, 10], [10, 10], [10, -6.8]]);
+      expect(Math.abs(local.pos.y - shell.height) < 0.15 && local.insideBuildingId === null, `the fire escape should reach the roof: y ${local.pos.y.toFixed(2)}`);
+      walk('hatch', [[10, -8.5], [10, -10]]);
+      expect(Math.abs(local.pos.y - 4) < 0.15 && local.insideBuildingId === site.id, `the hatch should drop into the security room: y ${local.pos.y.toFixed(2)}`);
+      walk('offices', [[7, -9], [-4.8, -9], [-4.8, -3.5], [-12.5, -3.5], [-12.5, 9.2], [-11.1, 9.2]]);
+      expect(Math.abs(local.pos.y - 4) < 0.15, `the gallery and balcony are on the upper floor: y ${local.pos.y.toFixed(2)}`);
+      walk('grand stair', [[1.2, 9.2], [3, 9.2], [3, 0]]);
+      expect(local.pos.y < 0.15, `the grand stair should come down to the showroom: y ${local.pos.y.toFixed(2)}`);
+      walk('roof route', keycardToVault);
+      expect(atLoot(), 'the roof route should reach the strongroom loot');
+
+      // 4. Carry-out: a heavy bag from the strongroom to the van spot in the alley
+      const bagId = h.cheatGiveItem('vault_duffel');
+      expect(bagId !== null, 'the bag should go into your hands');
+      walk('carry-out', [[9.2, -4.5], [9.2, -8.6], [0, -8.6], [0, -12], [0, -16]]);
+      const getaway = resolveCityPlacementVec3(city, 'jewelry_getaway');
+      expect(local.slots.includes(bagId!) && Math.hypot(local.pos.x - getaway.x, local.pos.z - getaway.z) < 0.5,
+        'the bag should reach the getaway spot still in your hands');
+    },
+  },
+  {
     name: 'cash-out sites: the van has clear parking and the port has a clear patrol lane',
     city: createNorthExchange,
     run: (h) => {

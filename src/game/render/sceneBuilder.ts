@@ -1,4 +1,5 @@
 import { dressHarborBank } from './bankInterior';
+import { dressJewelryExchange } from './jewelryInterior';
 import * as THREE from 'three';
 import { sampleHeightfield, type Heightfield } from '../data/terrain';
 import { buildStreetDressing } from './streetDressing';
@@ -187,6 +188,8 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   const h = b.height;
   const wallMat = flatMat(b.color, 0.84, 0.06);
   const accentMat = neonMaterial(b.accentColor ?? 0xe6b43c, b.paintedShopSign ? 0.9 : 2.6);
+  // hand-dressed interiors bring their own roof (walkable decks), signage and lighting
+  const detailed = intr.detailedBank || intr.dressing !== undefined;
 
   // Interior floor slab flush at y = 0.03
   const floor = new THREE.Mesh(new THREE.BoxGeometry(b.width - t, 0.06, b.depth - t), flatMat(intr.floorColor, 0.9, 0.05));
@@ -194,7 +197,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   floor.receiveShadow = true;
   group.add(floor);
 
-  if (!intr.detailedBank) {
+  if (!detailed) {
     const roof = new THREE.Mesh(new THREE.BoxGeometry(b.width, 0.55, b.depth), wallMat);
     roof.position.y = h - 0.275;
     roof.castShadow = true;
@@ -223,7 +226,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     // Glowing doorway header strip
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(intr.doorWidth + 0.4, 0.26, t + 0.15),
-      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: intr.detailedBank ? 1.15 : 2.6, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: detailed ? 1.15 : 2.6, flatShading: true })
     );
     glow.position.set(0, intr.doorHeight + 0.16, zPos);
     group.add(glow);
@@ -237,7 +240,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     if (lintelH > 0.1) addWall(xPos, intr.doorHeight + lintelH * 0.5, 0, t, lintelH, intr.doorWidth);
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(t + 0.15, 0.26, intr.doorWidth + 0.4),
-      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: intr.detailedBank ? 1.15 : 2.6, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: detailed ? 1.15 : 2.6, flatShading: true })
     );
     glow.position.set(xPos, intr.doorHeight + 0.16, 0);
     group.add(glow);
@@ -256,7 +259,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   if (openings.includes('east')) addDoorWallEW(hw - t * 0.5);
   else addWall(hw - t * 0.5, h * 0.5, 0, t, h, b.depth);
 
-  if (intr.role !== 'quick_stop') addNeonDressing(group, b);
+  if (intr.role !== 'quick_stop' && !intr.dressing) addNeonDressing(group, b);
   if (b.garageBayNumber !== undefined) {
     const texture = createSignTexture(`BAY ${b.garageBayNumber}`, undefined, '#302e29', 58);
     if (texture) {
@@ -266,7 +269,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
       group.add(plate);
     }
   }
-  const interiorLight = new THREE.PointLight(b.accentColor ?? 0xffc878, intr.detailedBank ? 4 : 18, 26, 1.6);
+  const interiorLight = new THREE.PointLight(b.accentColor ?? 0xffc878, detailed ? 4 : 18, 26, 1.6);
   interiorLight.position.set(0, Math.min(h - 0.8, 3.6), 0);
   group.add(interiorLight);
 
@@ -292,6 +295,8 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     }
   } else if (intr.detailedBank) {
     dressHarborBank(group);
+  } else if (intr.dressing === 'jewelry_exchange') {
+    dressJewelryExchange(group);
   } else if (intr.role === 'bank_vault') {
     const vaultDoor = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 0.6), flatMat(0x475569, 0.35, 0.75));
     vaultDoor.position.set(0, 1.7, -hd + 2.2);
@@ -1071,6 +1076,23 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
       canopy.scale.set(1.08, 0.91, 1.12);
       trunk.castShadow = canopy.castShadow = true;
       root.add(trunk, canopy);
+    } else if (prop.kind === 'railing') {
+      // a see-through rail: top and mid bars on posts, colliding as the full box
+      const mat = flatMat(prop.color, 0.4, 0.6);
+      const along = prop.width >= prop.depth;
+      const len = along ? prop.width : prop.depth;
+      for (const h of [prop.height - 0.04, prop.height * 0.5]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(along ? len : 0.07, 0.07, along ? 0.07 : len), mat);
+        bar.position.set(prop.x, prop.baseY + h, prop.z);
+        root.add(bar);
+      }
+      const posts = Math.max(2, Math.round(len / 1.4) + 1);
+      for (let i = 0; i < posts; i++) {
+        const t = -len / 2 + (len * i) / (posts - 1);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, prop.height, 0.06), mat);
+        post.position.set(prop.x + (along ? t : 0), prop.baseY + prop.height / 2, prop.z + (along ? 0 : t));
+        root.add(post);
+      }
     } else if (prop.kind === 'planter') {
       const frameHeight = prop.height * 0.5;
       const frame = new THREE.Mesh(new THREE.BoxGeometry(prop.width, frameHeight, prop.depth), flatMat(prop.color, 0.9));
