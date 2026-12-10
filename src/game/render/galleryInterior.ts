@@ -1,0 +1,338 @@
+import * as THREE from 'three';
+import { eraGrade, glowsAtNight } from './atmosphere';
+
+/** Tideline Art Gallery (#102) dressing, in the building's local metres (see data/artGallery.ts). */
+export function dressArtGallery(group: THREE.Group): void {
+  const std = (color: number, roughness: number, metalness = 0) =>
+    new THREE.MeshStandardMaterial({ color: eraGrade(color), roughness, metalness });
+  const oak = std(0xc29a6b, 0.7);
+  const walnut = std(0x4e3426, 0.7);
+  const stone = std(0xe6dfcf, 0.8);
+  const granite = std(0x2e2b2a, 0.45, 0.1);
+  const steel = std(0x6a767c, 0.4, 0.55);
+  const brass = std(0xc9a55a, 0.38, 0.6);
+  const teal = std(0x2f8f8a, 0.6);
+  const white = std(0xf4f1ea, 0.85);
+  const glass = new THREE.MeshStandardMaterial({ color: 0xbfe3e8, roughness: 0.08, transparent: true, opacity: 0.25, depthWrite: false });
+  const darkGlass = std(0x34505e, 0.1, 0.55);
+  const opal = new THREE.MeshBasicMaterial({ color: 0xfff0cf });
+  const led = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  const screen = new THREE.MeshBasicMaterial({ color: 0x7fd9a0 });
+  const sky = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xcfe8f2, emissive: 0xbfe6ff, roughness: 0.3 }), 'emissiveIntensity', 0.9, 0.12);
+  const warmGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xf1e0bd), emissive: 0xffd49a, roughness: 0.9 }), 'emissiveIntensity', 0.3, 1.2);
+  const tealNeon = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0x7ff0e6, emissive: 0x3ee0d0, roughness: 0.4 }), 'emissiveIntensity', 0.6, 2.6);
+  const beacon = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff2010, roughness: 0.4 }), 'emissiveIntensity', 0.8, 3);
+  const paint = [0xd9475f, 0x2f6fb4, 0xe3a72d, 0x3f9a6e, 0x8c4fc0, 0xe8e2cf, 0x1f2a4a, 0xc85f2e];
+  const box = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  const light = (color: number, intensity: number, distance: number, x: number, y: number, z: number) => {
+    const l = new THREE.PointLight(color, intensity, distance, 1.6);
+    l.position.set(x, y, z);
+    group.add(l);
+  };
+  const canvasFace = (draw: (ctx: CanvasRenderingContext2D) => void, w: number, h: number, x: number, y: number, z: number, yaw: number): THREE.Mesh | null => {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = Math.round(512 * (h / w));
+    draw(canvas.getContext('2d')!);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
+    face.position.set(x, y, z);
+    face.rotation.y = yaw;
+    group.add(face);
+    return face;
+  };
+  const placard = (title: string, subtitle: string, width: number, x: number, y: number, z: number, yaw = 0, bg = '#20282a') => {
+    const backing = box(walnut, width, 0.62, 0.12, x, y, z);
+    backing.rotation.y = yaw;
+    canvasFace((ctx) => {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 132);
+      ctx.strokeStyle = '#d6b264';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(8, 8, 496, 116);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff1d2';
+      ctx.font = 'bold 40px Arial';
+      ctx.fillText(title, 256, 60, 478);
+      ctx.font = 'bold 22px Arial';
+      ctx.fillText(subtitle, 256, 100, 478);
+    }, width, 0.62, x + Math.sin(yaw) * 0.065, y, z + Math.cos(yaw) * 0.065, yaw);
+  };
+  // A framed abstract canvas on a wall. `face` is the direction the picture looks.
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const painting = (x: number, y: number, z: number, w: number, h: number, face: 'n' | 's' | 'e' | 'w') => {
+    const yaw = { n: Math.PI, s: 0, e: Math.PI / 2, w: -Math.PI / 2 }[face];
+    const nx = Math.sin(yaw);
+    const nz = Math.cos(yaw);
+    box(brass, face === 'e' || face === 'w' ? 0.06 : w + 0.16, h + 0.16, face === 'e' || face === 'w' ? w + 0.16 : 0.06, x, y, z);
+    const base = paint[Math.floor(rand() * paint.length)];
+    const accents = [paint[Math.floor(rand() * paint.length)], paint[Math.floor(rand() * paint.length)]];
+    const style = Math.floor(rand() * 3);
+    canvasFace((ctx) => {
+      const cw = 512;
+      const ch = ctx.canvas.height;
+      ctx.fillStyle = `#${base.toString(16).padStart(6, '0')}`;
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = `#${accents[0].toString(16).padStart(6, '0')}`;
+      if (style === 0) ctx.fillRect(cw * 0.12, ch * 0.18, cw * 0.46, ch * 0.5);
+      else if (style === 1) { ctx.beginPath(); ctx.arc(cw * 0.5, ch * 0.5, Math.min(cw, ch) * 0.3, 0, Math.PI * 2); ctx.fill(); }
+      else ctx.fillRect(0, ch * 0.62, cw, ch * 0.16);
+      ctx.fillStyle = `#${accents[1].toString(16).padStart(6, '0')}`;
+      ctx.fillRect(cw * 0.6, ch * 0.08, cw * 0.28, ch * 0.3);
+    }, w, h, x + nx * 0.04, y, z + nz * 0.04, yaw);
+    box(warmGlow, face === 'e' || face === 'w' ? 0.08 : 0.4, 0.06, face === 'e' || face === 'w' ? 0.4 : 0.08, x + nx * 0.35, y + h / 2 + 0.3, z + nz * 0.35); // picture light
+  };
+  const sign = (title: string, subtitle: string, width: number, height: number, x: number, y: number, z: number, yaw: number) => {
+    const backing = box(std(0x10181a, 0.6), width, height, 0.14, x, y, z);
+    backing.rotation.y = yaw;
+    canvasFace((ctx) => {
+      ctx.fillStyle = '#10181a';
+      ctx.fillRect(0, 0, 512, ctx.canvas.height);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#9ff7ee';
+      ctx.font = `bold ${Math.round(ctx.canvas.height * 0.46)}px Arial`;
+      ctx.fillText(title, 256, ctx.canvas.height * 0.56, 490);
+      ctx.fillStyle = '#e8e2cf';
+      ctx.font = `bold ${Math.round(ctx.canvas.height * 0.18)}px Arial`;
+      ctx.fillText(subtitle, 256, ctx.canvas.height * 0.86, 490);
+    }, width, height, x + Math.sin(yaw) * 0.08, y, z + Math.cos(yaw) * 0.08, yaw);
+  };
+
+  /* ---------------- outside: the parkway front ---------------- */
+  // a glass entrance under a steel canopy, the lit name, banners on the pilasters, a stone base and cornice
+  for (const dx of [-1.95, 1.95]) box(steel, 0.25, 3.1, 0.3, dx, 1.55, -8.15);
+  box(steel, 6.4, 0.2, 2.2, 0, 3.5, -9.05);
+  box(tealNeon, 6.4, 0.08, 0.08, 0, 3.4, -10.1);
+  sign('TIDELINE ART GALLERY', 'MODERN ART  ·  HARBOR COLLECTION', 11, 1.5, 0, 5.4, -8.25, Math.PI);
+  for (const dx of [-5.8, 5.8]) box(tealNeon, 0.08, 1.7, 0.08, dx, 5.4, -8.32);
+  for (const x of [-14, -9, 9, 14]) {
+    box(stone, 0.7, 7.7, 0.4, x, 3.85, -8.2);
+    box(glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(paint[Math.abs(x) % paint.length]), emissive: paint[Math.abs(x) % paint.length], roughness: 0.8 }), 'emissiveIntensity', 0.25, 0.7), 1.1, 3.2, 0.06, x, 4.6, -8.45);
+  }
+  for (const x of [-11.5, -6, 6, 11.5]) {
+    box(warmGlow, 3.6, 2.2, 0.04, x, 1.7, -8.02);
+    painting(x - 0.7, 1.75, -8.09, 1.2, 0.9, 'n');
+    const bust = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), std(paint[Math.abs(Math.round(x)) % paint.length], 0.4, 0.3));
+    bust.position.set(x + 0.9, 1.2, -8.3);
+    group.add(bust);
+    box(white, 0.5, 0.7, 0.5, x + 0.9, 0.7, -8.3);
+    box(glass, 3.6, 2.2, 0.05, x, 1.7, -8.6);
+    box(stone, 3.9, 0.12, 0.3, x, 0.55, -8.12);
+    box(darkGlass, 3.6, 1.2, 0.06, x, 6.6, -8.04);
+  }
+  box(granite, 34.4, 0.6, 0.3, 0, 0.3, -8.12);
+  for (const [w, d, x, z] of [[34.6, 0.6, 0, -8.2], [34.6, 0.6, 0, 8.2], [0.6, 16.6, -17.2, 0], [0.6, 16.6, 17.2, 0]] as const) box(stone, w, 0.45, d, x, 8.3, z);
+
+  /* ---------------- outside: the harbor side, the west fire escape ---------------- */
+  for (const x of [-12, -4, 4, 12]) {
+    box(darkGlass, 4.4, 2.4, 0.06, x, 5.6, 8.04);
+    box(stone, 4.7, 0.12, 0.3, x, 4.3, 8.12);
+  }
+  sign('GALLERY', 'TIDELINE', 6, 1.1, 0, 2.4, 8.25, 0);
+  for (const z of [-4.5, 1.5]) {
+    box(darkGlass, 0.06, 2.2, 3, -17.04, 5.6, z);
+    box(stone, 0.3, 0.12, 3.3, -17.12, 4.4, z);
+  }
+  // escape: posts and beams tying both flights to the wall, a lamp on the landing and the roof walk
+  for (const [x, z, top] of [[-18.3, 9.7, 3.75], [-24.7, 6.2, 3.75], [-18.3, -8.3, 7.65], [-24.7, -6.2, 7.65]] as const) box(steel, 0.18, top, 0.18, x, top / 2, z);
+  for (const [y, z] of [[1.6, -3], [3.6, 3], [5.6, -1], [7.4, -5]] as const) box(steel, 8, 0.14, 0.14, -21, y, z);
+  box(steel, 0.4, 0.2, 0.3, -24.6, 6.2, 9.6);
+  light(0xffe6b0, 5, 9, -21.7, 6.0, 8);
+  box(steel, 0.4, 0.2, 0.3, -24.6, 10.2, -8.4);
+  light(0xffe6b0, 5, 9, -21, 10, -7.3);
+  placard('FIRE ESCAPE', 'ROOF ACCESS', 2.8, -17.14, 2.4, -3.5, -Math.PI / 2);
+
+  /* ---------------- outside: the east yard (service door, van bay) ---------------- */
+  for (const dz of [-1.95, 1.95]) box(steel, 0.3, 3.1, 0.25, 17.2, 1.55, dz);
+  box(steel, 0.3, 0.3, 4.2, 17.2, 3.05, 0);
+  box(std(0x8f9396, 0.5, 0.4), 0.12, 0.55, 3.6, 17.12, 2.7, 0);
+  placard('ART HANDLING', 'DELIVERIES  ·  STAFF ONLY', 3.6, 17.14, 3.7, 0, Math.PI / 2);
+  box(steel, 0.4, 0.25, 0.5, 17.35, 4.6, -3);
+  light(0xfff2d6, 7, 14, 19, 4.3, -1);
+  // the painted van bay: a yellow box with hatching and LOADING stencilled across it
+  const paintMat = std(0xe0b429, 0.7);
+  for (const [w, d, x, z] of [[6.4, 0.18, 25, -3.1], [6.4, 0.18, 25, 3.1], [0.18, 6.4, 21.9, 0], [0.18, 6.4, 28.1, 0]] as const) box(paintMat, w, 0.012, d, x, 0.065, z);
+  for (let i = -2; i <= 2; i++) {
+    const hatch = box(paintMat, 0.14, 0.012, 2.4, 25 + i * 1.1, 0.064, 0);
+    hatch.rotation.y = 0.6;
+  }
+  const stencil = canvasFace((ctx) => {
+    ctx.fillStyle = '#2a2a2a';
+    ctx.fillRect(0, 0, 512, ctx.canvas.height);
+    ctx.fillStyle = '#e0b429';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 96px Arial';
+    ctx.fillText('LOADING', 256, ctx.canvas.height * 0.7, 490);
+  }, 4, 1, 25, 0.075, -4.2, 0);
+  if (stencil) stencil.rotation.set(-Math.PI / 2, 0, Math.PI); // reads for a van pulling in from the parkway
+  for (const z of [-3.6, 3.6]) box(std(0xe2b51a, 0.6, 0.2), 0.22, 0.9, 0.22, 28.6, 0.45, z);
+  const asphalt = std(0x3c3c40, 0.92);
+  box(asphalt, 22, 0.03, 18, 28, 0.03, -1);
+
+  /* ---------------- the exhibition hall ---------------- */
+  box(oak, 21.6, 0.02, 15.2, -6, 0.07, 0);
+  // paintings on the north, south and west walls, and both faces of the two display walls
+  for (const x of [-12, -7, -2]) painting(x, 2.1, -7.6, 2.6, 1.8, 's');
+  for (const x of [-12.5, 2.5]) painting(x, 2.4, 7.6, 2.2, 1.6, 'n');
+  for (const z of [-4, 0.5, 5]) painting(-16.6, 2.1, z, 2.4, 1.7, 'e');
+  for (const [x, z0] of [[-9, 1], [-4, 2]] as const) {
+    painting(x - 0.2, 1.7, z0, 2.4, 1.6, 'w');
+    painting(x + 0.2, 1.7, z0, 2.4, 1.6, 'e');
+  }
+  // upper-floor paintings above the balconies (seen across the hall)
+  for (const x of [-9, -3]) painting(x, 6.2, 7.6, 2.8, 1.8, 'n');
+  for (const z of [-2, 3]) painting(4.8, 6.2, z, 2.6, 1.8, 'w');
+  // sculptures on the plinths, the centre case's prize, the reception desk
+  const sculpt = [std(0xc9a55a, 0.3, 0.7), std(0x2f6fb4, 0.4), std(0xd9475f, 0.5)];
+  [[-12, -2], [-6, -3], [-1, 2]].forEach(([x, z], i) => {
+    const shape = new THREE.Mesh(i === 0 ? new THREE.TorusKnotGeometry(0.32, 0.1, 48, 8) : i === 1 ? new THREE.IcosahedronGeometry(0.42, 0) : new THREE.ConeGeometry(0.35, 1.1, 5), sculpt[i]);
+    shape.position.set(x, 1.1 + 0.55, z);
+    group.add(shape);
+  });
+  box(glass, 1.9, 0.7, 1.1, -6.5, 1.46, 2.6);
+  const prize = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0x9ff7ee }));
+  prize.position.set(-6.5, 1.42, 2.6);
+  group.add(prize);
+  box(brass, 2.02, 0.05, 1.22, -6.5, 1.82, 2.6);
+  box(teal, 3.05, 0.06, 1.05, -13.5, 1.13, -6.2);
+  placard('INFORMATION', 'TICKETS  ·  TOURS', 3, -13.5, 2.8, -7.55, 0);
+  placard('STAFF ONLY', 'KEYCARD REQUIRED', 2.6, 4.82, 3.1, -4.8, -Math.PI / 2);
+  placard('STAFF ONLY', 'KEYCARD REQUIRED', 2.6, 4.82, 6.9, -6.5, -Math.PI / 2);
+  for (const [x, y, z] of [[4.8, 1.4, -6.3], [4.8, 5.4, -7.6]] as const) {
+    box(steel, 0.08, 0.28, 0.18, x, y, z);
+    box(led, 0.02, 0.06, 0.06, x - 0.05, y + 0.06, z);
+  }
+  // ceiling: skylight panels glowing by day, spotlight tracks, a hanging banner
+  for (const x of [-12, -6, 0]) box(sky, 3.4, 0.04, 3.4, x, 7.62, 1.5);
+  for (const z of [-3, 3]) box(steel, 20, 0.08, 0.12, -6, 7.5, z);
+  for (const x of [-14, -10, -6, -2, 2]) for (const z of [-3, 3]) box(steel, 0.18, 0.25, 0.18, x, 7.34, z);
+  sign('NEW HARBOR', 'THROUGH JUNE', 4, 2.2, -6, 6.2, -5.3, 0);
+  sign('NEW HARBOR', 'THROUGH JUNE', 4, 2.2, -6, 6.2, -5.42, Math.PI);
+
+  /* ---------------- the staff wing ---------------- */
+  // the framing workshop: a bench with frame pieces and tools, canvases stacked against the wall
+  for (let i = 0; i < 4; i++) box(oak, 1.6 - i * 0.2, 0.05, 0.1, 9.2 + i * 0.4, 0.98 + i * 0.02, -6 + (i % 2) * 0.3);
+  box(steel, 0.5, 0.2, 0.3, 11.4, 1.05, -6.2);
+  for (let i = 0; i < 5; i++) box(std(paint[i], 0.9), 0.06, 1.4 - i * 0.1, 1.8, 16.4 - i * 0.12, 0.75, -5.2);
+  placard('FRAMING', 'WORKSHOP', 2.4, 11, 2.9, -7.55, 0);
+  // the corridor: yellow lines straight from the service door to the vault door, tube lights, signs
+  const stripe = std(0xe0b429, 0.7);
+  for (const dz of [-1.3, 1.3]) box(stripe, 6.2, 0.012, 0.12, 14, 0.075, dz);
+  for (const x of [13, 16]) {
+    box(steel, 1.5, 0.06, 0.22, x, 3.68, 0);
+    box(opal, 1.4, 0.03, 0.16, x, 3.64, 0);
+  }
+  placard('VAULT', 'CLIMATE STORE  ·  18°C', 2.4, 11.22, 3.15, 0, Math.PI / 2);
+  const hazard = [std(0xe0b429, 0.6), std(0x1d1d1d, 0.6)];
+  for (const z of [-1.32, 1.32]) for (let i = 0; i < 8; i++) box(hazard[i % 2], 0.16, 0.42, 0.22, 11.3, 0.21 + i * 0.42, z);
+  // the vault: a heavy door standing open, racks of wrapped paintings, the climate unit
+  box(steel, 2.3, 2.9, 0.35, 9.85, 1.45, -1.62);
+  for (const dx of [-0.6, 0.6]) box(brass, 0.08, 1.8, 0.1, 9.85 + dx, 1.45, -1.42);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 6, 16), brass);
+  wheel.position.set(9.85, 1.45, -1.4);
+  group.add(wheel);
+  for (const dy of [-0.8, 0.8]) box(brass, 0.22, 0.22, 0.3, 10.95, 1.45 + dy, -1.5);
+  // steel cladding ribs on the vault walls
+  for (const y of [0.5, 1.5, 2.5, 3.4]) {
+    box(steel, 5.9, 0.08, 0.05, 8, y, 7.6);
+    box(steel, 0.05, 0.08, 9.6, 5.25, y, 3);
+  }
+  for (const [x, z] of [[6.4, 5.5], [9.6, 5.5]] as const) {
+    for (let i = 0; i < 5; i++) box(std(i % 2 ? 0xd8cdb8 : paint[(i + Math.round(x)) % paint.length], 0.9), 0.9, 1.6, 0.06, x, 1.4, z - 1.6 + i * 0.8);
+    for (const dz of [-1, 1]) painting(x < 8 ? 6.83 : 9.17, 1.7, z + dz, 1.4, 1, x < 8 ? 'e' : 'w');
+  }
+  box(white, 1.2, 1.8, 0.6, 7, 0.9, -1.4);
+  for (let i = 0; i < 3; i++) box(screen, 0.2, 0.08, 0.02, 6.8 + i * 0.25, 1.5, -1.09);
+  placard('CLIMATE CONTROL', '18°C  ·  45% RH', 2.6, 8, 2.9, 7.6, Math.PI);
+  for (const z of [-0.5, 4]) {
+    box(steel, 1.5, 0.06, 0.22, 8, 3.68, z);
+    box(opal, 1.4, 0.03, 0.16, 8, 3.64, z);
+  }
+  // the loading room: a pallet of crated art and a hand truck
+  box(steel, 0.08, 1.3, 0.5, 13, 0.65, 6.5);
+  box(steel, 0.6, 0.06, 0.5, 13.3, 0.05, 6.5);
+  placard('LOADING', 'CRATES  ·  PALLETS', 2.4, 14, 2.8, 7.6, Math.PI);
+
+  /* ---------------- upstairs ---------------- */
+  // the security office: the console with camera feeds, a chair, the ladder up to the hatch, a white tube light
+  const feed = std(0x2e3d33, 0.9);
+  box(steel, 0.4, 1.3, 3.2, 16.4, 5.55, -4.5);
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+    box(screen, 0.02, 0.48, 0.95, 16.18, 5.25 + r * 0.6, -5.6 + c * 1.1);
+    box(feed, 0.01, 0.16, 0.5, 16.16, 5.15 + r * 0.6, -5.7 + c * 1.1);
+  }
+  box(std(0x2a2a2a, 0.7), 0.6, 0.12, 0.6, 15, 4.5, -4.5);
+  box(std(0x2a2a2a, 0.7), 0.1, 0.7, 0.6, 14.7, 4.85, -4.5);
+  for (const dx of [-0.25, 0.25]) box(steel, 0.05, 0.45, 0.05, 15 + dx, 4.22, -4.5);
+  for (const x of [13.6, 14.9]) box(steel, 0.06, 4.0, 0.06, x, 6.0, -6.6);
+  for (let y = 4.3; y < 8; y += 0.35) box(steel, 1.3, 0.04, 0.05, 14.25, y, -6.6);
+  placard('SECURITY', 'ROOF HATCH ABOVE', 2.4, 9, 6.6, -7.55, 0);
+  box(steel, 1.6, 0.06, 0.24, 9, 7.6, -4.5);
+  box(opal, 1.5, 0.03, 0.18, 9, 7.56, -4.5);
+  light(0xf4f8ff, 9, 9, 10, 7.0, -4.5);
+  light(0x9cffc2, 3, 3, 15.6, 5.6, -4.5);
+  // the curator's office: a bookcase, a painting on an easel, a rug
+  box(walnut, 0.4, 2.2, 3, 16.4, 5.1, 4.5);
+  for (let i = 0; i < 3; i++) box(std([0x8a3a2e, 0x2e4a6e, 0xc9a55a][i], 0.8), 0.32, 0.3, 2.8, 16.2, 4.5 + i * 0.6, 4.5);
+  for (const dx of [-0.4, 0.4]) {
+    const leg = box(walnut, 0.06, 2, 0.06, 8 + dx, 5, 6);
+    leg.rotation.x = 0.12;
+  }
+  painting(8, 5.6, 6.1, 1.4, 1, 'n');
+  box(std(0x5c1f2b, 0.95), 6, 0.02, 4, 11, 4.03, 4);
+  light(0xfff0d0, 8, 9, 11, 7, 3.5);
+
+  /* ---------------- cameras ---------------- */
+  const camWhite = std(0xece8df, 0.45);
+  for (const [x, y, z, yaw] of [[-16.4, 3.4, 7.4, -0.75], [4.4, 3.2, -7.4, -0.25], [16.4, 3.2, -1.4, -0.5], [5.6, 3.2, 7.4, 0.75], [16.4, 3.2, 1.6, -0.6]] as const) {
+    box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
+    const cam = new THREE.Group();
+    cam.position.set(x, y, z);
+    cam.rotation.y = yaw * Math.PI;
+    cam.rotation.x = -0.35;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.8), camWhite);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.06), std(0x111111, 0.2));
+    lens.position.z = 0.42;
+    const tally = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), led);
+    tally.position.set(0.1, 0.18, 0.3);
+    cam.add(body, lens, tally);
+    group.add(cam);
+  }
+
+  /* ---------------- the roof ---------------- */
+  // skylights over the hall, a big yellow-curbed hatch with its lid laid open and a beacon, air handlers
+  for (const x of [-12, -6, 0]) {
+    box(steel, 3.8, 0.4, 3.8, x, 8.2, 1.5);
+    box(glass, 3.4, 0.05, 3.4, x, 8.42, 1.5);
+    for (const d of [-0.85, 0.85]) box(steel, 0.06, 0.08, 3.4, x + d, 8.44, 1.5);
+  }
+  const curb = std(0xe0b429, 0.6);
+  for (const x of [12.9, 15.6]) box(curb, 0.18, 0.4, 2.7, x, 8.2, -5.25);
+  for (const z of [-6.6, -3.9]) box(curb, 2.9, 0.4, 0.18, 14.25, 8.2, z);
+  box(std(0xb5bcbf, 0.5, 0.4), 2.5, 0.08, 2.4, 14.25, 8.05, -2.4);
+  box(beacon, 0.24, 0.24, 0.24, 15.7, 8.55, -6.6);
+  placard('ROOF HATCH', 'SECURITY BELOW', 2.2, 14.25, 8.65, -3.75, 0);
+  const unit = std(0xc4c9c6, 0.55, 0.25);
+  const grille = std(0x3a3f42, 0.7);
+  for (const [x, z] of [[6, -5], [9, 5]]) {
+    box(unit, 2.4, 1.3, 1.8, x, 8.65, z);
+    box(grille, 1.6, 0.04, 1.2, x, 9.32, z);
+  }
+
+  /* ---------------- lighting ---------------- */
+  for (const [x, z] of [[-12, -1], [-5, -1], [1, 3]]) light(0xfff2dc, 26, 15, x, 6.8, z);
+  for (const x of [-14, -8, -2]) light(0xffe6c0, 6, 7, x, 3.5, -6.8);
+  light(0xd8ecff, 10, 10, 14, 3.2, 0);
+  light(0xd8ecff, 10, 10, 8, 3.2, 2.5);
+  light(0xfff0d0, 8, 10, 11, 3.2, -5);
+  light(0xfff0d0, 6, 9, 14, 3, 5);
+}
