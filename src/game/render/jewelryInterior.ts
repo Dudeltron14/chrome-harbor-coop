@@ -119,7 +119,17 @@ export function dressJewelryExchange(group: THREE.Group): void {
   }
   box(std(0xc7d7da, 0.05, 0.7), 0.05, 2.4, 3.2, 4.52, 5.2, 1.5);
   box(brass, 0.08, 2.6, 3.4, 4.56, 5.2, 1.5);
-  box(std(0xf4ead2, 0.5), 0.06, 0.7, 0.7, 4.5, 3.2, 6.8);
+  const clock = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 24), std(0xf4ead2, 0.5));
+  clock.rotation.z = Math.PI / 2;
+  clock.position.set(4.5, 3.2, 6.8);
+  group.add(clock);
+  box(walnut, 0.03, 0.32, 0.04, 4.46, 3.32, 6.8);
+  const hand = box(walnut, 0.03, 0.04, 0.26, 4.46, 3.2, 6.9);
+  hand.rotation.x = 0.4;
+  for (const [x, z] of [[-12.5, -4], [-12.5, 3], [-12.5, 8], [-8, -3.8], [-2, -3.8]]) {
+    box(opal, 0.5, 0.04, 0.5, x, 3.73, z);
+    light(0xffe6c0, 4, 6, x, 3.4, z);
+  }
   placard('DIAMONDS', 'CERTIFIED  ·  APPRAISED', 3.2, -9, 2.6, 10.58, Math.PI);
   placard('FINE GOLD', '14K  ·  18K  ·  24K', 3.2, 0, 2.6, 10.58, Math.PI);
   box(glass, 5.8, 0.45, 0.9, -5, 1.4, -4.2);
@@ -188,7 +198,9 @@ export function dressJewelryExchange(group: THREE.Group): void {
   for (const x of [-1.95, 1.95]) box(steel, 0.25, 3.1, 0.3, x, 1.55, -11.2);
   box(steel, 4.2, 0.3, 0.3, 0, 3.05, -11.2);
   box(std(0x8f9396, 0.5, 0.4), 3.6, 0.55, 0.12, 0, 2.7, -11.12);
-  box(std(0x5d6a70, 0.5, 0.4), 1.75, 2.85, 0.08, -2.95, 1.43, -11.24);
+  box(std(0x8b979c, 0.45, 0.45), 1.75, 2.85, 0.08, -2.95, 1.43, -11.24);
+  box(darkGlass, 0.4, 0.6, 0.02, -2.95, 2.1, -11.29);
+  for (const y of [0.4, 1.4, 2.5]) box(steel, 0.12, 0.2, 0.12, -2.05, y, -11.26);
   box(steel, 1.2, 0.08, 0.1, -2.95, 1.05, -11.32);
   for (const x of [-9, -4.5, 4.5, 9]) {
     box(x < 0 ? litWindow : darkGlass, 2.2, 1.9, 0.06, x, 6.0, -11.04);
@@ -240,13 +252,20 @@ export function dressJewelryExchange(group: THREE.Group): void {
   box(steel, 27, 0.14, 0.14, 0, 3.35, -10.75);
   placard('STRONGROOM  >', 'AUTHORIZED STAFF', 3, 5, 2.7, -10.78, 0, '#20282a');
   // Strongroom: the round door stands open against the wall; deposit-box faces, gold on the island.
-  const disk = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.4, 32), steel);
-  disk.rotation.z = Math.PI / 2;
-  disk.position.set(11.6, 1.6, -5.4);
-  disk.rotation.y = Math.PI / 2;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.07, 8, 32), brass);
-  rim.position.set(11.6, 1.6, -5.15);
+  const disk = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.75, 32), steel);
+  disk.rotation.x = Math.PI / 2;
+  disk.position.set(11.95, 1.6, -5.75);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.07, 8, 32), brass);
+  rim.position.set(11.95, 1.6, -5.36);
   group.add(disk, rim);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    box(brass, 0.16, 0.16, 0.5, 11.95 + Math.cos(a) * 1.45, 1.6 + Math.sin(a) * 1.45, -5.75);
+  }
+  for (const spoke of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
+    const bar = box(brass, 1.3, 0.08, 0.08, 11.95, 1.6, -5.33);
+    bar.rotation.z = spoke;
+  }
   for (const dy of [-0.8, 0.8]) box(steel, 1.3, 0.22, 0.22, 10.9, 1.6 + dy, -5.75);
   box(steel, 0.35, 2.4, 0.35, 10.45, 1.6, -6.15);
   box(steel, 2.8, 0.35, 0.6, 9.2, 3.2, -6.5); // door frame header
@@ -293,10 +312,19 @@ export function dressJewelryExchange(group: THREE.Group): void {
   for (const [dy, dz] of [[0.3, -0.4], [-0.1, 0.3], [-0.3, -0.5]]) box(std(0x3a5a8a, 0.8), 0.02, 0.08, 0.7, 5.22, 6.1 + dy, -8.8 + dz);
   box(std(0x6e5b3a, 0.6), 0.3, 0.6, 0.4, 13.1, 5.15, -7.3);
   box(brass, 0.08, 0.4, 0.08, 12.9, 5.05, -10.4);
-  for (const x of [9.4, 10.6]) box(steel, 0.06, 4.5, 0.06, x, 6.25, -9.55);
-  for (let y = 4.3; y < 8.5; y += 0.35) box(steel, 1.2, 0.04, 0.05, 10, y, -9.55);
+  for (const x of [6.6, 7.8]) box(steel, 0.06, 4.5, 0.06, x, 6.25, -10.5);
+  for (let y = 4.3; y < 8.5; y += 0.35) box(steel, 1.2, 0.04, 0.05, 7.2, y, -10.5);
 
-  placard('ROOF HATCH', 'MAINTENANCE ACCESS', 2.2, 10, 7.1, -9.6, 0, '#20282a');
+  placard('ROOF HATCH', 'MAINTENANCE ACCESS', 2.2, 9.9, 6.6, -10.62, 0, '#20282a');
+  // a white tube light and camera feeds on the monitors, so the room reads as security, not a green box
+  box(steel, 1.6, 0.06, 0.24, 10.5, 7.95, -8.75);
+  box(opal, 1.5, 0.03, 0.18, 10.5, 7.91, -8.75);
+  light(0xf4f8ff, 9, 8, 10.5, 7.4, -8.75);
+  const feed = std(0x2e3d33, 0.9);
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+    box(feed, 0.01, 0.16, 0.5, 13.22, 5.12 + r * 0.6, -10.2 + c * 1.1);
+    box(feed, 0.01, 0.08, 0.2, 13.22, 5.32 + r * 0.6, -9.85 + c * 1.1);
+  }
   box(walnut, 2.6, 0.8, 1.3, 10.5, 4.4, 3);
   box(steel, 0.9, 1.1, 0.9, 13.2, 4.55, 9.5);
   box(carpet, 7.6, 0.02, 9, 9.5, 4.03, 4);
@@ -306,7 +334,17 @@ export function dressJewelryExchange(group: THREE.Group): void {
     box(brass, 0.08, 0.4, 0.08, x + 0.8, 4.98, -10.45);
     box(std(0x2a2a2a, 0.7), 0.5, 0.5, 0.5, x, 4.25, -9.5);
   }
-  box(std(0x9fc9e0, 0.3), 0.4, 1.2, 0.4, -5.8, 4.6, -10.6);
+  box(std(0xe8e6e0, 0.6), 0.45, 0.9, 0.45, -5.8, 4.45, -10.6);
+  box(std(0x7fb6d8, 0.15), 0.36, 0.45, 0.36, -5.8, 5.13, -10.6);
+  box(walnut, 2.4, 2.2, 0.4, -10, 5.1, -10.8);
+  for (let i = 0; i < 3; i++) box(std([0x8a3a2e, 0x2e4a6e, 0xc9a55a][i], 0.8), 2.2, 0.32, 0.3, -10, 4.5 + i * 0.6, -10.72);
+  box(std(0xe8e2cf, 0.8), 2.2, 1.2, 0.03, 2, 6.1, -10.82);
+  for (const [dx, dy] of [[-0.6, 0.2], [0.3, -0.2], [0.6, 0.3]]) box(led, 0.08, 0.08, 0.02, 2 + dx, 6.1 + dy, -10.8);
+  for (const x of [-10, -3, 3]) {
+    box(steel, 1.6, 0.06, 0.24, x, 7.95, -8.75);
+    box(opal, 1.5, 0.03, 0.18, x, 7.91, -8.75);
+  }
+  light(0xfff4e0, 8, 10, -4, 7.3, -8.75);
   placard('ACCOUNTS', 'STAFF OFFICES', 2.6, -9, 6.6, -6.67, Math.PI);
 
   // Cameras watching the staff and strongroom doors.
@@ -329,10 +367,24 @@ export function dressJewelryExchange(group: THREE.Group): void {
 
   // Roof: hatch frame, air handlers (cover), and the fire-escape sign.
   const curb = std(0xe0b429, 0.6);
-  for (const x of [8.9, 11.1]) box(curb, 0.16, 0.35, 2.3, x, 8.68, -8.5);
-  for (const z of [-9.6, -7.4]) box(curb, 2.36, 0.35, 0.16, 10, 8.68, z);
-  const lid = box(steel, 2.1, 0.08, 2.0, 10, 9.5, -10.4);
+  for (const x of [6.1, 8.3]) box(curb, 0.16, 0.35, 2.3, x, 8.68, -9.5);
+  for (const z of [-10.6, -8.4]) box(curb, 2.36, 0.35, 0.16, 7.2, 8.68, z);
+  const lid = box(steel, 2.1, 0.08, 2.0, 7.2, 9.5, -11.3);
   lid.rotation.x = -1.1;
+  for (const x of [-8, -1]) {
+    box(steel, 3.2, 0.5, 3.2, x, 8.75, 4);
+    box(shopGlass, 3.0, 0.06, 3.0, x, 9.02, 4);
+    for (const dx of [-0.75, 0.75]) box(steel, 0.06, 0.08, 3.0, x + dx, 9.04, 4);
+  }
+  for (const [x, z] of [[-11, -8.5], [2, -9], [11, 6]]) {
+    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1, 10), steel);
+    vent.position.set(x, 9, z);
+    group.add(vent);
+  }
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 16), std(0x6d5a48, 0.8));
+  tank.position.set(11.5, 9.6, 0);
+  group.add(tank);
+  for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) box(steel, 0.1, 0.5, 0.1, 11.5 + dx, 8.75, dz);
   const unit = std(0xc4c9c6, 0.55, 0.25);
   const grille = std(0x3a3f42, 0.7);
   for (const [x, z] of [[-8, -6], [-2, 6], [4, -6]]) {
@@ -352,7 +404,7 @@ export function dressJewelryExchange(group: THREE.Group): void {
   light(0xffe8c4, 10, 9, -6, 3, 8);
   light(0xd8ecff, 9, 12, 0, 3.2, -8.8);
   light(0xd8ecff, 12, 12, 9.5, 3.2, 2.5);
-  light(0x9cffc2, 5, 4, 12, 6.2, -9);
+  light(0x9cffc2, 3, 3, 12.6, 5.6, -9);
   light(0xfff0d0, 8, 10, 9.5, 7, 4);
   light(0xfff0d0, 8, 12, -5, 7, -8.8);
 }

@@ -76,6 +76,11 @@ const props: PropDef[] = [
   // upstairs staff offices: desks and filing cabinets along the north wall
   ...[-12, -8, 0.5].map((lx) => solid(`office_desk_${lx}`, 'table', lx, -10.3, 2.4, 0.9, 0.78, 0x6b4c36, UPPER)),
   ...[-3, 3.4].map((lx) => solid(`office_files_${lx}`, 'partition', lx, -10.55, 1, 0.6, 1.4, 0x7d8a8c, UPPER)),
+  // a low roof parapet, open on the east where the fire escape's roof walk joins
+  solid('parapet_west', 'partition', -13.85, 0, 0.3, 22, 0.7, 0xd8d0bf, H),
+  solid('parapet_north', 'partition', 0, -10.85, 28, 0.3, 0.7, 0xd8d0bf, H),
+  solid('parapet_south', 'partition', 0, 10.85, 28, 0.3, 0.7, 0xd8d0bf, H),
+  solid('parapet_east', 'partition', 13.85, -1.4, 0.3, 19.2, 0.7, 0xd8d0bf, H),
   // fire-escape railings on the landing and the roof walk
   solid('rail_escape_landing_n', 'railing', 18.25, -7.9, 7.9, 0.15, 1.1, 0x4b5153, 4.25),
   solid('rail_escape_landing_e', 'railing', 22.1, -6, 0.15, 4, 1.1, 0x4b5153, 4.25),
@@ -97,10 +102,10 @@ const decks: DeckSlabDef[] = [
   deck('upper_manager', 'Gem Exchange manager office', 5, 14, -1, 11, UPPER, 0.25, 0x6f655c),
   deck('upper_balcony', 'Gem Exchange balcony', -14, -11, -1, 11, UPPER, 0.25, 0x6f655c),
   // the roof, with a hatch over the security room
-  deck('roof_west', 'Gem Exchange roof', -14, 9, -11, 11, H, 0.35, 0x777e7a),
-  deck('roof_east', 'Gem Exchange roof', 11, 14, -11, 11, H, 0.35, 0x777e7a),
-  deck('roof_hatch_north', 'Gem Exchange roof', 9, 11, -11, -9.5, H, 0.35, 0x777e7a),
-  deck('roof_hatch_south', 'Gem Exchange roof', 9, 11, -7.5, 11, H, 0.35, 0x777e7a),
+  deck('roof_west', 'Gem Exchange roof', -14, 6.2, -11, 11, H, 0.35, 0x777e7a),
+  deck('roof_east', 'Gem Exchange roof', 8.2, 14, -11, 11, H, 0.35, 0x777e7a),
+  deck('roof_hatch_north', 'Gem Exchange roof', 6.2, 8.2, -11, -10.5, H, 0.35, 0x777e7a),
+  deck('roof_hatch_south', 'Gem Exchange roof', 6.2, 8.2, -8.5, 11, H, 0.35, 0x777e7a),
   // east fire escape: a landing between the two flights, and a walk onto the roof
   deck('escape_landing', 'Gem Exchange fire escape', 14.3, 22.2, -8, -4, 4.25, 0.25, 0x5f6466),
   deck('escape_roof_walk', 'Gem Exchange fire escape', 14, 22, 8.4, 11.4, H, 0.35, 0x5f6466),
@@ -140,7 +145,7 @@ const site: Site = {
   nodes: {
     front_entry: node(-14, 0, Math.PI / 2, 0, { roadNodeId: FRONT_ROAD, via: frontIn }),
     back_entry: node(0, -11, 0, 0, { roadNodeId: ROAD, via: alleyIn }),
-    roof_entry: node(10, -6.8, Math.PI, H, { roadNodeId: ROAD, via: roofPath }),
+    roof_entry: node(7.2, -7.8, Math.PI, H, { roadNodeId: ROAD, via: roofPath }),
     getaway: node(0, -16, Math.PI / 2, 0, { roadNodeId: ROAD, via: [alleyIn[0], p3(0, -24)] }),
     counter: node(-5, -3.2, Math.PI),
     breach: node(9.2, -6.5, 0),
