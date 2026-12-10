@@ -1440,6 +1440,39 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'prop library (#121): no street prop stands on a validated route, and no lamp blocks a door',
+    run: (h) => {
+      for (const city of [h.sim.city, createNorthExchange(h.sim.city)]) {
+        const layout = streetLayout(city);
+        const boxes = layout.props.map(propColliderBox).filter((box) => box !== null);
+        for (const site of city.sites) {
+          for (const [nodeId, node] of Object.entries(site.nodes)) {
+            if (!node.approach) continue;
+            const road = city.roadGraph.find(({ id }) => id === node.approach!.roadNodeId);
+            if (!road) continue;
+            const pts = [{ x: road.x, y: 0, z: road.z }, ...node.approach.via, { x: node.x, y: node.baseY, z: node.z }];
+            for (let i = 1; i < pts.length; i++) {
+              const a = pts[i - 1];
+              const b = pts[i];
+              const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25));
+              for (let s = 0; s <= steps; s++) {
+                const t = s / steps;
+                const x = a.x + (b.x - a.x) * t;
+                const y = a.y + (b.y - a.y) * t;
+                const z = a.z + (b.z - a.z) * t;
+                const hit = boxes.find((bx) => y + 1.8 > bx.minY && y + 0.05 < bx.maxY &&
+                  x >= bx.minX - 0.3 && x <= bx.maxX + 0.3 && z >= bx.minZ - 0.3 && z <= bx.maxZ + 0.3);
+                expect(!hit, `${city.name}: ${hit?.id} stands on the validated route to ${site.id}.${nodeId}`);
+              }
+            }
+          }
+        }
+        const lampAtDoor = layout.props.find((p) => p.asset === 'street_lamp' && layout.doorways.some((d) => Math.hypot(p.x - d.x, p.z - d.z) < d.r));
+        expect(!lampAtDoor, `${city.name}: ${lampAtDoor?.id} stands in front of a door`);
+      }
+    },
+  },
+  {
     name: 'prop library: the street layout is deterministic, every solid prop can be drawn, none stands in a road or building',
     run: (h) => {
       const city = h.sim.city;
