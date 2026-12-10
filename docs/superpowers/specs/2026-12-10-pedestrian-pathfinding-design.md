@@ -157,7 +157,7 @@ Baking means:
 
 ### 6. A persistent, two-tier population (no pop-in)
 
-- **A fixed population lives in the city all the time.** Start at about 150 people, then tune it. Each has a stable id and a seeded random generator; these are the slots names, looks and schedules fill later.
+- **A fixed population lives in the city all the time.** **50 people for now** (Noah's call). The population size is a setting, so it can grow later. Each has a stable id and a seeded random generator; these are the slots names, looks and schedules fill later.
 - **Far tier:** away from every player, a person advances along route-network stretches a few times a second. Position is distance along a stretch, with no grid, steering or avoidance, so it's nearly free.
 - **Near tier:** within about 150 m of **any** player, they get full grid walking, steering and avoidance at 60 Hz. Switching tiers keeps their exact position and heading, so it's invisible.
 - **Rendering by distance:** full figures nearby, simplified low-detail figures further out, and nothing beyond the fog. No one is culled where a player could see them.
@@ -167,7 +167,7 @@ Baking means:
 ### 7. Multiplayer (host authority)
 
 - **The host runs the whole population.** Other players receive a compact snapshot about 10 times a second (id, x, z, heading, speed and a state byte; about 8–10 bytes each). They smooth between snapshots and only animate.
-- **Rough bandwidth:** about 50 near-tier people in view at 10 Hz is about 4–5 KB/s. Far-tier people are sent rarely or not at all, because clients don't draw them.
+- **Rough bandwidth:** at most 50 people at 10 Hz is about 4–5 KB/s. Far-tier people are sent rarely or not at all, because clients don't draw them.
 - **Near-tier means near any player,** so the host simulates full detail around every player, not just itself. That's the main multiplayer cost. Budget for 3 players' worth of near-tier people.
 - **Host change:** a new host takes over from the last snapshot. Because the population is persistent and the data is baked, nobody pops.
 - The pedestrian state and packet are defined in this work. Sending them is wired up with #25 (multiplayer).
@@ -188,7 +188,7 @@ Baking means:
   - two pedestrians walking head-on pass without overlapping;
   - a pedestrian dodging a car never steps onto the road outside a crosswalk;
   - the far tier and near tier hand over without a position jump;
-  - 150 people over 5 minutes of sim time: none ever on a non-crosswalk road cell, none stuck for more than a few seconds, and nobody introduced or retired inside a player's view;
+  - 50 people over 5 minutes of sim time: none ever on a non-crosswalk road cell, none stuck for more than a few seconds, and nobody introduced or retired inside a player's view;
   - the bake is stale when the map changes, and `verify:spatial` says so.
 
 ## PR plan (each under ~400 lines where possible)
@@ -221,7 +221,6 @@ If PR 1 runs over the size limit, crosswalk generation and the bake split into s
 - They don't physically block the player; bumping into them gives a soft push.
 - Cars don't hurt them yet; they dodge.
 - No traffic lights; they wait for a gap.
-- About 150 people to start.
 - Rooftops, mezzanines and stairs are out of part 1.
 
 ## Agreed with Noah
@@ -231,4 +230,5 @@ If PR 1 runs over the size limit, crosswalk generation and the bake split into s
 - Approach A (the walkable grid) behind an interface, so it can be swapped for Recast (option C) later.
 - **Navigation is baked** from the map, and the map isn't complete until it has sidewalks, crosswalks and a passing bake.
 - **Built for multiplayer** and for **no pop-in.**
+- **50 people** to start.
 - Schedule I is the inspiration for the eventual characters and routines. This part is navigation and a living population only.
