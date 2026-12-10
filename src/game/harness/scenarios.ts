@@ -1,4 +1,5 @@
 import { CameraRig } from '../render/cameraRig';
+import { createCameraCollisionWorld, sightBlockedByCity } from '../render/cameraCollision';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
 import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
@@ -408,6 +409,37 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'mask (#46): the same heist masked gives half the heat and no Exposure',
+    run: (h) => {
+      const c = h.sim.career;
+      const me = () => h.sim.getLocalAgent();
+      h.cheatGiveTool('keycard');
+      const lab = (masked: boolean) => {
+        (h.sim as unknown as { heistCooldowns: Map<string, number> }).heistCooldowns.clear();
+        arrived(h, 'heist_synchem_lab', { fast: true, timeoutSec: 200 });
+        if (me().masked !== masked) h.press('toggle_mask');
+        expect(me().masked === masked, `mask should be ${masked ? 'on' : 'off'}`);
+        c.heat = 1; // already wanted, so being seen masked doesn't add its own +1 on top
+        const exposure = c.exposure;
+        h.press('interact');
+        expect(h.observe().heist, 'lab heist did not start');
+        h.wait(7.5);
+        return { heat: c.heat - 1, exposure: c.exposure - exposure, msg: h.observe().events.find((e) => e.includes('alarm')) ?? '' };
+      };
+      const plain = lab(false);
+      const masked = lab(true);
+      expect(plain.heat === 2 && plain.exposure === 2, `unmasked: full heat and Exposure (heat +${plain.heat}, exposure +${plain.exposure})`);
+      expect(masked.heat === 1 && masked.exposure === 0, `masked: half heat, no Exposure (heat +${masked.heat}, exposure +${masked.exposure})`);
+      expect(masked.msg.includes('Masked: half heat') && !plain.msg.includes('Masked'), `the heat message should say when the mask halved it: "${masked.msg}"`);
+
+      // a 1-heat crime rounds down to nothing while masked
+      const before = c.heat;
+      h.sim.addCrimeHeat(1, 'Rammed a police cruiser!');
+      expect(c.heat === before && c.exposure === 2, `a masked 1-heat crime should add nothing: heat ${before}->${c.heat}, exposure ${c.exposure}`);
+      expect(h.observe().events.at(-1)?.includes('no heat'), `and say so: ${h.observe().events.at(-1)}`);
+    },
+  },
+  {
     name: 'heist -> fence: lab vault yields a crate that sells for dirty cash',
     run: (h) => {
       h.cheatGiveTool('keycard');
@@ -605,6 +637,49 @@ const scenarios: Scenario[] = [
       c.heat = 1;
       bust();
       expect(car.impounded && van.impounded && gap(car, van) > 5, `two impounded cars should not share a bay: ${gap(car, van).toFixed(1)} m apart`);
+    },
+  },
+  {
+    name: 'impound (#82): a car in the impound lot is still there after a reload, until you pay the fee',
+    run: (h) => {
+      const g = globalThis as { localStorage?: unknown };
+      const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const store = new Map<string, string>();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
+      });
+      try {
+        const sim = h.sim;
+        const sedanId = sim.getLocalVehicle()!.id;
+        const sedan = () => sim.vehicles.find((v) => v.id === sedanId)!;
+        const lot = resolveCityPlacementVec3(sim.city, 'impound_lot');
+        const inLot = () => Math.hypot(sedan().pos.x - lot.x, sedan().pos.z - lot.z) < 24;
+        sim.career.heat = 1;
+        (sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(sim.getLocalAgent());
+        expect(sedan().impounded && sim.career.impoundedVehicleIds.includes(sedanId), 'busted in the sedan: it should be impounded and saved as impounded');
+
+        sim.resetWorld(); // reload from the save
+        expect(sedan().impounded && inLot(), `after a reload the sedan should still be in the lot, at ${sedan().pos.x.toFixed(1)},${sedan().pos.z.toFixed(1)}`);
+        expect(!sim.getLocalAgent().vehicleId && sedan().driverId === null, 'you should start on foot, not inside the impounded car');
+
+        // pay at the desk, reload: it stays released
+        const desk = resolveCityPlacementVec3(sim.city, 'impound_counter');
+        sim.career.bankCash = IMPOUND_FEE;
+        h.cheatTeleport(desk.x, desk.z);
+        h.press('interact');
+        expect(!sedan().impounded && sim.career.impoundedVehicleIds.length === 0, `paying the fee should clear the saved impound: ${JSON.stringify(sim.career.impoundedVehicleIds)}`);
+        sim.resetWorld();
+        expect(!sedan().impounded && sim.getLocalVehicle()?.id === sedanId, 'after paying and reloading, the sedan is yours again at the hideout');
+
+        // an old save without the field loads with nothing impounded
+        store.set([...store.keys()][0], JSON.stringify({ cleanCash: 100 }));
+        sim.resetWorld();
+        expect(Array.isArray(sim.career.impoundedVehicleIds) && sim.career.impoundedVehicleIds.length === 0 && !sedan().impounded, 'an old save should load with no impounded cars');
+      } finally {
+        if (real) Object.defineProperty(globalThis, 'localStorage', real);
+        else delete g.localStorage;
+      }
     },
   },
   {
@@ -1053,6 +1128,33 @@ const scenarios: Scenario[] = [
       vehicles.push(car);
       settle(aim, { ...me, aiming: true }, 120);
       expect(lensRight(aim) > 0.5, `aim lens jumped shoulders beside a car (x ${lensRight(aim).toFixed(2)})`);
+    },
+  },
+  {
+    name: 'camera (#30): driving under a garage deck keeps the chase lens below the slab with the car in view',
+    run: (h) => {
+      const sim = h.sim;
+      const world = createCameraCollisionWorld(sim.city, sim.staticColliders, () => [], () => []);
+      const base = sim.vehicles[0];
+      const me = { ...sim.getLocalAgent(), vehicleId: base.id, insideBuildingId: null };
+      const deck = (id: string) => sim.city.decks.find((d) => d.id === id)!;
+      // ground floor under Deck 1, and Deck 1 under Deck 2, at the same spot
+      const cases = [
+        { label: 'ground floor', y: 0, ceiling: deck('garage_d1_east').topY - deck('garage_d1_east').thickness },
+        { label: 'deck 1', y: deck('garage_d1_east').topY, ceiling: deck('garage_d2_west').topY - deck('garage_d2_west').thickness },
+      ];
+      for (const archetype of ['sedan', 'van'] as const) {
+        for (const c of cases) {
+          const car = { ...base, archetype, id: 'cam_garage_car', pos: { x: 31.5, y: c.y, z: -84 }, vel: { x: 0, y: 0, z: 0 }, yaw: Math.PI, speed: 0 }; // synthetic fixture: facing -Z, deeper into the garage
+          const rig = new CameraRig(16 / 9);
+          rig.setCollisionWorld(world);
+          for (let i = 0; i < 120; i++) rig.update(me, car, base, 1 / 60);
+          const lens = rig.camera.position;
+          const at = `${archetype} on the ${c.label}: lens y ${lens.y.toFixed(2)} under a ceiling at ${c.ceiling.toFixed(2)}`;
+          expect(lens.y < c.ceiling - 0.2 && lens.y > c.y + 0.5, `the lens should stay under the deck above (${at})`);
+          expect(!sightBlockedByCity(world, lens, { x: car.pos.x, y: car.pos.y + 1, z: car.pos.z }), `the car should be in view (${at})`);
+        }
+      }
     },
   },
 ];

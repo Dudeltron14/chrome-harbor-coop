@@ -6,6 +6,8 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
 import type { CommandResponse, HarnessCommand } from '../commands';
 import type { VehicleArchetypeId } from '../../data/types';
+import { CITY_CONFIG } from '../../data/cityConfig';
+import { resolveCityPlacementVec3 } from '../../data/sites';
 
 /**
  * Record a video of the AI agent playing a gameplay loop in the real, rendered game.
@@ -318,7 +320,34 @@ async function streets(d: Driver): Promise<string[]> {
   return log;
 }
 
-const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets };
+/** Chase camera through the multi-level parking garage: ground floor, up both ramps to the top deck and out (#30). */
+async function garage(d: Driver): Promise<string[]> {
+  const log: string[] = [];
+  d.rec(false);
+  const start = resolveCityPlacementVec3(CITY_CONFIG, 'garage_drive_in');
+  await d.run({ cmd: 'cheat', teleport: { x: start.x, z: start.z } });
+  await d.wait(0.5);
+  d.rec(true);
+  const route: [string, string][] = [
+    ['26,-70', 'Into the parking garage, ground floor'],
+    ['26,-95', 'Up the ramp to deck 1'],
+    ['40,-95', 'Deck 1'],
+    ['42,-86', 'Up the ramp to the top deck'],
+    ['42,-68', 'Up the ramp to the top deck'],
+    ['34,-66', 'Top deck'],
+  ];
+  for (const [wp, label] of route) {
+    await d.caption(label);
+    const st = await d.goto(wp, { radius: 2.5, maxSec: 20 });
+    log.push(`${wp}: ${st}`);
+    await d.still(`garage_${wp.replace(/[,-]/g, '_')}`);
+  }
+  await d.wait(0.8);
+  d.rec(false);
+  return log;
+}
+
+const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets, garage };
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
