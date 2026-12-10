@@ -1,32 +1,19 @@
-import { isInsideRoad } from '../data/streetLamps';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { BuildingDef, CityConfig, RoadDef } from '../data/types';
+import type { CityConfig } from '../data/types';
+import { inRect, localToWorld, rng, SIDEWALK_TOP, SIDEWALK_W, streetLayout } from '../data/streetLayout';
 import { glowsAtNight } from './atmosphere';
+import { buildPropMeshes, type PropMeshes } from './propMeshes';
 
 /**
  * Street set dressing (#33): sidewalks with kerbs, painted edge lines, building entrances and awnings,
  * street furniture (hydrants, news boxes, phone booths, benches, bins, planters, dumpsters), litter,
  * broken-up ground (grass, dirt and gravel lots) and dock clutter around freight drop-offs.
  *
- * Purely visual: nothing here collides or enters CityConfig, so spatial validation is unaffected. Everything
- * is merged into one mesh per material, so the whole layer costs a handful of draw calls.
+ * Where things go comes from the shared street layout (`data/streetLayout.ts`); the props themselves are
+ * prop-library assets drawn as instanced meshes (`propMeshes.ts`). Sidewalks, kerbs, edge lines, entrances,
+ * ground breakup and litter are static and merged into one mesh per material.
  */
-
-const SIDEWALK_W = 3.0;
-const SIDEWALK_TOP = 0.08;
-
-/** Deterministic PRNG so the dressing is identical for every player and every load. */
-function rng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** Collects transformed geometry per material and merges it into one mesh each. */
 class Batch {
@@ -85,14 +72,18 @@ const prop = (color: number, roughness = 0.8, metalness = 0.05) => {
   return m;
 };
 
-type Rect = { x0: number; x1: number; z0: number; z1: number };
-const rectOf = (x: number, z: number, w: number, d: number, pad = 0): Rect => ({ x0: x - w / 2 - pad, x1: x + w / 2 + pad, z0: z - d / 2 - pad, z1: z + d / 2 + pad });
-const inRect = (r: Rect, x: number, z: number) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
+export interface StreetDressing {
+  group: THREE.Group;
+  /** The prop-library instances (street furniture, dumpsters, dock clutter), poseable one by one */
+  props: PropMeshes;
+}
 
-export function buildStreetDressing(city: CityConfig): THREE.Group {
+export function buildStreetDressing(city: CityConfig): StreetDressing {
   const root = new THREE.Group();
   root.name = 'street-dressing';
-  const rand = rng(0x86_0086);
+  const layout = streetLayout(city);
+  const { inRoad, inCanal, buildingRects, blockers, circles } = layout.keep;
+  const rand = rng(0x86_0087); // litter and ground breakup only: placement comes from the layout
   const b = new Batch();
 
   const M = {
@@ -133,72 +124,8 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
   const AWNINGS = [0xd9475f, 0x2f8f83, 0xe39b2d, 0x3f6fd1, 0x8c4fc0].map((c) => prop(c, 0.75, 0.02));
   const awningStripe = prop(0xf2ece0, 0.75, 0.02);
 
-  /* ---------------- what to keep clear of ---------------- */
-  const roads = city.roads;
-  const runwayIds = new Set(city.landingStrips?.map((strip) => strip.id));
-  const roadRects = roads.map((r) => rectOf(r.x, r.z, r.width, r.depth));
-  const inRoad = (x: number, z: number, pad = 0, skip = -1) => roads.some((r, i) => i !== skip && isInsideRoad(r, x, z, pad));
-  const buildingRects = city.buildings.map((bd) => rectOf(bd.x, bd.z, bd.width, bd.depth));
-  const interiorRects = city.buildings.filter((bd) => bd.interior).map((bd) => rectOf(bd.x, bd.z, bd.width, bd.depth, 1.5));
-  const blockers: Rect[] = [
-    ...city.decks.map((d) => rectOf(d.x, d.z, d.width, d.depth, 1)),
-    ...city.pillars.map((p) => rectOf(p.x, p.z, p.width, p.depth, 1)),
-    ...city.ramps.map((r) => {
-      const len = Math.abs(r.dirX) > Math.abs(r.dirZ) ? [r.length, r.width] : [r.width, r.length];
-      return rectOf(r.x, r.z, len[0], len[1], 2);
-    }),
-    ...city.props.map((p) => rectOf(p.x, p.z, p.width, p.depth, 1.2)),
-  ];
-  const circles: { x: number; z: number; r: number }[] = [
-    ...city.freightNodes.map((n) => ({ x: n.x, z: n.z, r: n.radius + 2.5 })),
-    ...city.frontBusinesses.map((f) => ({ x: f.x, z: f.z, r: 4 })),
-    ...city.spawns.map((s) => ({ x: s.x, z: s.z, r: 4 })),
-    ...city.heistNodes.map((h) => ({ x: h.x, z: h.z, r: 4 })),
-    ...city.secretTriggers.map((t) => ({ x: (t as { x: number }).x, z: (t as { z: number }).z, r: 6 })),
-    ...city.garageBays.map((g) => ({ x: g.x, z: g.z, r: 4 })),
-  ];
-  const inCanal = (z: number, pad = 2) => z > city.canalMinZ - pad && z < city.canalMaxZ + pad;
-  const inWorld = (x: number, z: number, pad = 3) => Math.abs(x) < city.worldHalfX - pad && Math.abs(z) < city.worldHalfZ - pad;
-  const placed: { x: number; z: number }[] = [];
-  const clear = (x: number, z: number, opts: { building?: number; spacing?: number } = {}) => {
-    if (!inWorld(x, z) || inCanal(z, 3) || inRoad(x, z, 0.3)) return false;
-    if (buildingRects.some((r) => inRect({ x0: r.x0 - (opts.building ?? 0.4), x1: r.x1 + (opts.building ?? 0.4), z0: r.z0 - (opts.building ?? 0.4), z1: r.z1 + (opts.building ?? 0.4) }, x, z))) return false;
-    if (blockers.some((r) => inRect(r, x, z))) return false;
-    if (circles.some((c) => Math.hypot(x - c.x, z - c.z) < c.r)) return false;
-    const sp = opts.spacing ?? 3;
-    return !placed.some((p) => Math.hypot(x - p.x, z - p.z) < sp);
-  };
-
   /* ---------------- sidewalks, kerbs and edge lines ---------------- */
-  // Each road gets a sidewalk on both sides, cut wherever it would cross another road, the canal, a ramp,
-  // a garage deck or a walk-in interior. Runs are sampled every metre and merged into strips.
-  const sidewalkRuns: { road: RoadDef; side: number; a: number; b: number }[] = [];
-  roads.forEach((r, ri) => {
-    if (r.shape === 'circle' || r.surface === 'dirt' || runwayIds.has(r.id)) return;
-    const ns = r.orientation === 'ns';
-    const half = (ns ? r.depth : r.width) / 2;
-    const off = (ns ? r.width : r.depth) / 2 + SIDEWALK_W / 2;
-    for (const side of [-1, 1]) {
-      let start: number | null = null;
-      for (let t = -half; t <= half + 0.001; t += 1) {
-        const x = ns ? r.x + side * off : r.x + t;
-        const z = ns ? r.z + t : r.z + side * off;
-        const ok =
-          !inRoad(x, z, SIDEWALK_W / 2, ri) &&
-          !inCanal(z, 1) &&
-          inWorld(x, z, 1.5) &&
-          !interiorRects.some((rc) => inRect(rc, x, z)) &&
-          !blockers.slice(0, city.decks.length + city.pillars.length + city.ramps.length).some((rc) => inRect(rc, x, z));
-        if (ok && start === null) start = t;
-        if ((!ok || t + 1 > half + 0.001) && start !== null) {
-          const end = ok ? t : t - 1;
-          if (end - start >= 2) sidewalkRuns.push({ road: r, side, a: start, b: end });
-          start = null;
-        }
-      }
-    }
-  });
-  for (const run of sidewalkRuns) {
+  for (const run of layout.sidewalkRuns) {
     const r = run.road;
     const ns = r.orientation === 'ns';
     const len = run.b - run.a + 1;
@@ -219,8 +146,9 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
     }
   }
   // solid white edge lines, 0.5 m inside each road edge, broken at junctions (same width everywhere)
-  roads.forEach((r, ri) => {
-    if (r.shape === 'circle' || r.surface === 'dirt' || runwayIds.has(r.id)) return;
+  const runwayIds = new Set(city.landingStrips?.map((strip) => strip.id));
+  city.roads.forEach((r, ri) => {
+    if (r.shape === 'circle' || r.surface === 'dirt' || runwayIds.has(r.id)) return; // no edge lines on cul-de-sacs, dirt or strips
     const ns = r.orientation === 'ns';
     const half = (ns ? r.depth : r.width) / 2;
     const off = (ns ? r.width : r.depth) / 2 - 0.5;
@@ -244,54 +172,14 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
     }
   });
 
-  /* ---------------- street furniture along the sidewalks ---------------- */
+  /* ---------------- prop-library street furniture, dumpsters and dock clutter ---------------- */
+  const props = buildPropMeshes(layout.props, M);
+  root.add(props.group);
+
+  /* ---------------- litter (decoration only) ---------------- */
   type PropFn = (x: number, z: number, yaw: number) => void;
-  const local = (x: number, z: number, yaw: number, lx: number, lz: number) => [x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, z - Math.sin(yaw) * lx + Math.cos(yaw) * lz] as const;
+  const local = localToWorld;
   const y0 = SIDEWALK_TOP;
-  const hydrant: PropFn = (x, z, yaw) => {
-    b.add(UNIT_CYL, M.hydrant, x, y0 + 0.3, z, yaw, 0.26, 0.6, 0.26);
-    b.add(UNIT_CYL, M.hydrant, x, y0 + 0.66, z, yaw, 0.2, 0.14, 0.2);
-    for (const s of [-1, 1]) {
-      const [nx, nz] = local(x, z, yaw, s * 0.17, 0);
-      b.box(0.12, 0.1, 0.1, M.hydrant, nx, y0 + 0.42, nz, yaw);
-    }
-  };
-  const newsBoxes: PropFn = (x, z, yaw) => {
-    [M.newsBlue, M.newsYellow, M.newsBlue].slice(0, 2 + Math.floor(rand() * 2)).forEach((m, i) => {
-      const [px, pz] = local(x, z, yaw, (i - 0.5) * 0.55, 0);
-      b.box(0.48, 0.95, 0.42, m, px, y0 + 0.475, pz, yaw);
-      const [wx, wz] = local(x, z, yaw, (i - 0.5) * 0.55, 0.215);
-      b.box(0.34, 0.26, 0.02, M.newsWindow, wx, y0 + 0.7, wz, yaw);
-    });
-  };
-  const phoneBooth: PropFn = (x, z, yaw) => {
-    for (const [lx, lz] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]]) {
-      const [px, pz] = local(x, z, yaw, lx, lz);
-      b.box(0.08, 2.3, 0.08, M.boothFrame, px, y0 + 1.15, pz, yaw);
-    }
-    b.box(0.92, 0.1, 0.92, M.boothFrame, x, y0 + 2.33, z, yaw);
-    b.box(0.92, 0.22, 0.94, M.boothSign, x, y0 + 2.18, z, yaw);
-    b.box(0.86, 1.8, 0.86, M.boothGlass, x, y0 + 1.15, z, yaw);
-    const [tx, tz] = local(x, z, yaw, 0, -0.32);
-    b.box(0.3, 0.45, 0.14, M.iron, tx, y0 + 1.3, tz, yaw);
-  };
-  const bench: PropFn = (x, z, yaw) => {
-    b.box(1.7, 0.06, 0.45, M.benchWood, x, y0 + 0.45, z, yaw);
-    const [bx, bz] = local(x, z, yaw, 0, -0.24);
-    b.box(1.7, 0.4, 0.05, M.benchWood, bx, y0 + 0.72, bz, yaw, -0.15);
-    for (const s of [-0.75, 0.75]) {
-      const [lx, lz] = local(x, z, yaw, s, 0);
-      b.box(0.06, 0.45, 0.45, M.iron, lx, y0 + 0.225, lz, yaw);
-    }
-  };
-  const bin: PropFn = (x, z, yaw) => {
-    b.add(UNIT_CYL, M.binGreen, x, y0 + 0.42, z, yaw, 0.52, 0.84, 0.52);
-    b.add(UNIT_CYL, M.iron, x, y0 + 0.86, z, yaw, 0.56, 0.05, 0.56);
-  };
-  const planter: PropFn = (x, z, yaw) => {
-    b.box(1.2, 0.5, 1.2, M.concrete, x, y0 + 0.25, z, yaw);
-    b.add(UNIT_BUSH, M.bush, x, y0 + 0.85, z, yaw * 3, 1.15, 0.9, 1.15);
-  };
   const litter: PropFn = (x, z, yaw) => {
     for (let i = 0; i < 3; i++) {
       const [px, pz] = local(x, z, yaw, (rand() - 0.5) * 1.6, (rand() - 0.5) * 1.2);
@@ -299,57 +187,13 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
       else b.add(UNIT_CYL, M.can, px, y0 + 0.035, pz, rand() * 6, 0.07, 0.12, 0.07, Math.PI / 2);
     }
   };
-  const STREET: [PropFn, number, number][] = [
-    // fn, weight, clearance radius
-    [hydrant, 3, 2.5],
-    [newsBoxes, 2, 3],
-    [phoneBooth, 1.2, 3.5],
-    [bench, 2, 3],
-    [bin, 3, 2.5],
-    [planter, 2, 3],
-    [litter, 3, 2],
-  ];
-  const totalW = STREET.reduce((s, p) => s + p[1], 0);
-  const pick = () => {
-    let t = rand() * totalW;
-    for (const p of STREET) if ((t -= p[1]) <= 0) return p;
-    return STREET[0];
-  };
-  for (const run of sidewalkRuns) {
-    const r = run.road;
-    const ns = r.orientation === 'ns';
-    const off = (ns ? r.width : r.depth) / 2 + 2.2; // lamps stand at +0.7 m; furniture sits nearer the shopfronts
-    // furniture faces the road: +Z of the prop points from the sidewalk toward the kerb
-    const yaw = ns ? (run.side > 0 ? -Math.PI / 2 : Math.PI / 2) : run.side > 0 ? Math.PI : 0;
-    for (let t = run.a + 3 + rand() * 4; t < run.b - 2; t += 6 + rand() * 7) {
-      const x = ns ? r.x + run.side * off : r.x + t;
-      const z = ns ? r.z + t : r.z + run.side * off;
-      const [fn, , rad] = pick();
-      if (!clear(x, z, { building: 0.2, spacing: rad })) continue;
-      fn(x, z, yaw);
-      placed.push({ x, z });
-    }
-  }
+  for (const p of layout.props) if (p.asset === 'litter') litter(p.x, p.z, p.yaw);
 
-  /* ---------------- building entrances, awnings and dumpsters ---------------- */
-  const distToRoad = (x: number, z: number) =>
-    Math.min(...roadRects.map((rc) => Math.hypot(Math.max(rc.x0 - x, 0, x - rc.x1), Math.max(rc.z0 - z, 0, z - rc.z1))));
-  city.buildings.forEach((bd: BuildingDef, i) => {
-    if (bd.interior || bd.houseRoof || bd.shopfront || bd.baseY > 0.5 || bd.width < 5 || bd.depth < 5) return;
-    // the face nearest a road gets the entrance
-    const faces = [
-      { nx: 0, nz: 1, w: bd.width },
-      { nx: 0, nz: -1, w: bd.width },
-      { nx: 1, nz: 0, w: bd.depth },
-      { nx: -1, nz: 0, w: bd.depth },
-    ].map((f) => ({ ...f, d: distToRoad(bd.x + f.nx * (bd.width / 2 + 3), bd.z + f.nz * (bd.depth / 2 + 3)) }));
-    faces.sort((a, c) => a.d - c.d);
-    const f = faces[0];
-    if (f.d > 14) return;
-    const yaw = Math.atan2(f.nx, f.nz); // +Z of the fittings points out of the face
-    const fx = bd.x + f.nx * (bd.width / 2);
-    const fz = bd.z + f.nz * (bd.depth / 2);
-    const tall = bd.height > 14;
+  /* ---------------- building entrances and awnings ---------------- */
+  for (const e of layout.entrances) {
+    const { fx, fz, yaw, tall } = e;
+    const i = e.index;
+    const f = { w: e.faceW };
     const doorW = tall ? 2.6 : 1.6;
     const [dx, dz] = local(fx, fz, yaw, 0, 0.06);
     b.box(doorW + 0.3, 2.75, 0.1, M.frame, dx, 1.375, dz, yaw);
@@ -380,20 +224,7 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
       const [vx, vz] = local(fx, fz, yaw, 0, 1.48);
       b.box(awW, 0.28, 0.04, awMat, vx, 2.62, vz, yaw);
     }
-    // a dumpster against a side wall away from the entrance
-    const back = faces[faces.length - 1];
-    const along = back.nx === 0 ? bd.width : bd.depth;
-    const ox = bd.x + back.nx * (bd.width / 2 + 1.0) + (back.nx === 0 ? along * 0.25 : 0);
-    const oz = bd.z + back.nz * (bd.depth / 2 + 1.0) + (back.nz === 0 ? along * 0.25 : 0);
-    if (clear(ox, oz, { building: 0, spacing: 3 })) {
-      const dy = Math.atan2(back.nx, back.nz);
-      b.box(1.9, 1.15, 1.1, M.dumpster, ox, 0.6, oz, dy);
-      const [lx2, lz2] = local(ox, oz, dy, 0, -0.05);
-      b.box(1.95, 0.08, 1.15, M.dumpsterLid, lx2, 1.22, lz2, dy, -0.08);
-      b.add(UNIT_BUSH, M.dumpsterLid, ox + 1.3 * Math.cos(dy), 0.25, oz - 1.3 * Math.sin(dy), 0, 0.6, 0.5, 0.55);
-      placed.push({ x: ox, z: oz });
-    }
-  });
+  }
 
   /* ---------------- ground breakup: grass, dirt and gravel lots ---------------- */
   const CELL = 6;
@@ -446,43 +277,6 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
     if (!same(1, 0)) b.box(RIM, 0.06, CELL, M.sidewalk, x + CELL - RIM / 2, 0.03, z + CELL / 2);
   }
 
-  /* ---------------- dock clutter at freight drop-offs and pickups ---------------- */
-  for (const n of city.freightNodes) {
-    if (n.kind !== 'dropoff' && n.kind !== 'pickup') continue;
-    const ring = n.radius + 2.6;
-    const items = 6;
-    for (let i = 0; i < items; i++) {
-      const a = (i / items) * Math.PI * 2 + rand() * 0.5;
-      const x = n.x + Math.cos(a) * (ring + rand() * 2);
-      const z = n.z + Math.sin(a) * (ring + rand() * 2);
-      if (!inWorld(x, z) || inCanal(z, 1) || inRoad(x, z, 0.5)) continue;
-      if (buildingRects.some((r) => inRect(r, x, z)) || blockers.some((r) => inRect(r, x, z))) continue;
-      if (placed.some((p) => Math.hypot(x - p.x, z - p.z) < 2.2)) continue;
-      const yaw = a + Math.PI / 2;
-      const by = n.baseY;
-      const kind = i % 3;
-      if (kind === 0) {
-        // pallet stack with cartons
-        b.box(1.2, 0.14, 1.0, M.pallet, x, by + 0.07, z, yaw);
-        b.box(1.1, 0.5, 0.9, M.carton, x, by + 0.39, z, yaw);
-        if (rand() < 0.6) b.box(0.9, 0.4, 0.7, M.carton, x, by + 0.84, z, yaw + 0.2);
-      } else if (kind === 1) {
-        // oil drums
-        for (let d = 0; d < 3; d++) {
-          const [px, pz] = local(x, z, yaw, (d - 1) * 0.62, rand() * 0.2);
-          b.add(UNIT_CYL, d === 1 ? M.drumRed : M.drum, px, by + 0.45, pz, 0, 0.58, 0.9, 0.58);
-        }
-      } else {
-        // yellow bollards
-        for (let d = 0; d < 2; d++) {
-          const [px, pz] = local(x, z, yaw, (d - 0.5) * 1.4, 0);
-          b.add(UNIT_CYL, M.bollard, px, by + 0.5, pz, 0, 0.26, 1.0, 0.26);
-        }
-      }
-      placed.push({ x, z });
-    }
-  }
-
   b.build(root);
-  return root;
+  return { group: root, props };
 }

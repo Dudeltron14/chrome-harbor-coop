@@ -4,8 +4,8 @@ import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { findStreetLampPositions } from '../data/streetLamps';
 import type { CityConfig } from '../data/types';
+import { streetLayout } from '../data/streetLayout';
 
 /**
  * Harbor Heat lighting engine — 1980s harbor town with a full day/night cycle.
@@ -388,29 +388,9 @@ export function createDistantSkyline(city: CityConfig): THREE.Group {
 /** Sodium-vapour street lamps: dark by day, warm pools and soft cones after dusk. */
 export function createStreetLighting(city: CityConfig): THREE.Group {
   const group = new THREE.Group();
-  const lamps: { x: number; z: number }[] = [];
-  const inAnyRoad = (x: number, z: number, skip: number) =>
-    city.roads.some((r, i) => i !== skip && Math.abs(x - r.x) < r.width / 2 + 0.2 && Math.abs(z - r.z) < r.depth / 2 + 0.2);
-  city.roads.forEach((r, ri) => {
-    const step = 26;
-    if (r.orientation === 'ns') {
-      for (let z = r.z - r.depth / 2 + 8; z < r.z + r.depth / 2 - 4; z += step) {
-        for (const side of [-1, 1]) {
-          const x = r.x + side * (r.width / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) lamps.push({ x, z: z + (side > 0 ? step / 2 : 0) });
-        }
-      }
-    } else {
-      for (let x = r.x - r.width / 2 + 8; x < r.x + r.width / 2 - 4; x += step) {
-        for (const side of [-1, 1]) {
-          const z = r.z + side * (r.depth / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) lamps.push({ x: x + (side > 0 ? step / 2 : 0), z });
-        }
-      }
-    }
-  });
-  const positions = city.roads.some((road) => road.shape === 'circle') ? findStreetLampPositions(city) : lamps;
-  const n = positions.length;
+  // lamp positions are prop-library 'street_lamp' instances from the shared street layout
+  const lamps = streetLayout(city).props.filter((p) => p.asset === 'street_lamp');
+  const n = lamps.length;
   const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 7, 6);
   poleGeo.translate(0, 3.5, 0);
   const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshStandardMaterial({ color: 0x5a5d63, roughness: 0.55, metalness: 0.6 }), n);
@@ -430,7 +410,7 @@ export function createStreetLighting(city: CityConfig): THREE.Group {
   const cones = createLampCones(n);
   const mtx = new THREE.Matrix4();
   const col = new THREE.Color(PALETTE.sodium);
-  positions.forEach((l, i) => {
+  lamps.forEach((l, i) => {
     mtx.makeTranslation(l.x, 0, l.z);
     poles.setMatrixAt(i, mtx);
     mtx.makeTranslation(l.x, 7.1, l.z);
@@ -530,6 +510,7 @@ class AtmospherePass extends Pass {
         density: fogDensityU,
       },
       vertexShader: FS_VERT,
+      defines: { HDR_MAX: '64.0' },
       fragmentShader: `
         varying vec2 vUv;
         uniform sampler2D tColor, tDepth;
@@ -540,8 +521,16 @@ class AtmospherePass extends Pass {
           vec4 v = invProj * vec4(uv*2.-1., d*2.-1., 1.); v /= v.w;
           return (camWorld * v).xyz;
         }
+        // One NaN/Inf pixel in this half-float buffer (a highlight past the half-float range, a degenerate
+        // normal) is smeared by the bloom mip chain into large black blocks for that frame: the black flash
+        // players reported (#30). Scrub it here, before bloom. clamp() drops NaN on most GPUs; isnan/isinf
+        // catch the rest.
+        vec3 finite(vec3 c){
+          if (any(isnan(c)) || any(isinf(c))) return vec3(0.0);
+          return clamp(c, vec3(0.0), vec3(HDR_MAX));
+        }
         void main(){
-          vec3 col = texture2D(tColor, vUv).rgb;
+          vec3 col = finite(texture2D(tColor, vUv).rgb);
           float d = texture2D(tDepth, vUv).x;
           if (d >= 0.99999) { gl_FragColor = vec4(col, 1.0); return; }
           vec3 P = worldAt(vUv, d);
@@ -557,7 +546,7 @@ class AtmospherePass extends Pass {
           float scatter = pow(max(dot(rd, normalize(sunDir)), 0.0), 8.0) * sunUp;
           vec3 fogC = fogCol + sunCol * scatter * 0.55;
           col = mix(col, fogC, f);
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(finite(col), 1.0);
         }`,
     });
     this.quad = new FullScreenQuad(this.mat);

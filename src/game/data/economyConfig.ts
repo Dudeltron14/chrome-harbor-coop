@@ -14,11 +14,21 @@ export const WORK_WEEK_RENT: Record<number, number> = {
 
 export const REAL_ESTATE_TIERS: Record<
   1 | 2 | 3,
-  { name: string; costClean: number; powerCap: number; maxRacks: number; maxAiFleet: number }
+  {
+    name: string;
+    costClean: number;
+    powerCap: number;
+    maxRacks: number;
+    maxAiFleet: number;
+    /** Hidden Storage (#45): stashed dirty cash up to this much is hidden from raids */
+    hiddenCash: number;
+    /** Hidden Storage (#45): illicit items you can hide at the hideout */
+    hiddenSlots: number;
+  }
 > = {
-  1: { name: 'Outskirts Starter Garage', costClean: 0, powerCap: 4, maxRacks: 2, maxAiFleet: 1 },
-  2: { name: 'Outskirts Waterfront Depot', costClean: 18000, powerCap: 8, maxRacks: 4, maxAiFleet: 3 },
-  3: { name: 'Outskirts Hillside Estate HQ', costClean: 42000, powerCap: 14, maxRacks: 6, maxAiFleet: 5 },
+  1: { name: 'Outskirts Starter Garage', costClean: 0, powerCap: 4, maxRacks: 2, maxAiFleet: 1, hiddenCash: 10000, hiddenSlots: 2 },
+  2: { name: 'Outskirts Waterfront Depot', costClean: 18000, powerCap: 8, maxRacks: 4, maxAiFleet: 3, hiddenCash: 40000, hiddenSlots: 4 },
+  3: { name: 'Outskirts Hillside Estate HQ', costClean: 42000, powerCap: 14, maxRacks: 6, maxAiFleet: 5, hiddenCash: 120000, hiddenSlots: 8 },
 };
 
 export interface FreightTemplate {
