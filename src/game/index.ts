@@ -22,6 +22,7 @@ import { GunFx } from './render/gunFx';
 import { LOOK_SENS_X, LOOK_SENS_Y, PITCH_LIMIT } from './sim/agentPhysics';
 import { bindAudioUnlock } from './audio/sfxPlayer';
 import { buildCityScene } from './render/sceneBuilder';
+import { createInteriorLightPool } from './render/interiorLightPool';
 import { createPostFx, createSkyDome, createTimeOfDayLighting } from './render/atmosphere';
 import { gameHours } from './modes/economy';
 import { createEmptyPlayerInput } from './sim/botAI';
@@ -130,6 +131,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     const stats = batchStaticMeshes(cityScene.root, [cityScene.secretBeacons, cityScene.rackGroup, cityScene.bridgeHandles]);
     if (params.get('debug') === '1') console.info('[staticBatcher]', stats);
   }
+  // Interior point lights are drawn through a fixed pool of the nearest ones (#130; ?lightpool=0 for A/B checks)
+  const interiorLights = params.get('lightpool') === '0' ? null : createInteriorLightPool(cityScene.root);
   scene.add(cityScene.root);
 
   // 4. Camera Rig & Diegetic HUD
@@ -534,6 +537,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     hud.updateObjectiveMarker(cameraRig.camera);
     feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
     updateLighting();
+    interiorLights?.update(cameraRig.camera.position);
     postFx.render();
   };
 
@@ -685,6 +689,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     hud.updateObjectiveMarker(cameraRig.camera);
     feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
     updateLighting();
+    interiorLights?.update(cameraRig.camera.position);
     postFx.render();
     recordFrameStat(rawDtMs, steps, performance.now() - cpuStart);
   };
