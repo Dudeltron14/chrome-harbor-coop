@@ -15,8 +15,17 @@ if (!project?.number) {
   console.log('board-sync: no project number in .github/work.json yet; skipping.');
   process.exit(0);
 }
-const P = ['--owner', project.owner];
-const projectId = ghJson('project', 'view', String(project.number), ...P, '--format', 'json').id;
+// The Action's token belongs to the project owner but may lack read:org, which gh needs to look an owner up by
+// name ("unknown owner type"); "@me" names the token's own account and needs no lookup.
+let P = ['--owner', project.owner];
+let projectId;
+try {
+  projectId = ghJson('project', 'view', String(project.number), ...P, '--format', 'json').id;
+} catch (e) {
+  if (!/unknown owner type/.test(String(e.stderr))) throw e;
+  P = ['--owner', '@me'];
+  projectId = ghJson('project', 'view', String(project.number), ...P, '--format', 'json').id;
+}
 const field = ghJson('project', 'field-list', String(project.number), ...P, '--format', 'json').fields.find((f) => f.name === project.field);
 if (!field) throw new Error(`board-sync: project has no "${project.field}" field`);
 const option = (name) => field.options.find((o) => o.name === name)?.id ?? (() => { throw new Error(`no "${name}" option`); })();
