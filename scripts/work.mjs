@@ -4,7 +4,8 @@
 //   npm run work:start -- <issue> [--fix] [--worktree <dir>]
 //                                  claim the issue, branch from main, open a DRAFT PR that closes it
 //   npm run work:ready            after the developer approved the result: re-run the gates, mark the PR
-//                                  ready for review and request the reviewer
+//                                  ready for review, turn on auto-merge (squash) and request the reviewer.
+//                                  The PR then merges itself once it is approved and CI passes.
 //   npm run work:release -- <issue>  unassign yourself from an issue you are not working on
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -107,9 +108,12 @@ function ready(args) {
     }
   }
   if (pr.isDraft) gh('pr', 'ready', String(pr.number));
+  // The author lands their own PR: it merges itself once approved and CI passes. Reviewers only approve.
+  const autoMerge = !args.includes('--no-auto-merge'); // --no-auto-merge: for testing the flow
+  if (autoMerge) gh('pr', 'merge', String(pr.number), '--auto', '--squash');
   const reviewers = args.includes('--no-reviewer') ? [] : config.reviewers?.[pr.author.login] ?? []; // --no-reviewer: for testing the flow
   if (reviewers.length) gh('pr', 'edit', String(pr.number), '--add-reviewer', reviewers.join(','));
-  console.log(`✓ #${pr.number} is ready for review${reviewers.length ? `; requested @${reviewers.join(', @')}` : ''}. ${pr.url}`);
+  console.log(`✓ #${pr.number} is ready for review${reviewers.length ? `; requested @${reviewers.join(', @')}` : ''}${autoMerge ? '; auto-merge (squash) is on: it lands once approved and CI passes' : ''}. ${pr.url}`);
 }
 
 function release(args) {
