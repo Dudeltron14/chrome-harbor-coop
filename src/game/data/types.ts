@@ -27,6 +27,9 @@ export interface InteriorDef {
   doorSide: DoorSide;
   secondaryDoorSide?: DoorSide;
   additionalDoorSides?: DoorSide[];
+  /** Where a side's door sits along its wall, in metres from the wall's centre (+x on north/south walls, +z on
+   *  east/west ones). Doors are centred when absent. */
+  doorOffsets?: Partial<Record<DoorSide, number>>;
   detailedBank?: boolean;
   /** A hand-dressed Big Score (ADR-020): its roof is walkable decks and its detail comes from a dressing function */
   dressing?: 'jewelry_exchange' | 'art_gallery';

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { sampleHeightfield, type Heightfield } from '../data/terrain';
 import { buildStreetDressing } from './streetDressing';
 import { PALETTE, applyWindowUVs, createDistantSkyline, createNeonSign, createStreetLighting, createWindowMaterial, neonMaterial, eraGrade } from './atmosphere';
-import type { BridgeDef, BuildingDef, CityConfig, HideoutRackState, RampDef, RoadDef, StreetGantryDef } from '../data/types';
+import type { BridgeDef, BuildingDef, CityConfig, DoorSide, HideoutRackState, RampDef, RoadDef, StreetGantryDef } from '../data/types';
 
 export interface BridgeVisualHandle {
   statusBarMat: THREE.MeshStandardMaterial;
@@ -222,46 +222,49 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     group.add(m);
   };
 
-  const addDoorWallNS = (zPos: number) => {
-    const sideW = (b.width - intr.doorWidth) * 0.5;
-    addWall(-hw + sideW * 0.5, h * 0.5, zPos, sideW, h, t);
-    addWall(hw - sideW * 0.5, h * 0.5, zPos, sideW, h, t);
+  const addDoorWallNS = (zPos: number, off = 0) => {
+    const leftW = hw + off - intr.doorWidth * 0.5;
+    const rightW = hw - off - intr.doorWidth * 0.5;
+    addWall(-hw + leftW * 0.5, h * 0.5, zPos, leftW, h, t);
+    addWall(hw - rightW * 0.5, h * 0.5, zPos, rightW, h, t);
     const lintelH = h - intr.doorHeight;
-    if (lintelH > 0.1) addWall(0, intr.doorHeight + lintelH * 0.5, zPos, intr.doorWidth, lintelH, t);
+    if (lintelH > 0.1) addWall(off, intr.doorHeight + lintelH * 0.5, zPos, intr.doorWidth, lintelH, t);
     // Glowing doorway header strip
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(intr.doorWidth + 0.4, 0.26, t + 0.15),
       new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: detailed ? 1.15 : 2.6, flatShading: true })
     );
-    glow.position.set(0, intr.doorHeight + 0.16, zPos);
+    glow.position.set(off, intr.doorHeight + 0.16, zPos);
     group.add(glow);
   };
 
-  const addDoorWallEW = (xPos: number) => {
-    const sideD = (b.depth - intr.doorWidth) * 0.5;
-    addWall(xPos, h * 0.5, -hd + sideD * 0.5, t, h, sideD);
-    addWall(xPos, h * 0.5, hd - sideD * 0.5, t, h, sideD);
+  const addDoorWallEW = (xPos: number, off = 0) => {
+    const northD = hd + off - intr.doorWidth * 0.5;
+    const southD = hd - off - intr.doorWidth * 0.5;
+    addWall(xPos, h * 0.5, -hd + northD * 0.5, t, h, northD);
+    addWall(xPos, h * 0.5, hd - southD * 0.5, t, h, southD);
     const lintelH = h - intr.doorHeight;
-    if (lintelH > 0.1) addWall(xPos, intr.doorHeight + lintelH * 0.5, 0, t, lintelH, intr.doorWidth);
+    if (lintelH > 0.1) addWall(xPos, intr.doorHeight + lintelH * 0.5, off, t, lintelH, intr.doorWidth);
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(t + 0.15, 0.26, intr.doorWidth + 0.4),
       new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: detailed ? 1.15 : 2.6, flatShading: true })
     );
-    glow.position.set(xPos, intr.doorHeight + 0.16, 0);
+    glow.position.set(xPos, intr.doorHeight + 0.16, off);
     group.add(glow);
   };
 
+  const doorOff = (side: DoorSide) => intr.doorOffsets?.[side] ?? 0;
   const openings = [intr.doorSide, intr.secondaryDoorSide, ...(intr.additionalDoorSides ?? [])];
-  if (openings.includes('north')) addDoorWallNS(-hd + t * 0.5);
+  if (openings.includes('north')) addDoorWallNS(-hd + t * 0.5, doorOff('north'));
   else addWall(0, h * 0.5, -hd + t * 0.5, b.width, h, t);
 
-  if (openings.includes('south')) addDoorWallNS(hd - t * 0.5);
+  if (openings.includes('south')) addDoorWallNS(hd - t * 0.5, doorOff('south'));
   else addWall(0, h * 0.5, hd - t * 0.5, b.width, h, t);
 
-  if (openings.includes('west')) addDoorWallEW(-hw + t * 0.5);
+  if (openings.includes('west')) addDoorWallEW(-hw + t * 0.5, doorOff('west'));
   else addWall(-hw + t * 0.5, h * 0.5, 0, t, h, b.depth);
 
-  if (openings.includes('east')) addDoorWallEW(hw - t * 0.5);
+  if (openings.includes('east')) addDoorWallEW(hw - t * 0.5, doorOff('east'));
   else addWall(hw - t * 0.5, h * 0.5, 0, t, h, b.depth);
 
   if (intr.role !== 'quick_stop' && !intr.dressing) addNeonDressing(group, b);

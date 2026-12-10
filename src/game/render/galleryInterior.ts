@@ -145,7 +145,23 @@ export function dressArtGallery(group: THREE.Group): void {
     box(darkGlass, 4.4, 2.4, 0.06, x, 5.6, 8.04);
     box(stone, 4.7, 0.12, 0.3, x, 4.3, 8.12);
   }
-  sign('GALLERY', 'TIDELINE', 6, 1.1, 0, 2.4, 8.25, 0);
+  // the name sits over the harbor door (#150), which opens off the harbor walk: a brass frame, a keycard reader,
+  // a plaque and a lamp, mooring cleats along the walk's edge
+  sign('GALLERY', 'TIDELINE', 4.4, 1.0, 0, 3.74, 8.25, 0);
+  for (const x of [-1.86, 1.86]) box(brass, 0.14, 3.06, 0.5, x, 1.53, 7.86);
+  box(brass, 3.86, 0.14, 0.5, 0, 3.0, 7.86);
+  const doorReaderGlow = new THREE.MeshBasicMaterial({ color: 0x46ff8c });
+  box(std(0x1d2224, 0.5, 0.4), 0.3, 0.46, 0.08, 2.4, 1.4, 8.07);
+  box(doorReaderGlow, 0.2, 0.05, 0.02, 2.4, 1.54, 8.12);
+  box(led, 0.05, 0.05, 0.02, 2.48, 1.28, 8.12);
+  placard('HARBOR DOOR', 'BOAT DELIVERIES  ·  KEYCARD', 2.8, -3.6, 1.9, 8.12);
+  box(brass, 0.5, 0.12, 0.35, 3.3, 3.2, 8.2);
+  box(opal, 0.36, 0.05, 0.22, 3.3, 3.13, 8.22);
+  light(0xffe0b0, 3, 7, 3.3, 2.9, 8.9);
+  for (const x of [-20, -9, 3]) {
+    box(steel, 0.5, 0.12, 0.18, x, 0.32, 12.15);
+    box(steel, 0.14, 0.2, 0.14, x, 0.2, 12.15);
+  }
   for (const z of [-4.5, 1.5, 5.5]) {
     box(z > 0 ? warmGlow : darkGlass, 0.06, 2.2, 2.6, -17.04, 5.6, z);
     box(stone, 0.3, 0.12, 2.9, -17.12, 4.4, z);
@@ -195,7 +211,7 @@ export function dressArtGallery(group: THREE.Group): void {
   box(oak, 21.6, 0.02, 15.2, -6, 0.07, 0);
   // paintings on the north, south and west walls, and both faces of the two display walls
   for (const x of [-13.2, -8.7, -4.4]) painting(x, 2.1, -7.6, 2.6, 1.8, 's');
-  for (const x of [-12.5, 2.5]) painting(x, 2.4, 7.6, 2.2, 1.6, 'n');
+  for (const x of [-12.5, 3.6]) painting(x, 2.4, 7.6, 2.2, 1.6, 'n'); // 3.6: clear of the harbor door (lx -1.8..1.8)
   for (const z of [-4, 0.5, 5]) painting(-16.6, 2.1, z, 2.4, 1.7, 'e');
   for (const [x, z0] of [[-9, 1], [-4, 2]] as const) {
     painting(x - 0.2, 1.7, z0, 2.4, 1.6, 'w');
@@ -382,7 +398,7 @@ export function dressArtGallery(group: THREE.Group): void {
 
   /* ---------------- cameras ---------------- */
   const camWhite = std(0xece8df, 0.45);
-  for (const [x, y, z, yaw] of [[-16.4, 3.4, 7.4, -0.75], [4.4, 3.2, -7.4, -0.25], [16.4, 3.2, -1.4, -0.5], [5.6, 3.2, 7.4, 0.75], [11.8, 3.2, 1.6, 0.5]] as const) {
+  for (const [x, y, z, yaw] of [[-16.4, 3.4, 7.4, -0.75], [4.4, 3.2, -7.4, -0.25], [16.4, 3.2, -1.4, -0.5], [5.6, 3.2, 7.4, 0.75], [11.8, 3.2, 1.6, 0.5], [-3.4, 3.2, 7.4, 0.4]] as const) {
     box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
     const cam = new THREE.Group();
     cam.position.set(x, y, z);
