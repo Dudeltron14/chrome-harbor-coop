@@ -99,8 +99,8 @@ export function dressArtGallery(group: THREE.Group): void {
       ctx.fillRect(0, 0, 512, ctx.canvas.height);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#9ff7ee';
-      ctx.font = `bold ${Math.round(ctx.canvas.height * 0.4)}px Arial`;
-      ctx.fillText(title, 256, ctx.canvas.height * 0.56, 440);
+      ctx.font = `bold ${Math.round(ctx.canvas.height * 0.32)}px Arial`;
+      ctx.fillText(title, 256, ctx.canvas.height * 0.55, 420);
       ctx.fillStyle = '#e8e2cf';
       ctx.font = `bold ${Math.round(ctx.canvas.height * 0.18)}px Arial`;
       ctx.fillText(subtitle, 256, ctx.canvas.height * 0.86, 490);
@@ -131,7 +131,7 @@ export function dressArtGallery(group: THREE.Group): void {
     for (const dx of [-1.85, 1.85]) box(steel, 0.12, 2.4, 0.5, x + dx, 1.7, -8.35);
     box(steel, 3.8, 0.12, 0.5, x, 2.86, -8.35);
     box(stone, 3.9, 0.12, 0.3, x, 0.55, -8.12);
-    box(Math.abs(x) > 8 ? warmGlow : darkGlass, 3.6, 1.2, 0.06, x, 6.6, -8.04);
+    box(warmGlow, 3.6, 1.2, 0.06, x, 6.6, -8.04);
     for (const dx of [-1.85, 0, 1.85]) box(stone, 0.1, 1.3, 0.12, x + dx, 6.6, -8.1);
     box(stone, 3.9, 0.12, 0.3, x, 5.95, -8.12);
   }
@@ -202,8 +202,8 @@ export function dressArtGallery(group: THREE.Group): void {
     painting(x + 0.2, 1.7, z0, 2.4, 1.6, 'e');
   }
   // upper-floor paintings above the balconies (seen across the hall)
-  for (const x of [-9, -3]) painting(x, 6.2, 7.6, 2.8, 1.8, 'n');
-  for (const z of [-2, 3]) painting(4.8, 6.2, z, 2.6, 1.8, 'w');
+  for (const x of [-9, -3]) painting(x, 5.8, 7.6, 2.8, 1.6, 'n');
+  for (const z of [-2, 3]) painting(4.8, 5.8, z, 2.6, 1.6, 'w');
   // sculptures on the plinths, the centre case's prize, the reception desk
   const sculpt = [std(0xc9a55a, 0.3, 0.7), std(0x2f6fb4, 0.4), std(0xd9475f, 0.5)];
   [[-12, -2], [-6, -3], [-1, 2]].forEach(([x, z], i) => {
@@ -235,7 +235,25 @@ export function dressArtGallery(group: THREE.Group): void {
   // the framing workshop: a bench with frame pieces and tools, canvases stacked against the wall
   for (let i = 0; i < 4; i++) box(oak, 1.6 - i * 0.2, 0.05, 0.1, 9.2 + i * 0.4, 0.98 + i * 0.02, -6 + (i % 2) * 0.3);
   box(steel, 0.5, 0.2, 0.3, 11.4, 1.05, -6.2);
-  for (let i = 0; i < 5; i++) box(std(paint[i], 0.9), 0.06, 1.4 - i * 0.1, 1.8, 16.4 - i * 0.12, 0.75, -5.2);
+  for (let i = 0; i < 4; i++) {
+    const lean = box(brass, 0.08, 1.5 - i * 0.12, 1.9 - i * 0.15, 16.3 - i * 0.2, 0.75, -4.6);
+    lean.rotation.z = 0.12;
+    const canvas = box(std(paint[(i * 3) % paint.length], 0.9), 0.04, 1.36 - i * 0.12, 1.76 - i * 0.15, 16.24 - i * 0.2, 0.75, -4.6);
+    canvas.rotation.z = 0.12;
+  }
+  box(steel, 0.8, 0.3, 0.6, 7.2, 1.1, -3.4);
+  const blade = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.03, 16), std(0xd0d4d6, 0.3, 0.8));
+  blade.rotation.x = Math.PI / 2;
+  blade.position.set(7.2, 1.45, -3.4);
+  group.add(blade);
+  box(walnut, 2.4, 0.06, 0.4, 12.8, 2.2, -7.5);
+  for (let i = 0; i < 5; i++) {
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.22, 10), std(paint[i], 0.6));
+    can.position.set(11.9 + i * 0.45, 2.34, -7.5);
+    group.add(can);
+  }
+  box(steel, 0.04, 0.9, 0.04, 10, 3.3, -6);
+  box(std(0x2f8f8a, 0.5), 0.6, 0.25, 0.6, 10, 2.8, -6);
   placard('FRAMING', 'WORKSHOP', 2.4, 11, 2.9, -7.55, 0);
   box(std(0x8a6a48, 0.9), 3.2, 1.5, 0.1, 8, 1.9, -7.56);
   for (let i = 0; i < 5; i++) box(oak, 0.12, 2.4, 0.08, 12.6 + i * 0.25, 1.2, -7.5);
@@ -303,14 +321,15 @@ export function dressArtGallery(group: THREE.Group): void {
       const h = ctx.canvas.height;
       ctx.fillStyle = '#123018';
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = '#8fe0a0';
-      ctx.lineWidth = 6;
-      // a corridor or room in perspective, different per camera
-      const vx = w * (0.35 + 0.1 * (n % 3));
-      const vy = h * 0.45;
-      for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(vx, vy); ctx.stroke(); }
-      ctx.strokeRect(vx - w * 0.12, vy - h * 0.16, w * 0.24, h * 0.32);
-      if (n % 2 === 0) ctx.fillRect(w * 0.15, h * 0.55, w * 0.12, h * 0.3);
+      // a room seen from a ceiling camera: floor, back wall, a doorway, a plinth or crate, different per camera
+      ctx.fillStyle = '#1f4a2a';
+      ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(w, h); ctx.lineTo(w * 0.78, h * 0.55); ctx.lineTo(w * 0.22, h * 0.55); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#2c6a3c';
+      ctx.fillRect(w * 0.22, h * 0.2, w * 0.56, h * 0.35);
+      ctx.fillStyle = '#0d2412';
+      ctx.fillRect(w * (0.3 + 0.12 * (n % 3)), h * 0.28, w * 0.12, h * 0.27);
+      ctx.fillStyle = '#5fbf7a';
+      ctx.fillRect(w * (0.62 - 0.1 * (n % 2)), h * 0.66, w * 0.1, h * 0.16);
       ctx.fillStyle = '#c8ffd2';
       ctx.font = 'bold 44px monospace';
       ctx.fillText(`CAM ${n + 1} ${feeds[n]}`, 16, 52);
@@ -339,6 +358,10 @@ export function dressArtGallery(group: THREE.Group): void {
     ctx.fillStyle = '#2e4a6e'; ctx.fillText('HALL', 60, h / 2);
   }, 2, 1.1, 5.22, 6.0, -4.5, Math.PI / 2);
   box(steel, 0.9, 1.9, 0.5, 6, 4.95, -7.6);
+  for (let i = 0; i < 4; i++) for (const dx of [-0.9, 0, 0.9]) {
+    box(brass, 0.3, 0.05, 0.04, 9.5 + dx, 4.25 + i * 0.32, -7.18);
+    box(white, 0.2, 0.08, 0.02, 9.5 + dx, 4.35 + i * 0.32, -7.18);
+  }
   box(led, 0.05, 0.05, 0.02, 6.3, 5.4, -7.34);
   box(std(0x2a2a2a, 0.6), 0.4, 0.5, 0.35, 11.3, 5.05, -2.1);
   box(std(0x3b3b3b, 0.6), 0.6, 0.2, 0.45, 9.6, 4.9, -2.1);
@@ -359,7 +382,7 @@ export function dressArtGallery(group: THREE.Group): void {
 
   /* ---------------- cameras ---------------- */
   const camWhite = std(0xece8df, 0.45);
-  for (const [x, y, z, yaw] of [[-16.4, 3.4, 7.4, -0.75], [4.4, 3.2, -7.4, -0.25], [16.4, 3.2, -1.4, -0.5], [5.6, 3.2, 7.4, 0.75], [16.4, 3.2, 1.6, -0.6], [11.8, 3.2, 1.6, 0.5]] as const) {
+  for (const [x, y, z, yaw] of [[-16.4, 3.4, 7.4, -0.75], [4.4, 3.2, -7.4, -0.25], [16.4, 3.2, -1.4, -0.5], [5.6, 3.2, 7.4, 0.75], [11.8, 3.2, 1.6, 0.5]] as const) {
     box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
     const cam = new THREE.Group();
     cam.position.set(x, y, z);
@@ -389,7 +412,7 @@ export function dressArtGallery(group: THREE.Group): void {
   placard('ROOF HATCH', 'SECURITY BELOW', 3, 14.25, 8.75, -3.75, 0);
   const unit = std(0xc4c9c6, 0.55, 0.25);
   const grille = std(0x3a3f42, 0.7);
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 16), std(0x6d5a48, 0.8));
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 16), std(0x8fa3a3, 0.7, 0.3));
   tank.position.set(11.5, 9.4, 4.5);
   group.add(tank);
   for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) box(steel, 0.1, 0.4, 0.1, 11.5 + dx, 8.2, 4.5 + dz);
