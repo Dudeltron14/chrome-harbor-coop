@@ -1,0 +1,30 @@
+# Moves cards on the GitHub Projects work board when issues and PRs change (AGENTS.md rule 6).
+# No agent tokens are spent on this: GitHub runs it. Needs a PROJECT_TOKEN repo secret (a personal access
+# token with the `project` and `repo` scopes) because the default Actions token can't edit a user's project.
+name: Project board
+
+on:
+  issues:
+    types: [opened, reopened, closed, assigned, unassigned]
+  pull_request:
+    types: [opened, reopened, closed, ready_for_review, converted_to_draft, edited]
+
+concurrency:
+  group: project-board
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            .github
+      - name: Sync the board
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "No PROJECT_TOKEN secret yet; skipping."; exit 0; fi
+          node scripts/board-sync.mjs
