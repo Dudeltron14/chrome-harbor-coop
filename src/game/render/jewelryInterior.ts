@@ -244,10 +244,10 @@ export function dressJewelryExchange(group: THREE.Group): void {
   sign('HARBOR GEM EXCHANGE', 'FINE JEWELRY  ·  EST. 1961', 9, 1.35, 0, 6.6, 11.36, 0);
   for (const dy of [-0.78, 0.78]) box(neonGold, 9.3, 0.08, 0.08, 0, 6.6 + dy, 11.46);
   // the fire escape hangs on one steel frame bolted to the east wall: outer columns, girts and cross braces
-  for (const z of [-7.8, 2.5, 11.2]) box(steel, 0.2, 8.15, 0.2, 22.05, 8.15 / 2, z);
+  for (const z of [-7.8, 11.2]) box(steel, 0.2, 8.15, 0.2, 22.05, 8.15 / 2, z);
   for (const y of [4.1, 8.1]) box(steel, 0.14, 0.2, 19.2, 22.05, y, 1.7);
   // short knee braces where the girts meet the columns: a rigid frame without bracing across the whole face
-  for (const z of [-7.8, 2.5, 11.2]) for (const y of [4.1, 8.1]) for (const dir of [-1, 1]) {
+  for (const z of [-7.8, 11.2]) for (const y of [4.1, 8.1]) for (const dir of [-1, 1]) {
     if ((z === -7.8 && dir < 0) || (z === 11.2 && dir > 0)) continue;
     const knee = box(steel, 0.08, 0.1, 1.6, 22.06, y - 0.55, z + dir * 0.55);
     knee.rotation.x = dir * Math.PI / 4;
