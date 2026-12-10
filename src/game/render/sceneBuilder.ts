@@ -1,3 +1,5 @@
+import { streetLayout } from '../data/streetLayout';
+import { propPose, type PropFallState } from './propMeshes';
 import * as THREE from 'three';
 import { buildStreetDressing } from './streetDressing';
 import { PALETTE, applyWindowUVs, createDistantSkyline, createNeonSign, createStreetLighting, createWindowMaterial, neonMaterial, eraGrade } from './atmosphere';
@@ -20,6 +22,8 @@ export interface BuiltCityScene {
   bridgeHandles: Map<string, BridgeVisualHandle>;
   rackGroup: THREE.Group;
   updateRacks: (racks: HideoutRackState[]) => void;
+  /** Draw knocked-over street props lying where they fell (and standing again once they respawn) */
+  updateProps: (bodies: readonly PropFallState[], now: number) => void;
 }
 
 function flatMat(color: number, roughness = 0.82, metalness = 0.08): THREE.MeshStandardMaterial {
@@ -866,7 +870,8 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     }
   }
 
-  root.add(createStreetLighting(city));
+  const lighting = createStreetLighting(city);
+  root.add(lighting.group);
   root.add(createDistantSkyline(city));
 
   // 12. Dynamic 3D Modular Racks inside Hideout Bay 1 (x=-54, z=152)
@@ -910,6 +915,25 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
         !vehicles.some((v) => Math.hypot(ring.position.x - v.pos.x, ring.position.z - v.pos.z) < 7);
   };
 
-  root.add(buildStreetDressing(city).group); // sidewalks, street furniture, entrances, lots, dock clutter (#33)
-  return { root, secretBeacons, updateNodeRings, bridgeHandles, rackGroup, updateRacks };
+  const dressing = buildStreetDressing(city);
+  root.add(dressing.group); // sidewalks, street furniture, entrances, lots, dock clutter (#33)
+  // Knocked-over props (#prop library): pose the ones whose state changed, and the ones still falling
+  const layoutProps = new Map(streetLayout(city).props.map((p) => [p.id, p]));
+  const shown = new Map<string, number>(); // id -> knockedAt last drawn (0 = standing)
+  const pose = new THREE.Matrix4();
+  const updateProps = (bodies: readonly PropFallState[], now: number) => {
+    for (const b of bodies) {
+      const was = shown.get(b.id) ?? 0;
+      const knockedAt = b.knockedUntil ? b.knockedAt : 0;
+      if (knockedAt === was && (!knockedAt || now - knockedAt > 1)) continue;
+      const p = layoutProps.get(b.id);
+      if (!p) continue;
+      propPose(p, b, now, pose);
+      if (p.asset === 'street_lamp') lighting.setLampPose(b.id, pose, !knockedAt);
+      else dressing.props.setPose(b.id, pose);
+      shown.set(b.id, knockedAt);
+    }
+  };
+
+  return { root, secretBeacons, updateNodeRings, bridgeHandles, rackGroup, updateRacks, updateProps };
 }

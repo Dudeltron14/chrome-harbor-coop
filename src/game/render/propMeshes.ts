@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PropAssetId, PropInstance } from '../data/propLibrary';
+import { PROP_ASSETS, type PropAssetId, type PropInstance } from '../data/propLibrary';
 
 /**
  * How each prop-library asset looks: a list of parts (box, cylinder or bush) in the asset's own frame
@@ -149,4 +149,38 @@ export function buildPropMeshes(instances: readonly PropInstance[], materials: R
       return p ? rest(p, out) : out.identity();
     },
   };
+}
+
+/** What the renderer needs to know about a prop's knocked state (the sim's PropBody fits) */
+export interface PropFallState {
+  id: string;
+  knockedUntil: number;
+  knockedAt: number;
+  fallYaw: number;
+}
+
+const FALL_SEC = 0.45;
+const _a = new THREE.Matrix4();
+const _b = new THREE.Matrix4();
+
+/**
+ * A prop's world matrix: standing, or falling and then lying flat toward `fallYaw`. It tips about its leading
+ * bottom edge, so it never sinks into the ground. Returns true while the fall is still animating.
+ */
+export function propPose(p: PropInstance, s: PropFallState | undefined, now: number, out: THREE.Matrix4): boolean {
+  if (!s || s.knockedUntil === 0) {
+    out.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z);
+    return false;
+  }
+  const t = Math.min(1, Math.max(0, (now - s.knockedAt) / FALL_SEC));
+  const angle = (t * t * Math.PI) / 2; // accelerates like a falling post
+  const asset = PROP_ASSETS[p.asset];
+  const w = asset.variantWidth?.[p.variant] ?? asset.collider?.w ?? 0.3;
+  const d = asset.collider?.d ?? 0.3;
+  const rel = p.yaw - s.fallYaw;
+  const e = (Math.abs(w * Math.sin(rel)) + Math.abs(d * Math.cos(rel))) / 2; // half extent along the fall
+  // T(pos) · Ry(fall) · T(0,0,e) · Rx(angle) · T(0,0,-e) · Ry(rel)
+  out.makeTranslation(p.x, p.y, p.z).multiply(_a.makeRotationY(s.fallYaw)).multiply(_a.makeTranslation(0, 0, e));
+  out.multiply(_b.makeRotationX(angle)).multiply(_a.makeTranslation(0, 0, -e)).multiply(_b.makeRotationY(rel));
+  return t < 1;
 }
