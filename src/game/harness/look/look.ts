@@ -22,6 +22,7 @@ import { parseWords } from '../commands';
  *          --view <target>:<angle> (scene, repeatable)  --hour <0-24> (pin lighting clock)  --hide-hud  --out <dir>  --headed
  *          --district north-exchange (load the opt-in North Exchange map)
  *          --browser chromium|msedge|chrome
+ *          --gpu (render on the machine's GPU instead of SwiftShader: SwiftShader leaks far geometry through near walls, #118)
  */
 
 const ROOT = process.cwd();
@@ -53,6 +54,8 @@ interface Args {
   hideHud: boolean;
   district?: string;
   headed: boolean;
+  /** Render through the machine's GPU (ANGLE Metal on macOS, the platform default elsewhere) instead of SwiftShader */
+  gpu: boolean;
   browser?: string;
   hour?: number;
   size: { width: number; height: number };
@@ -60,7 +63,7 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { mode: argv[0] ?? 'help', targets: [], doCmds: [], views: [], hideHud: false, headed: false, size: { width: 1280, height: 720 }, out: resolve(ROOT, 'agent-captures') };
+  const a: Args = { mode: argv[0] ?? 'help', targets: [], doCmds: [], views: [], hideHud: false, headed: false, gpu: false, size: { width: 1280, height: 720 }, out: resolve(ROOT, 'agent-captures') };
   for (let i = 1; i < argv.length; i++) {
     const w = argv[i];
     if (w === '--do') a.doCmds.push(argv[++i]);
@@ -69,6 +72,7 @@ function parseArgs(argv: string[]): Args {
     else if (w === '--hour') a.hour = Number(argv[++i]);
     else if (w === '--district') a.district = argv[++i];
     else if (w === '--headed') a.headed = true;
+    else if (w === '--gpu') a.gpu = true;
     else if (w === '--browser') a.browser = argv[++i];
     else if (w === '--out') a.out = resolve(argv[++i]);
     else if (w === '--size') {
@@ -83,7 +87,12 @@ const slug = (s: string) => s.replace(/[^a-z0-9._+-]+/gi, '_').replace(/^_+|_+$/
 
 async function launch(args: Args): Promise<Browser> {
   // Swiftshader keeps WebGL working on machines/CI runners without a GPU
-  const opts = { headless: !args.headed, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] };
+  // SwiftShader needs no GPU, but at the horizon it lets far geometry through near walls as stray dots (#118), so
+  // judge interiors with --gpu on a machine that has one.
+  const gl = args.gpu
+    ? [`--use-angle=${process.platform === 'darwin' ? 'metal' : 'default'}`, '--enable-gpu']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const opts = { headless: !args.headed, args: [...gl, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] };
   const order = args.browser ? [args.browser] : ['chromium', 'msedge', 'chrome'];
   const errors: string[] = [];
   for (const b of order) {
