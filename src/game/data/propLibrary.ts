@@ -39,21 +39,25 @@ export interface PropAsset {
   knockable: boolean;
   /** Per-variant collider width, for assets whose size varies (a row of 2 or 3 news boxes) */
   variantWidth?: readonly number[];
+  /** kg: a knockable prop flies as a rigid body of this mass once a vehicle breaks it loose */
+  mass?: number;
+  /** share of a hit that reaches a prop bolted down (the rest goes into shearing it off); default 1, loose */
+  anchored?: number;
 }
 
 export const PROP_ASSETS: Record<PropAssetId, PropAsset> = {
-  street_lamp: { label: 'Sodium street lamp', collider: { w: 0.3, d: 0.3, h: 7.2 }, knockable: true },
-  hydrant: { label: 'Fire hydrant', collider: { w: 0.45, d: 0.35, h: 0.75 }, knockable: true },
-  news_boxes: { label: 'News boxes', collider: { w: 1.1, d: 0.45, h: 0.95 }, knockable: true, variantWidth: [1.1, 1.65] },
+  street_lamp: { label: 'Sodium street lamp', collider: { w: 0.3, d: 0.3, h: 7.2 }, knockable: true, mass: 120, anchored: 0.35 },
+  hydrant: { label: 'Fire hydrant', collider: { w: 0.45, d: 0.35, h: 0.75 }, knockable: true, mass: 90, anchored: 0.35 },
+  news_boxes: { label: 'News boxes', collider: { w: 1.1, d: 0.45, h: 0.95 }, knockable: true, mass: 40, variantWidth: [1.1, 1.65] },
   phone_booth: { label: 'Phone booth', collider: { w: 0.95, d: 0.95, h: 2.4 }, knockable: false },
-  bench: { label: 'Bench', collider: { w: 1.75, d: 0.5, h: 0.9 }, knockable: true },
-  bin: { label: 'Litter bin', collider: { w: 0.56, d: 0.56, h: 0.9 }, knockable: true },
+  bench: { label: 'Bench', collider: { w: 1.75, d: 0.5, h: 0.9 }, knockable: true, mass: 45 },
+  bin: { label: 'Litter bin', collider: { w: 0.56, d: 0.56, h: 0.9 }, knockable: true, mass: 14 },
   planter: { label: 'Concrete planter', collider: { w: 1.2, d: 1.2, h: 1.3 }, knockable: false },
   litter: { label: 'Litter', collider: null, knockable: false },
   dumpster: { label: 'Dumpster', collider: { w: 1.95, d: 1.15, h: 1.25 }, knockable: false },
-  pallet_stack: { label: 'Pallet stack', collider: { w: 1.2, d: 1.0, h: 1.05 }, knockable: true },
-  drum_row: { label: 'Oil drums', collider: { w: 1.85, d: 0.6, h: 0.9 }, knockable: true },
-  bollard_pair: { label: 'Steel bollards', collider: { w: 1.66, d: 0.26, h: 1.0 }, knockable: true },
+  pallet_stack: { label: 'Pallet stack', collider: { w: 1.2, d: 1.0, h: 1.05 }, knockable: true, mass: 70 },
+  drum_row: { label: 'Oil drums', collider: { w: 1.85, d: 0.6, h: 0.9 }, knockable: true, mass: 60 },
+  bollard_pair: { label: 'Steel bollards', collider: { w: 1.66, d: 0.26, h: 1.0 }, knockable: true, mass: 50, anchored: 0.5 },
 };
 
 /** One placed prop. `id` is stable for every player and load (the layout is deterministic). */

@@ -2,17 +2,19 @@
 # Claude Code under Noah's GitHub and Claude logins, so the review posts as Noah. It never merges.
 #
 # Safeguards:
-# - pull_request_target: GitHub always runs THIS file as it is on main, so a PR cannot rewrite the trigger.
 # - The `if:` below: only review requests for Noah, on non-draft PRs by Alex, from a branch in this repo
 #   (no forks). No job is created otherwise.
-# - The runner checks every job again before running it (repo, this workflow on main, event, author,
-#   no forks, not a draft). That check lives on Noah's machine, out of reach of any PR.
+# - The runner checks every job again before running it, on Noah's machine, out of reach of any PR:
+#   repo, event, author, no forks, not a draft, and that this run's copy of THIS file is byte-identical to
+#   main's. A `pull_request` run uses the PR's copy of the workflow, so a PR that edits this file is refused.
 # - No checkout and no token permissions here: the job only hands the PR number to Noah's local script.
 # - Repo setting: workflows from outside contributors' PRs need approval before they run.
+# (`pull_request`, not `pull_request_target`: GitHub blocks pull_request_target on public repos by default,
+#  and this job needs no secrets. #145)
 name: Claude review for Noah
 
 on:
-  pull_request_target:
+  pull_request:
     types: [review_requested]
 
 permissions: {}

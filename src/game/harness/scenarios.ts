@@ -5,6 +5,7 @@ import { buildSolidColliders, querySupportSurface } from '../sim/math';
 import { CameraRig } from '../render/cameraRig';
 import { PROP_ASSETS, propColliderBox, type PropAssetId, type PropInstance } from '../data/propLibrary';
 import { RESPAWN_SEC } from '../sim/propCollision';
+import { corners } from '../sim/propPhysics';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import { streetLayout } from '../data/streetLayout';
 import { PROP_PARTS } from '../render/propMeshes';
@@ -479,7 +480,12 @@ const scenarios: Scenario[] = [
       let o = h.observe();
       expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
       expect(o.events.some((e) => e.includes('PALLET IN HAND')) && !o.events.some((e) => e.includes('PALLET LOADED')), `pickup should not claim the pallet is loaded: ${o.events}`);
-      arrived(h, sedanId, { radius: 2.5 });
+      // Step back to the driver's door: the spot you land on when you get out (agentPhysics, 2.2 m to the side).
+      // This scenario is about the cabin refusing the pallet, not the walk. Walking there depends on where the
+      // knocked-over street debris came to rest, which can box the autopilot in on some machines (#116 review).
+      const sedan = h.sim.vehicles.find((v) => v.id === sedanId)!;
+      h.cheatTeleport(sedan.pos.x - Math.cos(sedan.yaw) * 2.2, sedan.pos.z + Math.sin(sedan.yaw) * 2.2, sedan.pos.y);
+      expect(Math.hypot(h.observe().player.pos.x - sedan.pos.x, h.observe().player.pos.z - sedan.pos.z) < 2.5, 'player should stand at the sedan door');
       h.press('enter_exit');
       o = h.observe();
       expect(o.player.mode === 'on_foot', 'should stay on foot while holding the pallet');
@@ -1457,7 +1463,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'prop library (#121): no street prop stands on a validated route, and no lamp blocks a door',
+    name: 'prop library (#121, #128): no street prop stands on a validated route, no lamp blocks a door or leaves its kerb',
     run: (h) => {
       for (const city of [h.sim.city, createNorthExchange(h.sim.city)]) {
         const layout = streetLayout(city);
@@ -1486,6 +1492,11 @@ const scenarios: Scenario[] = [
         }
         const lampAtDoor = layout.props.find((p) => p.asset === 'street_lamp' && layout.doorways.some((d) => Math.hypot(p.x - d.x, p.z - d.z) < d.r));
         expect(!lampAtDoor, `${city.name}: ${lampAtDoor?.id} stands in front of a door`);
+        // every lamp stays on a kerb line (0.7 m off a road edge) and along that road's run, which the lamp rows overhang by up to half their 26 m spacing (#128)
+        const offKerb = layout.props.find((p) => p.asset === 'street_lamp' && !city.roads.some((r) => r.orientation === 'ns'
+          ? Math.abs(Math.abs(p.x - r.x) - (r.width / 2 + 0.7)) < 0.01 && Math.abs(p.z - r.z) <= r.depth / 2 + 13
+          : Math.abs(Math.abs(p.z - r.z) - (r.depth / 2 + 0.7)) < 0.01 && Math.abs(p.x - r.x) <= r.width / 2 + 13));
+        expect(!offKerb, `${city.name}: ${offKerb?.id} at ${offKerb?.x},${offKerb?.z} has left its kerb`);
       }
     },
   },
@@ -1521,7 +1532,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'prop collision: a moving car knocks a street lamp flat and keeps most of its speed; the lamp stands back up later',
+    name: 'prop physics: a car breaks a street lamp loose, it topples and comes to rest lying on the ground, and stands back up later',
     run: (h) => {
       const { prop, dir } = kerbProp(h, 'street_lamp');
       const body = h.sim.props.bodies.find((b) => b.id === prop.id)!;
@@ -1539,6 +1550,16 @@ const scenarios: Scenario[] = [
       expect(body.knockedUntil > 0, `the car should knock ${prop.id} over`);
       expect(after >= before * 0.88, `knocking a lamp should cost little speed (${before.toFixed(1)} -> ${after.toFixed(1)} m/s)`);
       expect(!h.sim.props.solid().includes(body.box), 'a knocked-over lamp should not block anything');
+      // it flies as a rigid body: topples, lands and settles lying down, never through the ground
+      let deepest = 0;
+      for (let t = 0; t < 8 * 60 && !body.rigid!.asleep; t++) {
+        h.wait(1 / 60);
+        for (const c of corners(body.rigid!)) deepest = Math.max(deepest, querySupportSurface(h.sim.city, c.x, c.z, c.y).y - c.y);
+      }
+      const lamp = body.rigid!;
+      expect(lamp.asleep, 'the lamp should come to rest within 8 s');
+      expect(lamp.pos.y < 1, `the lamp should end up lying down (its middle is ${lamp.pos.y.toFixed(2)} m up)`);
+      expect(deepest < 0.05, `the lamp sank ${deepest.toFixed(2)} m into the ground`);
       const away = h.sim.city.spawns[0];
       h.cheatTeleport(away.x, away.z, away.baseY);
       h.wait(RESPAWN_SEC + 1);
