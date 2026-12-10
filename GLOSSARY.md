@@ -116,7 +116,7 @@ The hand-made assignment of a gameplay feature to a **Site Node**.
 _Avoid_: Spawn point (for anything that isn't a spawn), tag
 
 **Big Score**:
-A **Site** with a full heist interior: a public, a staff and a secure zone, and several ways in.
+A **Site** with a full walkable interior, side, rear and roof access, and a locked or hidden room.
 _Avoid_: Heist building, big job
 
 **Quick Stop**:
