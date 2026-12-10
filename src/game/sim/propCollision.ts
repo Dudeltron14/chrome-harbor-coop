@@ -2,16 +2,23 @@ import type { CityConfig } from '../data/types';
 import { PROP_ASSETS, propColliderBox, type PropAssetId } from '../data/propLibrary';
 import { streetLayout } from '../data/streetLayout';
 import { clamp, type SolidBox } from './math';
+import { corners, makeRigidProp, stepRigidProp, strike, type RigidProp } from './propPhysics';
 
 /**
  * Collision for the prop library's placed props. Rigid props (phone booths, planters, dumpsters) always
  * block. Light props (lamps, hydrants, news boxes, benches, bins, dock pallets, drums, bollards) block anyone
- * on foot, but any moving vehicle knocks them flat and loses only a little speed; they stand back up after
- * RESPAWN_SEC once nothing is in the way.
+ * on foot, but any moving vehicle breaks them loose: they fly off as rigid bodies (propPhysics.ts), tumbling,
+ * bouncing and sliding to rest, and the vehicle loses the momentum it gave them. Lying debris gets kicked
+ * again by the next car through. They stand back up where they were after RESPAWN_SEC once the spot is clear.
  */
 
 export const KNOCK_SPEED = 1; // m/s: any moving vehicle tips a light prop over (only rigid props stop a car)
-export const KNOCK_SPEED_KEEP = 0.92; // fraction of speed a vehicle keeps per prop it knocks over
+/** kg per unit of a vehicle archetype's relative mass (the sedan is 1.0) */
+export const VEHICLE_KG = 1300;
+/** how much faster than the car the struck point of a loose prop leaves (a bumper bounces it ahead) */
+const BOUNCE = 1.3;
+const BUMPER_Y = 0.55;
+const STRIKE_COOLDOWN = 0.3; // s between strikes on the same piece of debris
 export const RESPAWN_SEC = 90;
 /** Rigid props big enough for the chase camera to keep its lens out of (thin bollards are left out) */
 const CAMERA_ASSETS: ReadonlySet<PropAssetId> = new Set(['phone_booth', 'planter', 'dumpster', 'pallet_stack']);
@@ -23,10 +30,10 @@ export interface PropBody {
   knockable: boolean;
   /** sim time the prop stands back up; 0 while standing */
   knockedUntil: number;
-  /** sim time it was knocked over (for the fall animation) */
-  knockedAt: number;
-  /** world yaw it fell toward (the knocking vehicle's direction of travel) */
-  fallYaw: number;
+  /** while knocked: the prop flying or lying as a rigid body */
+  rigid: RigidProp | null;
+  /** where it stands, to break it loose from: base position, yaw, collider size */
+  rest: { x: number; y: number; z: number; yaw: number; w: number; h: number; d: number };
 }
 
 interface Mover {
@@ -34,12 +41,13 @@ interface Mover {
   vel: { x: number; y: number; z: number };
 }
 
-/** A vehicle as props see it: its footprint box (width x length, turned by yaw) and height */
+/** A vehicle as props see it: its footprint box (width x length, turned by yaw), height and mass (kg) */
 export interface CarBody extends Mover {
   yaw: number;
   width: number;
   length: number;
   height: number;
+  mass: number;
 }
 
 export class PropField {
@@ -53,7 +61,9 @@ export class PropField {
     for (const p of streetLayout(city).props) {
       const box = propColliderBox(p);
       if (!box) continue;
-      this.bodies.push({ id: p.id, asset: p.asset, box, knockable: PROP_ASSETS[p.asset].knockable, knockedUntil: 0, knockedAt: 0, fallYaw: 0 });
+      const a = PROP_ASSETS[p.asset];
+      const rest = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, w: a.variantWidth?.[p.variant] ?? a.collider!.w, h: a.collider!.h, d: a.collider!.d };
+      this.bodies.push({ id: p.id, asset: p.asset, box, knockable: a.knockable, knockedUntil: 0, rigid: null, rest });
     }
     this.cameraBoxes = this.bodies.filter((b) => CAMERA_ASSETS.has(b.asset)).map((b) => b.box);
   }
@@ -66,17 +76,21 @@ export class PropField {
 
   /** Props that stop a vehicle (the rest get knocked over) */
   rigid(): SolidBox[] {
-    return this.bodies.filter((b) => !b.knockable).map((b) => b.box);
+    this.rigidCache ??= this.bodies.filter((b) => !b.knockable).map((b) => b.box);
+    return this.rigidCache;
   }
+
+  private rigidCache: SolidBox[] | null = null;
 
   isKnocked(id: string): boolean {
     return (this.bodies.find((b) => b.id === id)?.knockedUntil ?? 0) > 0;
   }
 
   /**
-   * Knock over the light props each fast vehicle is about to hit. Call before stepping vehicle physics, so
-   * the prop is out of the way and does not stop the car. Vehicles test their real footprint (an oriented
-   * box), not the round body they use against buildings, so a lamp only falls when the car touches it.
+   * Break loose the light props each moving vehicle is about to hit, and kick debris already lying in its
+   * way. Call before stepping vehicle physics, so the prop is out of the way and does not stop the car. A
+   * vehicle tests its real footprint (an oriented box), so a lamp only goes when the car touches it; the car
+   * loses the momentum it hands the prop. Returns the ids broken loose this step.
    */
   knockByVehicles(vehicles: readonly CarBody[], now: number, dt: number): string[] {
     const knocked: string[] = [];
@@ -85,17 +99,55 @@ export class PropField {
       if (speed < KNOCK_SPEED) continue;
       const ahead = { ...v, pos: { x: v.pos.x + v.vel.x * dt, y: v.pos.y, z: v.pos.z + v.vel.z * dt } };
       for (const b of this.bodies) {
-        if (!b.knockable || b.knockedUntil > 0 || !carOverlap(ahead, b.box, 0.1)) continue;
+        if (!b.knockable) continue;
+        let hitPoint: { x: number; y: number; z: number };
+        if (b.rigid) {
+          // debris: kicked when one of its corners (or its middle) is inside the car's footprint; shoved
+          // through its centre of mass
+          if (now - b.rigid.lastStruck < STRIKE_COOLDOWN) continue;
+          const pts = [...corners(b.rigid), b.rigid.pos];
+          if (!pts.some((c) => insideFootprint(ahead, c, 0.1))) continue;
+          hitPoint = { ...b.rigid.pos };
+        } else {
+          const box = b.box;
+          if (!carOverlap(ahead, box, 0.1)) continue;
+          const r = b.rest;
+          b.rigid = makeRigidProp(r.x, r.y, r.z, r.yaw, r.w, r.h, r.d, PROP_ASSETS[b.asset].mass ?? 40);
+          knocked.push(b.id);
+          // struck at bumper height, square on through the middle of the face toward the car (any sideways
+          // offset would spin a thin pole like a top about its own axis instead of felling it)
+          const nx = v.vel.x / speed;
+          const nz = v.vel.z / speed;
+          const reach = (Math.abs(nx) * (box.maxX - box.minX) + Math.abs(nz) * (box.maxZ - box.minZ)) / 2;
+          hitPoint = { x: (box.minX + box.maxX) / 2 - nx * reach, y: Math.min(box.maxY, v.pos.y + BUMPER_Y), z: (box.minZ + box.maxZ) / 2 - nz * reach };
+        }
         b.knockedUntil = now + RESPAWN_SEC;
-        b.knockedAt = now;
-        b.fallYaw = Math.atan2(v.vel.x, v.vel.z);
-        v.vel.x *= KNOCK_SPEED_KEEP;
-        v.vel.z *= KNOCK_SPEED_KEEP;
-        knocked.push(b.id);
+        b.rigid.awakeFor = 0;
+        // breaking a prop loose: bumper bounce, less what goes into shearing a bolted one off; debris: a shove
+        const transfer = knocked.includes(b.id) ? BOUNCE * (PROP_ASSETS[b.asset].anchored ?? 1) : 1;
+        const J = strike(b.rigid, v.vel, hitPoint, transfer);
+        b.rigid.lastStruck = now;
+        v.vel.x -= J.x / v.mass;
+        v.vel.z -= J.z / v.mass;
       }
     }
     if (knocked.length) this.solidCache = null;
     return knocked;
+  }
+
+  /** Step the flying and sliding debris (rigid bodies against the ground, buildings and rigid props) */
+  stepDebris(city: CityConfig, walls: readonly SolidBox[], dt: number): void {
+    let all: SolidBox[] | null = null;
+    for (const b of this.bodies) {
+      if (!b.rigid || b.rigid.asleep) continue;
+      all ??= [...walls, ...this.rigid()];
+      stepRigidProp(b.rigid, city, all, dt);
+    }
+  }
+
+  /** Debris still moving (renderers redraw these every frame) */
+  get moving(): number {
+    return this.bodies.reduce((n, b) => n + (b.rigid && !b.rigid.asleep ? 1 : 0), 0);
   }
 
   /**
@@ -127,6 +179,7 @@ export class PropField {
       if (b.knockedUntil === 0 || now < b.knockedUntil) continue;
       if (occupants.some((o) => overlaps(b.box, o.pos.x, o.pos.y, o.pos.z, radius, 2))) continue;
       b.knockedUntil = 0;
+      b.rigid = null;
       this.solidCache = null;
     }
   }
@@ -167,4 +220,14 @@ function carOverlap(v: CarBody, box: SolidBox, margin: number): { nx: number; nz
     if (!best || depth < best.depth) best = { nx: d >= 0 ? ax : -ax, nz: d >= 0 ? az : -az, depth };
   }
   return best;
+}
+
+/** A point inside a vehicle's footprint (grown by margin) and below its roof */
+function insideFootprint(v: CarBody, c: { x: number; y: number; z: number }, margin: number): boolean {
+  if (c.y > v.pos.y + v.height || c.y < v.pos.y - 0.3) return false;
+  const dx = c.x - v.pos.x;
+  const dz = c.z - v.pos.z;
+  const fx = Math.sin(v.yaw);
+  const fz = Math.cos(v.yaw);
+  return Math.abs(dx * fz - dz * fx) < v.width / 2 + margin && Math.abs(dx * fx + dz * fz) < v.length / 2 + margin;
 }

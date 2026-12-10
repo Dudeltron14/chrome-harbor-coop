@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PROP_ASSETS, type PropAssetId, type PropInstance } from '../data/propLibrary';
+import type { PropAssetId, PropInstance } from '../data/propLibrary';
 
 /**
  * How each prop-library asset looks: a list of parts (box, cylinder or bush) in the asset's own frame
@@ -155,32 +155,21 @@ export function buildPropMeshes(instances: readonly PropInstance[], materials: R
 export interface PropFallState {
   id: string;
   knockedUntil: number;
-  knockedAt: number;
-  fallYaw: number;
+  /** the loose prop as a rigid body: centre of mass, orientation (which includes its yaw), box half height */
+  rigid: { pos: { x: number; y: number; z: number }; q: { w: number; x: number; y: number; z: number }; half: { y: number }; asleep: boolean } | null;
 }
 
-const FALL_SEC = 0.45;
-const _a = new THREE.Matrix4();
-const _b = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _off = new THREE.Matrix4();
 
-/**
- * A prop's world matrix: standing, or falling and then lying flat toward `fallYaw`. It tips about its leading
- * bottom edge, so it never sinks into the ground. Returns true while the fall is still animating.
- */
-export function propPose(p: PropInstance, s: PropFallState | undefined, now: number, out: THREE.Matrix4): boolean {
-  if (!s || s.knockedUntil === 0) {
+/** A prop's world matrix: standing where it was placed, or wherever its rigid body has flown, tumbled and landed */
+export function propPose(p: PropInstance, s: PropFallState | undefined, out: THREE.Matrix4): void {
+  if (!s?.rigid) {
     out.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z);
-    return false;
+    return;
   }
-  const t = Math.min(1, Math.max(0, (now - s.knockedAt) / FALL_SEC));
-  const angle = (t * t * Math.PI) / 2; // accelerates like a falling post
-  const asset = PROP_ASSETS[p.asset];
-  const w = asset.variantWidth?.[p.variant] ?? asset.collider?.w ?? 0.3;
-  const d = asset.collider?.d ?? 0.3;
-  const rel = p.yaw - s.fallYaw;
-  const e = (Math.abs(w * Math.sin(rel)) + Math.abs(d * Math.cos(rel))) / 2; // half extent along the fall
-  // T(pos) · Ry(fall) · T(0,0,e) · Rx(angle) · T(0,0,-e) · Ry(rel)
-  out.makeTranslation(p.x, p.y, p.z).multiply(_a.makeRotationY(s.fallYaw)).multiply(_a.makeTranslation(0, 0, e));
-  out.multiply(_b.makeRotationX(angle)).multiply(_a.makeTranslation(0, 0, -e)).multiply(_b.makeRotationY(rel));
-  return t < 1;
+  const r = s.rigid;
+  // the mesh's origin is its base centre; the body's is the centre of the box
+  out.makeRotationFromQuaternion(_q.set(r.q.x, r.q.y, r.q.z, r.q.w)).setPosition(r.pos.x, r.pos.y, r.pos.z);
+  out.multiply(_off.makeTranslation(0, -r.half.y, 0));
 }

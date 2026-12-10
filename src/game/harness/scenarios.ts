@@ -5,6 +5,7 @@ import { buildSolidColliders, querySupportSurface } from '../sim/math';
 import { CameraRig } from '../render/cameraRig';
 import { PROP_ASSETS, propColliderBox, type PropAssetId, type PropInstance } from '../data/propLibrary';
 import { RESPAWN_SEC } from '../sim/propCollision';
+import { corners } from '../sim/propPhysics';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import { streetLayout } from '../data/streetLayout';
 import { PROP_PARTS } from '../render/propMeshes';
@@ -1488,7 +1489,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'prop collision: a moving car knocks a street lamp flat and keeps most of its speed; the lamp stands back up later',
+    name: 'prop physics: a car breaks a street lamp loose, it topples and comes to rest lying on the ground, and stands back up later',
     run: (h) => {
       const { prop, dir } = kerbProp(h, 'street_lamp');
       const body = h.sim.props.bodies.find((b) => b.id === prop.id)!;
@@ -1506,6 +1507,16 @@ const scenarios: Scenario[] = [
       expect(body.knockedUntil > 0, `the car should knock ${prop.id} over`);
       expect(after >= before * 0.88, `knocking a lamp should cost little speed (${before.toFixed(1)} -> ${after.toFixed(1)} m/s)`);
       expect(!h.sim.props.solid().includes(body.box), 'a knocked-over lamp should not block anything');
+      // it flies as a rigid body: topples, lands and settles lying down, never through the ground
+      let deepest = 0;
+      for (let t = 0; t < 8 * 60 && !body.rigid!.asleep; t++) {
+        h.wait(1 / 60);
+        for (const c of corners(body.rigid!)) deepest = Math.max(deepest, querySupportSurface(h.sim.city, c.x, c.z, c.y).y - c.y);
+      }
+      const lamp = body.rigid!;
+      expect(lamp.asleep, 'the lamp should come to rest within 8 s');
+      expect(lamp.pos.y < 1, `the lamp should end up lying down (its middle is ${lamp.pos.y.toFixed(2)} m up)`);
+      expect(deepest < 0.05, `the lamp sank ${deepest.toFixed(2)} m into the ground`);
       const away = h.sim.city.spawns[0];
       h.cheatTeleport(away.x, away.z, away.baseY);
       h.wait(RESPAWN_SEC + 1);
