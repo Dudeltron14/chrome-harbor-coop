@@ -1,0 +1,17 @@
+name: dbg-a
+on:
+  push:
+    branches: [ci/debug-review-startup]
+permissions: {}
+concurrency:
+  group: dbg-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  review:
+    if: github.event_name == 'never'
+    runs-on: [self-hosted, noah-review]
+    timeout-minutes: 3000
+    steps:
+      - name: noop
+        shell: pwsh
+        run: 'Write-Host hi'

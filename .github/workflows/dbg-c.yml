@@ -1,0 +1,15 @@
+name: dbg-c
+on:
+  push:
+    branches: [ci/debug-review-startup]
+permissions: {}
+
+jobs:
+  review:
+    if: github.event_name == 'never'
+    runs-on: [self-hosted, noah-review]
+    timeout-minutes: 300
+    steps:
+      - name: noop
+        shell: pwsh
+        run: 'Write-Host hi'
