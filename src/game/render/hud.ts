@@ -315,6 +315,7 @@ export class GameHUD {
       <div class="sr-modal-head"><span>HARBOR HEAT '86 // FIELD MANUAL</span><button class="sr-btn sr-btn-sm" id="sr-help-close">CLOSE [H]</button></div>
       <div class="sr-help-grid">
         <div><b>W / S / A / D</b></div><div>Drive / Steer · On foot: Walk + Strafe, Mouse to look (click the game once to capture the mouse, on foot and driving; Esc to release)</div>
+        <div><b>ALT (hold)</b></div><div>Driving: look around with the mouse; let go and the camera swings back behind the car</div>
         <div><b>F11</b></div><div>Full screen: keeps browser shortcuts (Ctrl+W, Alt, Tab) out of the game. Hold Esc to leave</div>
         <div><b>SPACE / SHIFT</b></div><div>Handbrake Drift / Turbo Boost · On foot: Jump / Sprint</div>
         <div><b>Left / Right Mouse</b></div><div>On foot: Fire 9mm Sidearm (draws it from another slot) / Hold to Aim over the shoulder</div>

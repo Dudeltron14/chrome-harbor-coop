@@ -188,9 +188,13 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   /** Keys typed into a form field belong to the field, not the game. */
   const typingInto = (t: EventTarget | null) =>
     t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
-  /** Game keys never reach the browser (no scrolling, focus moves, menu or quick-find); reload and dev tools still work (#138). */
+  /**
+   * Every key belongs to the game except Esc (releases the mouse, leaves full screen); F11 is handled below as the
+   * game's own full screen. Browser-reserved combos (Ctrl+W/T/N) only reach the game in that full screen, through
+   * Keyboard Lock; OS shortcuts (Alt+Tab, Win) never do (#138).
+   */
   const keepFromBrowser = (e: KeyboardEvent) => {
-    if (e.code === 'F5' || e.code === 'F12' || (e.ctrlKey && e.shiftKey)) return;
+    if (e.code === 'Escape') return;
     e.preventDefault();
   };
   /** F11: our own full screen, so Keyboard Lock can hand Ctrl+W, Alt, Tab and friends to the game (Chrome/Edge, #138). */
@@ -334,8 +338,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       inp.strafe = inp.steer;
       inp.lookDeltaX = mouseLookX;
       inp.lookDeltaY = mouseLookY;
-      // Driving, the mouse swings the chase camera around the car (#138)
-      if (sim.getLocalVehicle()) cameraRig.addVehicleLook(mouseLookX, mouseLookY);
+      // Driving, the chase camera follows the car; hold Alt to swing it around with the mouse (#138)
+      cameraRig.setVehicleFreeLook(Boolean(sim.getLocalVehicle()) && (keys.has('AltLeft') || keys.has('AltRight')), mouseLookX, mouseLookY);
       inp.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
       inp.sprint = inp.boost;
       inp.shiftUp = edgePress.has('KeyQ');

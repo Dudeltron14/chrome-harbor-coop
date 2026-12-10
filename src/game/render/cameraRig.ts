@@ -141,10 +141,10 @@ export class CameraRig {
   /** Smoothed -1..1 turn lean of the chase lens (swing to the outside of a bend + horizon roll). */
   private chaseLean = 0;
   private lastChaseYaw = 0;
-  /** Mouse free-look around the car (#138): yaw/pitch offset of the chase boom, eased back behind the car when idle. */
+  /** Alt free-look around the car (#138): yaw/pitch offset of the chase boom, eased back behind the car on release. */
   private carLookYaw = 0;
   private carLookPitch = 0;
-  private carLookIdle = 99;
+  private carLookHeld = false;
   /** Vehicle framed by the trunk-loading shot and which rear corner the lens sits at (+1 right, -1 left). */
   private trunkShotId: string | null = null;
   private trunkSide = 1;
@@ -755,12 +755,15 @@ export class CameraRig {
     }
   }
 
-  /** Mouse movement while driving swings the chase camera around the car, like GTA; it eases back after ~1.5 s (#138). */
-  public addVehicleLook(dx: number, dy: number): void {
-    if (dx === 0 && dy === 0) return;
+  /**
+   * Driving, the chase camera follows the car on its own. Holding Alt frees it: the mouse swings it around the car,
+   * and releasing Alt eases it back behind the car (#138). Call every tick with whether Alt is held.
+   */
+  public setVehicleFreeLook(held: boolean, dx: number, dy: number): void {
+    this.carLookHeld = held;
+    if (!held || (dx === 0 && dy === 0)) return;
     this.carLookYaw = Math.max(-Math.PI, Math.min(Math.PI, this.carLookYaw - dx * 0.0032));
     this.carLookPitch = Math.max(-0.3, Math.min(0.55, this.carLookPitch + dy * 0.0024));
-    this.carLookIdle = 0;
   }
 
   public update(localAgent: AgentState, localVehicle: VehicleState | null, fallbackCar: VehicleState, dt: number): void {
@@ -864,11 +867,10 @@ export class CameraRig {
         const dist = 3.6 + vehL * 0.95 + sk2 * 0.9;
         const height = vehH + 1.95 + vehL * 0.2 - sk2 * 0.35;
         const ahead = 12 + vehL * 0.6 + sk * 12;
-        // Mouse free-look (#138): after 1.5 s without mouse movement the lens eases back behind the car.
+        // Alt free-look (#138): once Alt is released the lens eases back behind the car.
         if (prevFrame !== 'chase') this.carLookYaw = this.carLookPitch = 0;
-        this.carLookIdle += dt;
-        if (this.carLookIdle > 1.5) {
-          const back = 1 - Math.exp(-3 * dt);
+        if (!this.carLookHeld) {
+          const back = 1 - Math.exp(-4 * dt);
           this.carLookYaw -= this.carLookYaw * back;
           this.carLookPitch -= this.carLookPitch * back;
         }
