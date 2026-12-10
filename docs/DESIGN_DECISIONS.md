@@ -189,3 +189,37 @@ This document records every locked design decision made for **Harbor Heat '86** 
 - **Status:** Proposed
 - **Decision:** Give each player an individual starter garage and offer neighbouring units in upgrade areas. Author gates, chokepoints, cover and rooftop overwatch for defensive play. Implement raid behavior in a later issue.
 - **Rationale:** Friends can settle next door while owning their own space. The layouts give each area a distinct set of approaches and defensive positions.
+
+---
+
+## ADR-019: Money Printers Are Physical Hideout Items
+- **Status:** Proposed
+- **Decision:**
+  - A **Money Printer** is a physical item placed in the player's own **Hideout**. There are no racks. It prints **Dirty Cash** up to its **Daily Max** each in-game day and holds at most one day's output until collected. It prints in real play time wherever the player is, including while the day clock is stopped at the Hideout.
+  - Three sizes (starting numbers, all Dirty Cash, open to tuning). Bigger printers earn more but take longer to pay back:
+
+    | Size | Price | Power | Daily Max | Pays back in |
+    |---|---|---|---|---|
+    | Small | $1,500 | 1 | $1,000 | 1.5 days |
+    | Medium | $10,000 | 2 | $2,500 | 4 days |
+    | Huge | $36,000 | 4 | $6,000 | 6 days |
+
+  - **Buying:** cash only, on the **Darkweb Storefront**, with no crafting for now. The printer is left at a **Dead-Drop** and needs a van or bigger to bring home.
+  - **Power:** each Hideout tier has a **Power Limit** (4 / 8 / 14). A printer over the limit can be placed but stays off.
+  - **Using it:** looking at a printer shows a card with its name, state (Printing / Daily max reached / No power), today's count ("$600 / $1,000 today"), **[E] Collect** and **[Hold E] Pick up**. Collected cash goes on the player until stashed. A picked-up printer keeps its stored cash.
+  - **Alerts:** a burner-phone text when a printer reaches its Daily Max or loses power.
+  - **Power Cooler:** a placeable device that gives printers within 3 m +25% Daily Max. It draws 1 power and costs $3,200 Clean on the Darkweb Storefront. Boosts don't stack.
+  - **Risk:** printers are **Illicit Goods** (ADR-015): seized in a **Bust** if carried and taken in **Hideout Raids** and gang raids. Whether a printer in **Hidden Storage** can print is decided with raid behavior (ADR-018).
+  - **Removed:** the abstract Credit Printer, Cyber Bench and Power Cooler racks and the hideout-wide power overload. Old saves get every rack refunded as Dirty Cash to the Hideout stash.
+  - **Later direction, not built now:**
+    - Fuel generators replace the tier Power Limit.
+    - Crafting: Circuit Boards plus Metal Scrap (from dumpsters, E-Waste and a Hardware & Tools shop), built by a shady crafter in a defensible alley behind the tech store. While he works, rival gangs attack in waves the player defends against, scaled to the item's tier.
+    - Stealing printers from gangs through phone jobs.
+    - The Cyber Bench returns as keycard cloning (#24). Stash crates become rare loot from high-end raids and hard heists.
+  - Part of #41 (ADR-014).
+- **Rationale:** The terminal racks gave no sense of a machine at work. Players couldn't see progress, printers stopped while the player stood beside them, and the Power Cooler was never needed. Physical printers follow the HOOD and DarkRP model the crew wants: you see each printer working, collect from it in person, and risk losing it. Buying with cash first keeps the first version small ("cash is king"), and crafting comes later.
+- **Considered Options:**
+  - Racks holding 2 / 4 / 6 printers (rejected: an extra item with no gameplay of its own).
+  - Crafting from the start (deferred: too much at once).
+  - Printing only while the day clock runs (rejected: printers looked broken at the hideout).
+  - Collecting straight into the stash (rejected: cash should be at risk until the player stashes it).

@@ -85,6 +85,22 @@ _Avoid_: Drop point, mailbox
 **Well Rested**:
 A bonus a player gets from sleeping in a good bed at their **Hideout**.
 
+**Money Printer**:
+A machine placed in a **Hideout** that slowly prints **Dirty Cash** while it has power. It comes in Small, Medium and Huge.
+_Avoid_: Rack, Credit Printer, printer rack
+
+**Daily Max**:
+The most **Dirty Cash** a **Money Printer** can print in one in-game day.
+_Avoid_: Cap, yield
+
+**Power Limit**:
+How many printers and devices a **Hideout** can keep switched on at once.
+_Avoid_: Power capacity, power grid
+
+**Power Cooler**:
+A device placed beside **Money Printers** that raises their **Daily Max**.
+_Avoid_: Cooler rack, power splitter
+
 ## Map
 
 **Site**:
