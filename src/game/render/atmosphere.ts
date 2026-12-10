@@ -5,6 +5,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { CityConfig } from '../data/types';
+import { streetLayout } from '../data/streetLayout';
 
 /**
  * Harbor Heat lighting engine — 1980s harbor town with a full day/night cycle.
@@ -368,27 +369,8 @@ export function createDistantSkyline(city: CityConfig): THREE.Group {
 /** Sodium-vapour street lamps: dark by day, warm pools and soft cones after dusk. */
 export function createStreetLighting(city: CityConfig): THREE.Group {
   const group = new THREE.Group();
-  const lamps: { x: number; z: number }[] = [];
-  const inAnyRoad = (x: number, z: number, skip: number) =>
-    city.roads.some((r, i) => i !== skip && Math.abs(x - r.x) < r.width / 2 + 0.2 && Math.abs(z - r.z) < r.depth / 2 + 0.2);
-  city.roads.forEach((r, ri) => {
-    const step = 26;
-    if (r.orientation === 'ns') {
-      for (let z = r.z - r.depth / 2 + 8; z < r.z + r.depth / 2 - 4; z += step) {
-        for (const side of [-1, 1]) {
-          const x = r.x + side * (r.width / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) lamps.push({ x, z: z + (side > 0 ? step / 2 : 0) });
-        }
-      }
-    } else {
-      for (let x = r.x - r.width / 2 + 8; x < r.x + r.width / 2 - 4; x += step) {
-        for (const side of [-1, 1]) {
-          const z = r.z + side * (r.depth / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) lamps.push({ x: x + (side > 0 ? step / 2 : 0), z });
-        }
-      }
-    }
-  });
+  // lamp positions are prop-library 'street_lamp' instances from the shared street layout
+  const lamps = streetLayout(city).props.filter((p) => p.asset === 'street_lamp');
   const n = lamps.length;
   const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 7, 6);
   poleGeo.translate(0, 3.5, 0);
