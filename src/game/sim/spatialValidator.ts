@@ -2,7 +2,9 @@ import type { CityConfig, SpatialIssue, SpatialValidationReport } from '../data/
 import { findPlacement } from '../data/sites';
 import { sampleHeightfield } from '../data/terrain';
 import { findConnectedRoadPath } from './pathfinding';
-import { buildSolidColliders, querySupportSurface, sampleRampSurface } from './math';
+import { buildSolidColliders, querySupportSurface, sampleRampSurface, type SolidBox } from './math';
+import { streetLayout } from '../data/streetLayout';
+import { propColliderBox } from '../data/propLibrary';
 
 const TOLERANCE = 0.025;
 
@@ -142,6 +144,8 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
 
   // 4. Ramps
   const colliders = buildSolidColliders(city);
+  // routes must also clear the street props placed by the shared layout: they collide from #115 on (#121)
+  const routeColliders: SolidBox[] = [...colliders, ...streetLayout(city).props.map(propColliderBox).filter((box): box is SolidBox => box !== null)];
   const roadOrigin = city.roadGraph[0];
   for (const site of city.sites) {
     for (const [nodeId, node] of Object.entries(site.nodes)) {
@@ -165,7 +169,7 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
           const z = start.z + (end.z - start.z) * t;
           const support = querySupportSurface(city, x, z, y + 0.2);
           blocked = support.isWater || Math.abs(support.y - y) > 0.25 ||
-            colliders.some((box) => y + 1.8 > box.minY && y + 0.05 < box.maxY &&
+            routeColliders.some((box) => y + 1.8 > box.minY && y + 0.05 < box.maxY &&
               x >= box.minX - 0.3 && x <= box.maxX + 0.3 && z >= box.minZ - 0.3 && z <= box.maxZ + 0.3);
         }
       }
