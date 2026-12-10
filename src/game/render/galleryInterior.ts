@@ -131,9 +131,12 @@ export function dressArtGallery(group: THREE.Group): void {
     for (const dx of [-1.85, 1.85]) box(steel, 0.12, 2.4, 0.5, x + dx, 1.7, -8.35);
     box(steel, 3.8, 0.12, 0.5, x, 2.86, -8.35);
     box(stone, 3.9, 0.12, 0.3, x, 0.55, -8.12);
-    box(darkGlass, 3.6, 1.2, 0.06, x, 6.6, -8.04);
+    box(Math.abs(x) > 8 ? warmGlow : darkGlass, 3.6, 1.2, 0.06, x, 6.6, -8.04);
+    for (const dx of [-1.85, 0, 1.85]) box(stone, 0.1, 1.3, 0.12, x + dx, 6.6, -8.1);
+    box(stone, 3.9, 0.12, 0.3, x, 5.95, -8.12);
   }
   box(granite, 34.4, 0.6, 0.3, 0, 0.3, -8.12);
+  box(warmGlow, 33, 0.14, 0.08, 0, 7.75, -8.1);
   for (const [w, d, x, z] of [[34.6, 0.6, 0, -8.2], [34.6, 0.6, 0, 8.2], [0.6, 16.6, -17.2, 0], [0.6, 16.6, 17.2, 0]] as const) box(stone, w, 0.45, d, x, 8.3, z);
 
   /* ---------------- outside: the harbor side, the west fire escape ---------------- */
@@ -233,6 +236,11 @@ export function dressArtGallery(group: THREE.Group): void {
   box(steel, 0.5, 0.2, 0.3, 11.4, 1.05, -6.2);
   for (let i = 0; i < 5; i++) box(std(paint[i], 0.9), 0.06, 1.4 - i * 0.1, 1.8, 16.4 - i * 0.12, 0.75, -5.2);
   placard('FRAMING', 'WORKSHOP', 2.4, 11, 2.9, -7.55, 0);
+  box(std(0xb89c74, 0.9), 3, 1.4, 0.04, 8, 1.9, -7.6);
+  for (let i = 0; i < 6; i++) box(steel, 0.06, 0.3 + (i % 3) * 0.15, 0.04, 6.9 + i * 0.42, 1.9, -7.55);
+  for (const [x, z] of [[15.5, 6], [16.2, 1.45]] as const) {
+    for (const dy of [0.3, 0.9]) box(std(0x7a5a3c, 0.9), x === 15.5 ? 2.02 : 0.92, 0.08, x === 15.5 ? 1.62 : 0.72, x, dy, z);
+  }
   // the corridor: yellow lines straight from the service door to the vault door, tube lights, signs
   const stripe = std(0xe0b429, 0.7);
   for (const dz of [-1.3, 1.3]) box(stripe, 6.2, 0.012, 0.12, 14, 0.075, dz);
@@ -250,6 +258,16 @@ export function dressArtGallery(group: THREE.Group): void {
   wheel.position.set(9.85, 1.45, -1.4);
   group.add(wheel);
   for (const dy of [-0.8, 0.8]) box(brass, 0.22, 0.22, 0.3, 10.95, 1.45 + dy, -1.5);
+  const clad = std(0x4f5a60, 0.45, 0.5);
+  box(clad, 5.6, 3.7, 0.05, 8, 1.85, 7.58);
+  box(clad, 0.05, 3.7, 9.4, 5.22, 1.85, 3.1);
+  for (let i = 0; i < 3; i++) {
+    box(steel, 1.6, 0.9, 1, 6.2 + i * 1.7, 0.45, 7);
+    for (let d = 0; d < 3; d++) box(brass, 0.4, 0.05, 0.03, 6.2 + i * 1.7, 0.2 + d * 0.28, 6.48);
+  }
+  painting(6.3, 1.25, 0.6, 1.2, 0.8, 'n');
+  box(std(0x9a7448, 0.9), 1.4, 1.6, 0.4, 6.0, 0.8, 2.3);
+  canvasFace((ctx) => { ctx.fillStyle = '#9a7448'; ctx.fillRect(0, 0, 512, ctx.canvas.height); ctx.fillStyle = '#1d1d1d'; ctx.font = 'bold 70px Arial'; ctx.textAlign = 'center'; ctx.fillText('FRAGILE', 256, ctx.canvas.height * 0.45); ctx.font = 'bold 36px Arial'; ctx.fillText('FINE ART · THIS WAY UP', 256, ctx.canvas.height * 0.8); }, 1.3, 1, 6.0, 0.9, 2.51, 0);
   // steel cladding ribs on the vault walls
   for (const y of [0.5, 1.5, 2.5, 3.4]) {
     box(steel, 5.9, 0.08, 0.05, 8, y, 7.6);
@@ -297,9 +315,13 @@ export function dressArtGallery(group: THREE.Group): void {
       ctx.fillText('REC', w - 120, h - 20);
     }, 0.9, 0.44, 16.16, 5.25 + r * 0.6, -5.6 + c * 1.1, -Math.PI / 2);
   }
-  box(std(0x2a2a2a, 0.7), 0.6, 0.12, 0.6, 15, 4.5, -4.5);
-  box(std(0x2a2a2a, 0.7), 0.1, 0.7, 0.6, 14.7, 4.85, -4.5);
-  for (const dx of [-0.25, 0.25]) box(steel, 0.05, 0.45, 0.05, 15 + dx, 4.22, -4.5);
+  const seat = std(0x2a2a2a, 0.7);
+  box(seat, 0.6, 0.1, 0.6, 14.9, 4.5, -4.5);
+  box(seat, 0.1, 0.75, 0.6, 14.6, 4.9, -4.5);
+  box(steel, 0.08, 0.45, 0.08, 14.9, 4.25, -4.5);
+  for (const [dx, dz] of [[-0.28, 0], [0.28, 0], [0, -0.28], [0, 0.28]]) box(steel, dx ? 0.56 : 0.06, 0.05, dz ? 0.56 : 0.06, 14.9 + dx / 2, 4.04, -4.5 + dz / 2);
+  for (const x of [13.06, 15.44]) box(steel, 0.06, 0.4, 2.5, x, 7.85, -5.25);
+  for (const z of [-6.44, -4.06]) box(steel, 2.5, 0.4, 0.06, 14.25, 7.85, z);
   for (const x of [13.6, 14.9]) box(steel, 0.06, 4.0, 0.06, x, 6.0, -6.6);
   for (let y = 4.3; y < 8; y += 0.35) box(steel, 1.3, 0.04, 0.05, 14.25, y, -6.6);
   placard('SECURITY', 'ROOF HATCH ABOVE', 2.4, 9, 6.6, -7.55, 0);
