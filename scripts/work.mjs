@@ -101,7 +101,7 @@ function ready(args) {
 
   if (!args.includes('--skip-gates')) {
     for (const gate of ['typecheck', 'verify:spatial', 'build', 'test:scenarios']) {
-      const r = spawnSync('npm', ['run', gate], { encoding: 'utf8', shell: true });
+      const r = spawnSync(`npm run ${gate}`, { encoding: 'utf8', shell: true }); // one string: npm is a .cmd on Windows
       if (r.status !== 0) fail(`npm run ${gate} failed:\n${`${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-15).join('\n')}`);
       console.log(`✓ ${gate}`);
     }
