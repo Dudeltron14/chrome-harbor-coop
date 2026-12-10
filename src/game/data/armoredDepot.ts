@@ -45,7 +45,7 @@ const solid = (id: string, kind: PropDef['kind'], lx: number, lz: number, width:
   color: number, baseY = 0): PropDef => ({ id: `dep_${id}`, kind, ...at(lx, lz), baseY, width, depth, height, yaw: 0, color, solid: true });
 const WALL = 0xcfc9bb;
 const STEEL = 0x6d777a;
-const TRUCK = 0x3f4a3c;
+const TRUCK = 0x74806f;
 const FENCE = 0x8a9396;
 /** Partitions reach 1 cm into the slab above, so no light leaks along their tops */
 const UNDER_DECK = UPPER - 0.24;
@@ -116,6 +116,9 @@ const props: PropDef[] = [
   solid('fence_e', 'railing', 22, 24.75, 0.12, 25.5, 2.2, FENCE),
   solid('fence_n_w', 'railing', -20, 12, 4, 0.12, 2.2, FENCE),
   solid('fence_n_e', 'railing', 20, 12, 4, 0.12, 2.2, FENCE),
+  // paving under the yard and the front forecourt (walk-through), so the ground's lawns and lots keep off them
+  { ...solid('yard_paving', 'rack_pad', 0, 24.75, 43.8, 25.3, 0.04, 0x7c7d78), solid: false },
+  { ...solid('forecourt_paving', 'rack_pad', 22.85, 0, 9.3, 22, 0.04, 0x8f8b82), solid: false },
 ];
 
 const deck = (id: string, label: string, lx0: number, lx1: number, lz0: number, lz1: number, topY: number,

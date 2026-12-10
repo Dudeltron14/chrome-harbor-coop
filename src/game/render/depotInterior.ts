@@ -1,7 +1,646 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { eraGrade, glowsAtNight } from './atmosphere';
 
-/**
- * Harborline Armored Transport (#104) dressing, in the building's local metres (see data/armoredDepot.ts). The layout
- * ships first; the look (signs, trucks, cages, vault, monitors, dock, fence) follows in part 2.
- */
-export function dressArmoredDepot(_group: THREE.Group): void {}
+/** Harborline Armored Transport (#104) dressing, in the building's local metres (see data/armoredDepot.ts). */
+export function dressArmoredDepot(group: THREE.Group): void {
+  const std = (color: number, roughness: number, metalness = 0) =>
+    new THREE.MeshStandardMaterial({ color: eraGrade(color), roughness, metalness });
+  const concrete = std(0x8f8b82, 0.9);
+  const navy = std(0x1e2c44, 0.6);
+  const amber = std(0xd99a2b, 0.55);
+  const steel = std(0x6a767c, 0.4, 0.55);
+  const darkSteel = std(0x3b4246, 0.45, 0.5);
+  const rubber = std(0x161616, 0.9);
+  const black = std(0x16161a, 0.5);
+  const white = std(0xf1efe8, 0.85);
+  const cash = std(0x6d9a5a, 0.8);
+  const canvasBag = std(0xb9ad8a, 0.95);
+  const coinBag = std(0x8a7a5a, 0.9);
+  const truckGreen = std(0x74806f, 0.6, 0.25);
+  const glassDark = std(0x1c2a30, 0.15, 0.4);
+  const hazard = [std(0xe0b429, 0.6), std(0x1d1d1d, 0.6)];
+  const led = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  const readerGlow = new THREE.MeshBasicMaterial({ color: 0x46ff8c });
+  const opal = new THREE.MeshBasicMaterial({ color: 0xf4f8ff });
+  const tubeGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xf4f8ff, emissive: 0xe8f0ff, roughness: 0.4 }), 'emissiveIntensity', 0.6, 1.6);
+  const warmGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xe8e2c8), emissive: 0xffe2a8, roughness: 0.9 }), 'emissiveIntensity', 0.35, 1.1);
+  const beacon = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff2010, roughness: 0.4 }), 'emissiveIntensity', 0.8, 3);
+  const headlamp = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xfff6dc, emissive: 0xfff0c0, roughness: 0.3 }), 'emissiveIntensity', 0.3, 1.4);
+  const amberLamp = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xffb040, emissive: 0xff9a20, roughness: 0.3 }), 'emissiveIntensity', 0.6, 2.4);
+  const bulkGlass = new THREE.MeshStandardMaterial({ color: 0xbfe3e8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false });
+  const lobbyGlass = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0x30404a), emissive: 0xffe6b0, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.55, depthWrite: false }), 'emissiveIntensity', 0.04, 0.55);
+  const mesh = new THREE.MeshStandardMaterial({ color: eraGrade(0x9aa3a6), roughness: 0.6, metalness: 0.4, transparent: true, opacity: 0.3, depthWrite: false });
+
+  const box = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    group.add(m);
+    return m;
+  };
+  const cyl = (mat: THREE.Material, r: number, len: number, x: number, y: number, z: number, axis: 'x' | 'y' | 'z', seg = 16) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat);
+    m.position.set(x, y, z);
+    if (axis === 'x') m.rotation.z = Math.PI / 2;
+    if (axis === 'z') m.rotation.x = Math.PI / 2;
+    group.add(m);
+    return m;
+  };
+  const light = (color: number, intensity: number, distance: number, x: number, y: number, z: number) => {
+    const l = new THREE.PointLight(color, intensity, distance, 1.6);
+    l.position.set(x, y, z);
+    group.add(l);
+  };
+  const canvasFace = (draw: (ctx: CanvasRenderingContext2D) => void, w: number, h: number, x: number, y: number, z: number, yaw: number,
+    transparent = false) => {
+    if (typeof document === 'undefined') return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = Math.max(32, Math.round(512 * (h / w)));
+    draw(canvas.getContext('2d')!);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent, depthWrite: !transparent }));
+    face.position.set(x, y, z);
+    face.rotation.y = yaw;
+    group.add(face);
+  };
+  /** A painted plate on a wall; yaw is the direction it faces (0 = +z) */
+  const placard = (title: string, subtitle: string, width: number, x: number, y: number, z: number, yaw = 0, bg = '#1e2c44', fg = '#ffd27a') => {
+    const backing = box(darkSteel, width, 0.62, 0.1, x, y, z);
+    backing.rotation.y = yaw;
+    canvasFace((ctx) => {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, ctx.canvas.height);
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 5;
+      ctx.strokeRect(8, 8, 496, ctx.canvas.height - 16);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = fg;
+      ctx.font = 'bold 40px Arial';
+      ctx.fillText(title, 256, ctx.canvas.height * 0.46, 478);
+      ctx.fillStyle = '#f1efe8';
+      ctx.font = 'bold 22px Arial';
+      ctx.fillText(subtitle, 256, ctx.canvas.height * 0.78, 478);
+    }, width, 0.62, x + Math.sin(yaw) * 0.055, y, z + Math.cos(yaw) * 0.055, yaw);
+  };
+  /** The company board: the name in amber over a white line, on navy between amber rules */
+  const sign = (title: string, subtitle: string, width: number, height: number, x: number, y: number, z: number, yaw: number) => {
+    const backing = box(navy, width, height, 0.16, x, y, z);
+    backing.rotation.y = yaw;
+    canvasFace((ctx) => {
+      const h = ctx.canvas.height;
+      ctx.fillStyle = '#1e2c44';
+      ctx.fillRect(0, 0, 512, h);
+      ctx.fillStyle = '#d99a2b';
+      ctx.fillRect(0, h * 0.06, 512, h * 0.05);
+      ctx.fillRect(0, h * 0.89, 512, h * 0.05);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffc46a';
+      ctx.font = `bold ${Math.round(h * 0.42)}px Arial Black, Arial`;
+      ctx.fillText(title, 256, h * 0.56, 480);
+      ctx.fillStyle = '#f1efe8';
+      ctx.font = `bold ${Math.round(h * 0.16)}px Arial`;
+      ctx.fillText(subtitle, 256, h * 0.8, 490);
+    }, width, height, x + Math.sin(yaw) * 0.09, y, z + Math.cos(yaw) * 0.09, yaw);
+  };
+  /** A keycard reader on a wall; nx/nz is the wall's outward normal on the reader's side */
+  const reader = (x: number, y: number, z: number, nx: number, nz: number) => {
+    const across = nx !== 0;
+    box(std(0x1d2224, 0.5, 0.4), across ? 0.08 : 0.3, 0.46, across ? 0.3 : 0.08, x, y, z);
+    box(readerGlow, across ? 0.02 : 0.2, 0.05, across ? 0.2 : 0.02, x + nx * 0.05, y + 0.14, z + nz * 0.05);
+    box(led, 0.05, 0.05, 0.05, x + nx * 0.05, y - 0.12, z + nz * 0.05);
+  };
+  /** A doorway's frame: two jambs and a header across a gap from a to b along a wall at `at` */
+  const frame = (mat: THREE.Material, alongX: boolean, a: number, b: number, at: number, base = 0, depth = 0.5) => {
+    for (const s of [a, b]) box(mat, alongX ? 0.14 : depth, 3.06, alongX ? depth : 0.14, alongX ? s : at, base + 1.53, alongX ? at : s);
+    box(mat, alongX ? b - a + 0.14 : depth, 0.14, alongX ? depth : b - a + 0.14, alongX ? (a + b) / 2 : at, base + 3, alongX ? at : (a + b) / 2);
+  };
+  /** Hazard stripes: up a jamb (n blocks of w x len/n x d), or along the floor in x (n blocks of len/n x d) */
+  const jambStripes = (n: number, len: number, x: number, y: number, z: number, w: number, d: number) => {
+    for (let i = 0; i < n; i++) box(hazard[i % 2], w, len / n, d, x, y - len / 2 + len / (2 * n) + (i * len) / n, z);
+  };
+  const floorStripes = (n: number, len: number, x: number, z: number, d: number) => {
+    for (let i = 0; i < n; i++) {
+      const s = box(hazard[i % 2], len / n, 0.012, d, x - len / 2 + len / (2 * n) + (i * len) / n, 0.08, z);
+      s.rotation.y = 0;
+    }
+  };
+  /** Paint on the ground: text lying flat, reading from the side yaw points away from */
+  const decal = (text: string, color: string, w: number, h: number, x: number, z: number, yaw: number, font = 'bold 92px Arial') => {
+    if (typeof document === 'undefined') return;
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = Math.max(32, Math.round(512 * (h / w)));
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 256, c.height / 2, 490);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    m.rotation.set(-Math.PI / 2, 0, yaw);
+    m.position.set(x, 0.09, z);
+    group.add(m);
+  };
+
+  /**
+   * An armoured truck over a 2.6 x 6.5 x 2.9 m solid box (data/armoredDepot.ts), nose towards +z: a windscreen and
+   * side windows, gun-port slits, wheels, bumpers, lamps, a light bar, the company stripe and name, rear doors.
+   */
+  const truck = (cx: number, cz: number) => {
+    const nose = cz + 3.25;
+    box(glassDark, 2.3, 0.75, 0.04, cx, 2.15, nose + 0.02);
+    box(truckGreen, 2.7, 0.5, 0.25, cx, 0.75, nose + 0.12);
+    box(darkSteel, 2.75, 0.3, 0.2, cx, 0.45, nose + 0.22);
+    for (let i = 0; i < 6; i++) box(darkSteel, 0.06, 0.3, 0.02, cx - 0.5 + i * 0.2, 1.15, nose + 0.02);
+    for (const s of [-1, 1]) {
+      box(glassDark, 0.04, 0.6, 1.1, cx + s * 1.32, 2.15, nose - 0.8);
+      box(headlamp, 0.32, 0.22, 0.04, cx + s * 0.95, 1.2, nose + 0.03);
+      box(amberLamp, 0.14, 0.1, 0.04, cx + s * 1.18, 1.45, nose + 0.03);
+      box(led, 0.2, 0.3, 0.04, cx + s * 1.05, 1.0, cz - 3.27);
+      for (const az of [cz + 2.1, cz - 2.0]) {
+        cyl(rubber, 0.52, 0.34, cx + s * 1.22, 0.52, az, 'x', 18);
+        cyl(steel, 0.24, 0.36, cx + s * 1.24, 0.52, az, 'x', 10);
+        box(black, 0.05, 0.25, 1.3, cx + s * 1.31, 1.12, az);
+      }
+      box(amber, 0.03, 0.22, 6.2, cx + s * 1.315, 1.55, cz);
+      for (const dz of [-1.6, 0.2]) box(black, 0.03, 0.08, 0.3, cx + s * 1.315, 2.1, cz + dz);
+      canvasFace((ctx) => {
+        const h = ctx.canvas.height;
+        ctx.clearRect(0, 0, 512, h);
+        ctx.fillStyle = '#ffc46a';
+        ctx.font = `bold ${Math.round(h * 0.62)}px Arial Black, Arial`;
+        ctx.textAlign = 'center';
+        ctx.fillText('HARBORLINE', 256, h * 0.72, 490);
+      }, 3.4, 0.5, cx + s * 1.32, 2.45, cz - 0.9, s * Math.PI / 2, true);
+    }
+    box(black, 0.04, 2.3, 0.02, cx, 1.55, cz - 3.26);
+    for (const s of [-1, 1]) for (const y of [0.9, 2.2]) box(darkSteel, 0.12, 0.2, 0.05, cx + s * 1.2, y, cz - 3.27);
+    box(darkSteel, 1.8, 0.1, 0.35, cx, 0.45, cz - 3.4);
+    box(black, 1.8, 0.12, 0.25, cx, 2.96, nose - 0.4);
+    for (const s of [-1, 1]) box(amberLamp, 0.3, 0.1, 0.2, cx + s * 0.6, 3.04, nose - 0.4);
+    box(steel, 0.03, 1.1, 0.03, cx + 1, 3.45, cz - 2.5);
+  };
+
+  /* ---------------- outside: the shell ---------------- */
+  // a concrete plinth (broken at the doorways) and a capping all round, the company's amber band at the floor line
+  const PLINTH: [number, number, number, number][] = [
+    [36.4, 0.3, 0, -12.12],
+    [16.3, 0.3, -10.05, 12.12], [16.3, 0.3, 10.05, 12.12],
+    [0.3, 10.3, 18.12, -7.05], [0.3, 10.3, 18.12, 7.05],
+    [0.3, 10.3, -18.12, -7.05], [0.3, 10.3, -18.12, 7.05],
+  ];
+  for (const [w, d, x, z] of PLINTH) box(concrete, w, 0.7, d, x, 0.35, z);
+  for (const [w, d, x, z] of [[36.4, 0.3, 0, -12.12], [36.4, 0.3, 0, 12.12], [0.3, 24.4, -18.12, 0], [0.3, 24.4, 18.12, 0]] as const) {
+    box(concrete, w + 0.3, 0.4, d + 0.3, x, 8.85, z);
+    box(amber, w + 0.04, 0.35, d + 0.04, x, 4.4, z);
+    box(navy, w + 0.04, 0.12, d + 0.04, x, 4.16, z);
+  }
+  // pilasters every 6 m, so the long faces read as a framed shed rather than a box
+  for (const z of [-12.2, 12.2]) for (const x of [-15, -9, -3, 3, 9, 15]) {
+    if (z > 0 && Math.abs(x) < 3.5) continue;
+    box(concrete, 0.5, 8.6, 0.2, x, 4.3, z);
+  }
+  for (const x of [-18.2, 18.2]) for (const z of [-9, 9]) box(concrete, 0.2, 8.6, 0.5, x, 4.3, z);
+  // high clerestory windows along the long faces, the truck bay's tube lights showing through at night
+  for (const z of [-12.06, 12.06]) for (const x of [-12, -6, 0, 6, 12]) {
+    box(warmGlow, 4.4, 0.9, 0.06, x, 6.9, z);
+    box(darkSteel, 4.6, 0.1, 0.12, x, 6.4, z);
+    for (const dx of [-1.1, 0, 1.1]) box(darkSteel, 0.06, 0.9, 0.1, x + dx, 6.9, z);
+  }
+
+  /* ---------------- the front (east): the dispatch lobby ---------------- */
+  // the company board across the top, lit from below; a canopy over the door; the door's steel frame
+  sign('HARBORLINE', 'ARMORED TRANSPORT  ·  CASH IN TRANSIT', 14, 2.4, 18.22, 6.6, 0, Math.PI / 2);
+  for (const z of [-5, 0, 5]) {
+    box(darkSteel, 0.6, 0.08, 0.08, 18.5, 5.25, z);
+    box(amberLamp, 0.2, 0.1, 0.3, 18.75, 5.2, z);
+  }
+  box(navy, 2.2, 0.25, 6, 19.1, 3.45, 0);
+  box(amber, 0.06, 0.25, 6, 20.22, 3.45, 0);
+  for (const z of [-2.9, 2.9]) {
+    const strut = box(darkSteel, 1.6, 0.08, 0.08, 19.1, 3.95, z);
+    strut.rotation.z = -0.5;
+  }
+  frame(darkSteel, false, -1.86, 1.86, 17.86);
+  box(opal, 1.6, 0.03, 0.3, 19.1, 3.31, 0);
+  light(0xfff0d0, 6, 9, 19.6, 3.0, 0);
+  // the lobby's windows either side: thick glass behind steel bars
+  for (const z of [-6.5, 6.5]) {
+    box(lobbyGlass, 0.06, 2.0, 4, 18.04, 1.8, z);
+    box(darkSteel, 0.2, 0.14, 4.3, 18.1, 2.85, z);
+    box(darkSteel, 0.2, 0.14, 4.3, 18.1, 0.75, z);
+    for (let i = 0; i < 9; i++) box(steel, 0.05, 2.0, 0.05, 18.22, 1.8, z - 2 + i * 0.5);
+  }
+  // anti-ram bollards along the forecourt, the walk to the door left clear
+  for (const z of [-9, -7, -5, -3, 3, 5, 7, 9]) {
+    cyl(amber, 0.16, 1.0, 21.5, 0.5, z, 'y', 10);
+    box(black, 0.34, 0.06, 0.34, 21.5, 0.85, z);
+  }
+  decal('ARMORED VEHICLES ONLY', '#e0b429', 6, 0.7, 24.5, -7, -Math.PI / 2, 'bold 54px Arial');
+
+  /* ---------------- the loading dock (south, onto the yard) ---------------- */
+  // the roll-up door rolled up into its drum, hazard-striped jambs, rubber bumpers, a dock lamp and the DOCK board
+  box(darkSteel, 4.4, 0.7, 0.7, 0, 3.45, 12.45);
+  for (let i = 0; i < 4; i++) box(steel, 3.8, 0.08, 0.04, 0, 3.0 - i * 0.1, 12.2);
+  for (const x of [-2.05, 2.05]) {
+    box(darkSteel, 0.3, 3.1, 0.4, x, 1.55, 12.25);
+    jambStripes(8, 2.8, x, 1.5, 12.47, 0.3, 0.04);
+    box(rubber, 0.5, 0.9, 0.35, x + Math.sign(x) * 0.6, 0.85, 12.35);
+  }
+  box(amberLamp, 0.5, 0.18, 0.25, 0, 3.95, 12.42);
+  light(0xffe0b0, 5, 9, 0, 3.6, 13.2);
+  sign('DOCK 1', 'ARMORED VEHICLES ONLY  ·  ENGINE OFF', 4.6, 1.1, 0, 5.4, 12.22, 0);
+  floorStripes(10, 5, 0, 12.6, 0.5);
+  // the company's name painted big across the yard face, either side of the dock
+  for (const x of [-10.5, 10.5]) {
+    canvasFace((ctx) => {
+      const h = ctx.canvas.height;
+      ctx.clearRect(0, 0, 512, h);
+      ctx.fillStyle = '#1e2c44';
+      ctx.font = `bold ${Math.round(h * 0.7)}px Arial Black, Arial`;
+      ctx.textAlign = 'center';
+      ctx.fillText(x < 0 ? 'HARBORLINE' : 'ARMORED', 256, h * 0.78, 500);
+    }, 10, 1.4, x, 2.4, 12.34, 0, true);
+  }
+  // the van spot in front of the dock: a painted box and stencil
+  for (const x of [-1.9, 1.9]) box(hazard[0], 0.14, 0.012, 9, x, 0.08, 21);
+  box(hazard[0], 3.94, 0.012, 0.14, 0, 0.08, 25.5);
+  decal('LOADING', '#e0b429', 3.2, 0.8, 0, 18, Math.PI);
+
+  /* ---------------- the yard: fence, gate, guard tower, trucks ---------------- */
+  // chain-link panels on the fence lines, posts every ~2.3 m, two strands of barbed wire along the top
+  for (const [x0, z0, x1, z1] of [[-22, 37.5, -3.5, 37.5], [3.5, 37.5, 22, 37.5], [-22, 12, -22, 37.5], [22, 12, 22, 37.5],
+    [-22, 12, -18.2, 12], [18.2, 12, 22, 12]] as const) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const alongX = z0 === z1;
+    box(mesh, alongX ? len : 0.03, 2.0, alongX ? 0.03 : len, (x0 + x1) / 2, 1.1, (z0 + z1) / 2);
+    const n = Math.max(1, Math.round(len / 2.3));
+    for (let i = 0; i <= n; i++) box(steel, 0.08, 2.75, 0.08, x0 + ((x1 - x0) * i) / n, 1.375, z0 + ((z1 - z0) * i) / n);
+    for (const dy of [2.35, 2.55, 2.72]) box(darkSteel, alongX ? len : 0.02, 0.02, alongX ? 0.02 : len, (x0 + x1) / 2, dy, (z0 + z1) / 2);
+    box(steel, alongX ? len : 0.05, 0.05, alongX ? 0.05 : len, (x0 + x1) / 2, 2.12, (z0 + z1) / 2);
+  }
+  // the gate: heavy posts with beacons, a lit board across the top, the sliding gate run back along the fence
+  for (const x of [-3.6, 3.6]) {
+    box(darkSteel, 0.35, 4.8, 0.35, x, 2.4, 37.5);
+    box(beacon, 0.22, 0.22, 0.22, x, 4.95, 37.5);
+  }
+  box(darkSteel, 7.5, 0.3, 0.3, 0, 4.6, 37.5);
+  sign('HARBORLINE', 'DEPOT GATE  ·  STOP  ·  SHOW PASS', 5.6, 1.0, 0, 3.9, 37.62, 0);
+  sign('HARBORLINE', 'DEPOT GATE  ·  DRIVE SLOW', 5.6, 1.0, 0, 3.9, 37.38, Math.PI);
+  box(steel, 7, 0.1, 0.1, 7.3, 2.1, 37.85);
+  box(steel, 7, 0.1, 0.1, 7.3, 0.25, 37.85);
+  box(mesh, 7, 1.85, 0.03, 7.3, 1.17, 37.85);
+  for (let i = 0; i <= 5; i++) {
+    box(steel, 0.08, 1.95, 0.08, 3.8 + i * 1.4, 1.17, 37.85);
+    cyl(rubber, 0.12, 0.08, 3.8 + i * 1.4, 0.12, 37.85, 'z', 10);
+  }
+  box(hazard[0], 7, 0.14, 0.04, 7.3, 1.17, 37.88);
+  floorStripes(12, 7, 0, 36.8, 0.4);
+  decal('STOP', '#f1efe8', 2.4, 0.8, 0, 35.6, Math.PI, 'bold 110px Arial');
+  // the guard tower: a cabin with windows on its deck, a roof, a searchlight, braces and a ladder
+  const TX = 18.5;
+  const TZ = 31.5;
+  for (const [x, z] of [[16.8, 29.8], [20.2, 29.8], [16.8, 33.2], [20.2, 33.2]] as const) {
+    const brace = box(steel, 0.06, 4.2, 0.06, x + (x < TX ? 0.8 : -0.8), 1.9, z);
+    brace.rotation.z = x < TX ? 0.4 : -0.4;
+  }
+  for (const [w, d, x, z] of [[4, 0.1, TX, 29.55], [4, 0.1, TX, 33.45], [0.1, 3.9, 16.55, TZ], [0.1, 3.9, 20.45, TZ]] as const) {
+    box(navy, w, 0.9, d, x, 4.45, z);
+    box(glassDark, w > d ? w - 0.3 : d + 0.02, 0.85, w > d ? d + 0.02 : d - 0.3, x, 5.33, z);
+  }
+  for (const [x, z] of [[16.6, 29.6], [20.4, 29.6], [16.6, 33.4], [20.4, 33.4]] as const) box(darkSteel, 0.12, 2.1, 0.12, x, 5.05, z);
+  box(navy, 4.6, 0.2, 4.6, TX, 6.2, TZ);
+  box(amber, 4.62, 0.12, 4.62, TX, 6.06, TZ);
+  const searchlight = new THREE.Group();
+  searchlight.position.set(TX - 1.4, 6.6, TZ + 1.6);
+  searchlight.rotation.y = Math.PI * 0.85;
+  searchlight.rotation.x = 0.25;
+  const can = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.6, 14), darkSteel);
+  can.rotation.x = Math.PI / 2;
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.26, 14), headlamp);
+  lens.position.z = 0.31;
+  searchlight.add(can, lens);
+  group.add(searchlight);
+  box(darkSteel, 0.1, 0.35, 0.1, TX - 1.4, 6.4, TZ + 1.6);
+  for (const dz of [-0.25, 0.25]) box(steel, 0.05, 4.1, 0.05, 20.6, 2.05, TZ + dz);
+  for (let i = 0; i < 12; i++) box(steel, 0.05, 0.04, 0.55, 20.6, 0.3 + i * 0.33, TZ);
+  light(0xfff0d0, 4, 8, TX, 5.6, TZ);
+  // the yard trucks, painted bays round them, wheel chocks
+  truck(-13, 23);
+  truck(-8, 23);
+  for (const x of [-15.5, -10.5, -5.5]) box(white, 0.12, 0.012, 8, x, 0.08, 23);
+  decal('BAY 2', '#f1efe8', 2, 0.6, -13, 28.2, Math.PI);
+  decal('BAY 3', '#f1efe8', 2, 0.6, -8, 28.2, Math.PI);
+  for (const x of [-13, -8]) for (const s of [-1, 1]) box(hazard[0], 0.25, 0.18, 0.3, x + s * 1.22, 0.09, 25.75);
+  // the dumpster by the dock: a lid, ribs and wheels
+  box(std(0x2d5a76, 0.6, 0.2), 3.3, 0.1, 1.7, 8, 1.56, 13.2);
+  for (const x of [6.8, 8, 9.2]) box(std(0x2d5a76, 0.6, 0.2), 0.1, 1.3, 1.65, x, 0.8, 13.2);
+  for (const x of [6.7, 9.3]) for (const z of [12.6, 13.8]) box(black, 0.2, 0.16, 0.16, x, 0.08, z);
+  // wall packs along the yard face, and the tower's floodlight on the trucks
+  for (const x of [-12, 9]) {
+    box(darkSteel, 0.7, 0.4, 0.35, x, 5.6, 12.3);
+    box(tubeGlow, 0.5, 0.06, 0.2, x, 5.38, 12.38);
+    light(0xf4f8ff, 9, 15, x, 5.2, 13.2);
+  }
+  light(0xfff0d0, 8, 16, -10.5, 6, 27);
+  // a pole lamp over the yard
+  box(darkSteel, 0.2, 7, 0.2, -20.8, 3.5, 30);
+  box(darkSteel, 1.6, 0.12, 0.12, -20.1, 6.95, 30);
+  box(tubeGlow, 0.9, 0.12, 0.4, -19.6, 6.85, 30);
+  light(0xf4f8ff, 8, 16, -19.6, 6.4, 30);
+
+  /* ---------------- the side door (west): the staff entrance off the alley ---------------- */
+  frame(darkSteel, false, -1.86, 1.86, -17.86);
+  for (const z of [-1.86, 1.86]) jambStripes(8, 2.8, -18.12, 1.5, z, 0.04, 0.14);
+  reader(-18.25, 1.4, -2.4, -1, 0);
+  placard('STAFF ENTRANCE', 'KEYCARD ONLY  ·  NO TAILGATING', 3, -18.24, 3.7, 0, -Math.PI / 2);
+  box(darkSteel, 0.5, 0.1, 1.2, -18.45, 3.25, 0);
+  box(amberLamp, 0.3, 0.08, 0.5, -18.6, 3.17, 0);
+  light(0xffe0b0, 3, 7, -19, 3, 0);
+
+  /* ---------------- the fire stair (north) and the roof ---------------- */
+  for (const [x, top] of [[4.2, 4.25], [-14.3, 8.65]] as const) box(steel, 0.18, top, 0.18, x, top / 2, -12.4);
+  for (const [y, x] of [[1.6, -3], [3.9, 2], [6.2, -6], [8.3, -10]] as const) box(steel, 8, 0.14, 0.14, x, y, -16.75);
+  placard('FIRE STAIR', 'ROOF ACCESS  ·  KEEP CLEAR', 2.6, -16, 2.4, -12.24, Math.PI, '#20282a');
+  light(0xffe0b0, 3, 7, 2.5, 6.4, -17);
+  // the hatch over the security room: a hazard kerb, a raised lid, a beacon and a sign
+  const HX = 14;
+  const HZ = -8;
+  for (const [w, d, x, z] of [[2.7, 0.2, HX, HZ - 1.35], [2.7, 0.2, HX, HZ + 1.35], [0.2, 2.7, HX - 1.35, HZ], [0.2, 2.7, HX + 1.35, HZ]] as const) {
+    for (let i = 0; i < 6; i++) box(hazard[i % 2], w > d ? w / 6 : d, 0.6, w > d ? d : d / 6, w > d ? x - w / 2 + w / 12 + (i * w) / 6 : x, 9.3, w > d ? z : z - d / 2 + d / 12 + (i * d) / 6);
+  }
+  const lid = box(steel, 2.4, 2.3, 0.1, HX, 10.75, HZ - 1.5);
+  lid.rotation.x = 0.25;
+  box(black, 2.3, 0.02, 2.3, HX, 8.66, HZ);
+  box(beacon, 0.3, 0.3, 0.3, HX + 1.6, 9.6, HZ - 2);
+  for (const dx of [-1, 1]) box(steel, 0.1, 1.6, 0.1, HX + dx, 9.8, HZ + 1.6);
+  sign('ROOF HATCH', 'SECURITY BELOW  ·  ALARMED', 2.6, 1.0, HX, 10.9, HZ + 1.62, 0);
+  // the dispatch radio mast: a lattice tower with a red beacon on top
+  const MX = -14;
+  const MZ = 8;
+  for (const [dx, dz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]] as const) box(steel, 0.06, 7, 0.06, MX + dx, 12.5, MZ + dz);
+  for (let i = 0; i < 10; i++) {
+    const y = 9.3 + i * 0.7;
+    for (const s of [-0.3, 0.3]) {
+      box(steel, 0.6, 0.04, 0.04, MX, y, MZ + s);
+      box(steel, 0.04, 0.04, 0.6, MX + s, y, MZ);
+    }
+  }
+  box(steel, 0.05, 2, 0.05, MX, 17, MZ);
+  box(beacon, 0.25, 0.25, 0.25, MX, 18.1, MZ);
+  box(darkSteel, 1.2, 0.6, 0.12, MX, 15.2, MZ - 0.35);
+  // the plant units: fan tops and grilles
+  for (const [x, z] of [[0, -2], [-8, 6]] as const) {
+    cyl(black, 0.7, 0.08, x, 10.45, z, 'y', 20);
+    for (let i = 0; i < 6; i++) box(steel, 2.4, 0.05, 0.05, x, 9.6 + i * 0.13, z + 1.02);
+  }
+
+  /* ---------------- inside: the dispatch lobby ---------------- */
+  box(std(0xb8b2a2, 0.85), 5.6, 0.02, 23.2, 15, 0.06, 0);
+  for (let i = 0; i < 8; i++) box(std(0x9a9484, 0.85), 5.6, 0.025, 0.04, 15, 0.065, -10.5 + i * 3);
+  // the dispatch window: bullet-resistant glass over the counter, a steel deal tray, a speaker grille
+  box(bulkGlass, 0.06, 1.8, 6, 12.05, 2.1, 0);
+  box(darkSteel, 0.3, 0.16, 6.2, 12, 3.06, 0);
+  for (const z of [-3, -1, 1, 3]) box(darkSteel, 0.12, 1.9, 0.1, 12.05, 2.1, z);
+  box(steel, 0.8, 0.08, 0.6, 12.4, 1.12, 0);
+  box(black, 0.04, 0.2, 0.3, 12.22, 1.6, -0.9);
+  sign('DISPATCH', 'PICKUPS  ·  DROPS  ·  ROUTE SHEETS', 5, 1.0, 12.2, 3.65, 0, Math.PI / 2);
+  // behind the window: the dispatcher's radio set and a route board
+  box(black, 0.6, 0.35, 0.5, 10, 0.98, 3);
+  box(std(0x2a3a2a, 0.5), 0.5, 0.25, 0.02, 10.3, 1.0, 2.73);
+  box(white, 0.04, 1.6, 2.6, 11.83, 2.0, 7);
+  for (let i = 0; i < 6; i++) box(std([0xd9475f, 0x2f6fb4, 0xe3a72d][i % 3], 0.8), 0.02, 0.14, 0.4 + (i % 3) * 0.3, 11.8, 2.5 - i * 0.2, 6.6 + (i % 2) * 0.4);
+  // the waiting side: chairs along the wall, a route map, the planter's shrub
+  for (let i = 0; i < 3; i++) {
+    box(std(0x6b5a48, 0.7), 0.6, 0.08, 0.55, 16.9, 0.48, -6.5 + i * 0.8);
+    box(std(0x6b5a48, 0.7), 0.08, 0.6, 0.55, 17.25, 0.8, -6.5 + i * 0.8);
+  }
+  canvasFace((ctx) => {
+    const h = ctx.canvas.height;
+    ctx.fillStyle = '#e8e2cc';
+    ctx.fillRect(0, 0, 512, h);
+    ctx.strokeStyle = '#2f6fb4';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(30, h * 0.8);
+    ctx.lineTo(160, h * 0.45);
+    ctx.lineTo(300, h * 0.55);
+    ctx.lineTo(470, h * 0.2);
+    ctx.stroke();
+    ctx.fillStyle = '#d99a2b';
+    for (const [x, y] of [[30, 0.8], [160, 0.45], [300, 0.55], [470, 0.2]] as const) ctx.fillRect(x - 12, h * y - 12, 24, 24);
+    ctx.fillStyle = '#1e2c44';
+    ctx.font = 'bold 34px Arial';
+    ctx.fillText('HARBORLINE ROUTES', 24, 40);
+  }, 3, 1.6, 17.6, 2.2, 3.5, -Math.PI / 2);
+  const shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), std(0x3f7a4a, 0.9));
+  shrub.position.set(16.6, 1.25, -10.6);
+  group.add(shrub);
+  for (const z of [-4, 4]) box(opal, 1.6, 0.03, 0.2, 15, 4.2, z);
+  light(0xfff6e0, 6, 9, 15, 3.6, 0);
+  // the keycard door from the lobby into the truck bay
+  frame(darkSteel, false, -10.3, -7.9, 12, 0, 0.4);
+  reader(12.22, 1.4, -7.45, 1, 0);
+  placard('STAFF ONLY', 'KEYCARD  ·  TRUCK BAY', 2.2, 12.22, 3.45, -5.2, Math.PI / 2);
+
+  /* ---------------- the truck bay ---------------- */
+  // sealed concrete floor with painted lanes, a hazard edge round the stair foot, the company's amber dado
+  box(std(0x6c6e68, 0.8), 18.6, 0.02, 23.2, 2.5, 0.06, 0);
+  for (const x of [-1.9, 1.9]) box(hazard[0], 0.14, 0.012, 11, x, 0.08, 6);
+  for (const x of [1.4, 4.6]) box(white, 0.12, 0.012, 8, x, 0.08, -2);
+  decal('BAY 1', '#e0b429', 2.2, 0.7, 3, 2.5, Math.PI);
+  floorStripes(8, 3, -4.5, -10.2, 2.6);
+  box(amber, 18.6, 0.3, 0.03, 2.5, 1.0, -11.62);
+  for (const [x0, x1] of [[-6.8, -1.95], [1.95, 11.8]] as const) box(amber, x1 - x0, 0.3, 0.03, (x0 + x1) / 2, 1.0, 11.62);
+  truck(3, -2);
+  // the bay stair: steel stringers
+  const stairLen = Math.hypot(12, UPPER_Y);
+  for (const dz of [-1.28, 1.28]) {
+    const stringer = box(darkSteel, stairLen, 0.4, 0.12, 3, UPPER_Y / 2, -10.2 + dz);
+    stringer.rotation.z = Math.atan2(UPPER_Y, 12);
+  }
+  // cash cages: mesh walls round the cage boxes, bagged cash and coin showing through
+  const cage = (cx: number, cz: number, w: number, d: number) => {
+    for (const s of [-1, 1]) {
+      box(mesh, w + 0.06, 2.2, 0.03, cx, 1.1, cz + s * (d / 2 + 0.03));
+      box(mesh, 0.03, 2.2, d + 0.06, cx + s * (w / 2 + 0.03), 1.1, cz);
+    }
+    for (const [x, z] of [[cx - w / 2, cz - d / 2], [cx + w / 2, cz - d / 2], [cx - w / 2, cz + d / 2], [cx + w / 2, cz + d / 2]]) box(steel, 0.08, 2.3, 0.08, x, 1.15, z);
+    box(steel, w + 0.1, 0.06, d + 0.1, cx, 2.22, cz);
+    canvasFace((ctx) => {
+      const h = ctx.canvas.height;
+      ctx.fillStyle = '#4b5052';
+      ctx.fillRect(0, 0, 512, h);
+      for (let i = 0; i < 9; i++) {
+        ctx.fillStyle = i % 3 === 0 ? '#8a7a5a' : '#b9ad8a';
+        ctx.beginPath();
+        ctx.ellipse(50 + (i % 5) * 103, h * (i < 5 ? 0.78 : 0.45), 46, 40, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(200,205,208,0.55)';
+      ctx.lineWidth = 3;
+      for (let x = 0; x < 512; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+      for (let y = 0; y < h; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke(); }
+    }, Math.max(w, d), 2.2, cx + (w > d ? 0 : -w / 2 - 0.01), 1.1, cz + (w > d ? -d / 2 - 0.01 : 0), w > d ? Math.PI : -Math.PI / 2);
+  };
+  cage(8.5, 5, 1.2, 3);
+  cage(-4.5, 7.5, 3, 1.2);
+  placard('CAGE A', 'SEALED BAGS ONLY', 1.8, 9.14, 2.6, 5, Math.PI / 2);
+  // a pallet of strongboxes, the bench's bag scale
+  box(std(0x9a7a52, 0.9), 1.6, 0.14, 1.2, 5, 1.17, 8.5);
+  for (let i = 0; i < 4; i++) box(darkSteel, 0.6, 0.4, 0.45, 4.6 + (i % 2) * 0.75, 1.44, 8.25 + Math.floor(i / 2) * 0.55);
+  box(steel, 0.5, 0.1, 0.5, -1.4, 0.96, 1.5);
+  box(canvasBag, 0.45, 0.35, 0.35, -0.4, 1.08, 1.5);
+  // the bay's lights: tube fittings in rows, a red beacon by the dock
+  for (const x of [-3, 3, 9]) for (const z of [-6, 1, 7]) {
+    box(darkSteel, 0.24, 0.08, 2.4, x, 8.4, z);
+    box(tubeGlow, 0.14, 0.04, 2.2, x, 8.34, z);
+  }
+  for (const [x, z] of [[-1, -3], [6, 4]] as const) light(0xf4f8ff, 14, 16, x, 7.6, z);
+  box(beacon, 0.3, 0.3, 0.3, 2.6, 3.4, 11.45);
+  placard('LOAD BAY', 'NO UNAUTHORIZED PERSONNEL', 3, 0, 3.75, 11.58, Math.PI, '#20282a');
+  // the staff keycard door from the bay into the corridor
+  frame(darkSteel, false, -1.2, 1.2, -7, 0, 0.45);
+  reader(-6.73, 1.4, 1.6, 1, 0);
+  placard('VAULT CORRIDOR', 'KEYCARD  ·  TWO-PERSON RULE', 2.8, -6.8, 3.45, -3.2, Math.PI / 2);
+
+  /* ---------------- the staff corridor, the counting room and the vault ---------------- */
+  box(std(0x8a8c88, 0.8), 10.7, 0.02, 3.7, -12.3, 0.06, 0);
+  box(opal, 3, 0.03, 0.2, -12, 4.2, 0);
+  light(0xf4f8ff, 4, 7, -12, 3.6, 0);
+  // the counting room: money counters and banded cash on the bench, bags by the cart, a plate over the door
+  box(navy, 10.7, 0.02, 9.6, -12.3, 0.06, -6.8);
+  for (const dx of [-1.6, 0, 1.6]) {
+    box(black, 0.55, 0.3, 0.45, -12.5 + dx, 1.15, -10.8);
+    box(readerGlow, 0.25, 0.06, 0.02, -12.5 + dx, 1.22, -10.57);
+  }
+  for (let i = 0; i < 10; i++) box(cash, 0.3, 0.12, 0.16, -15.7 + (i % 2) * 0.4, 0.96 + Math.floor(i / 2) * 0.12, -7.4 + (i % 3) * 0.4);
+  for (let i = 0; i < 4; i++) box(canvasBag, 0.45, 0.4, 0.4, -9.5 + (i % 2) * 0.5, 1.3, -7 + Math.floor(i / 2) * 0.45);
+  frame(darkSteel, true, -12.2, -9.8, -2, 0, 0.4);
+  placard('COUNT ROOM', 'CAMERAS RECORDING', 2.2, -11, 3.45, -1.78, 0, '#20282a');
+  box(opal, 2.4, 0.03, 0.2, -12.5, 4.2, -7);
+  light(0xf4f8ff, 6, 8, -12.5, 3.6, -7);
+  // the vault: a square blast door a foot thick, swung open into the vault on its hinge, its wheel and bolts on
+  // show; a heavy frame round the opening, hazard paint, the VAULT plate
+  const VA = -14;
+  const VB = -11.6;
+  for (const x of [VA - 0.15, VB + 0.15]) box(darkSteel, 0.3, 3.3, 0.6, x, 1.65, 2);
+  box(darkSteel, VB - VA + 0.6, 0.35, 0.6, (VA + VB) / 2, 3.3, 2);
+  for (let i = 0; i < 8; i++) box(hazard[i % 2], 0.04, 0.4, 0.3, VA - 0.32, 0.2 + i * 0.4, 1.75);
+  const hinge = new THREE.Group();
+  hinge.position.set(VB - 0.05, 0, 2.3);
+  hinge.rotation.y = 1.35;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.9, 0.4), steel);
+  slab.position.set(-1.2, 1.5, 0.2);
+  const wheelV = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 8, 20), amber);
+  wheelV.position.set(-1.2, 1.5, -0.04);
+  hinge.add(slab, wheelV);
+  for (let i = 0; i < 3; i++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.05, 0.05), amber);
+    spoke.position.set(-1.2, 1.5, -0.04);
+    spoke.rotation.z = (i * Math.PI) / 3;
+    hinge.add(spoke);
+  }
+  for (let i = 0; i < 5; i++) {
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.35, 8), steel);
+    bolt.rotation.z = Math.PI / 2;
+    bolt.position.set(-2.5, 0.5 + i * 0.5, 0.2);
+    hinge.add(bolt);
+  }
+  group.add(hinge);
+  placard('VAULT', 'TIME LOCK  ·  AUTHORIZED ONLY', 2.6, -9.3, 3.2, 1.72, Math.PI, '#20282a');
+  // inside: steel shelving of sealed cash bags and coin sacks facing the aisle, a cart of cash cassettes
+  box(std(0x585c5e, 0.7), 10.7, 0.02, 9.4, -12.3, 0.06, 7);
+  for (const [lx, face] of [[-16, 1], [-9.6, -1]] as const) {
+    for (let row = 0; row < 4; row++) {
+      box(steel, 0.1, 0.05, 5, lx + face * 0.52, 0.35 + row * 0.6, 7);
+      for (let i = 0; i < 5; i++) {
+        const bag = box(row % 2 ? coinBag : canvasBag, 0.4, 0.34, 0.55, lx + face * 0.66, 0.55 + row * 0.6, 5.0 + i * 1.0);
+        bag.rotation.y = (i % 2) * 0.2;
+        box(white, 0.02, 0.1, 0.18, lx + face * 0.87, 0.6 + row * 0.6, 5.0 + i * 1.0);
+      }
+    }
+  }
+  for (let i = 0; i < 6; i++) box(darkSteel, 0.4, 0.3, 0.25, -13.2 + (i % 3) * 0.42, 1.15 + Math.floor(i / 3) * 0.3, 10.3);
+  box(opal, 2.4, 0.03, 0.2, -12.8, 4.2, 7);
+  light(0xf4f8ff, 7, 9, -12.8, 3.6, 7);
+
+  /* ---------------- upstairs: the security room, the supervisor, the crew floor ---------------- */
+  // the monitor wall over the console: nine feeds in three rows
+  const feeds = ['LOBBY', 'BAY DOOR', 'CORRIDOR', 'VAULT DOOR', 'VAULT', 'DOCK', 'GATE', 'SIDE DOOR', 'FRONT'];
+  for (let n = 0; n < 9; n++) {
+    const z = -9.6 + (n % 3) * 1.1;
+    const y = 5.8 + Math.floor(n / 3) * 0.72;
+    box(black, 0.2, 0.64, 1.0, 17.4, y, z);
+    canvasFace((ctx) => {
+      const h = ctx.canvas.height;
+      ctx.fillStyle = '#0d1a14';
+      ctx.fillRect(0, 0, 512, h);
+      ctx.fillStyle = '#2d4a3a';
+      ctx.fillRect(40, h * 0.55, 432, h * 0.45);
+      ctx.fillStyle = '#4b7a60';
+      if (n === 4) for (let k = 0; k < 4; k++) ctx.fillRect(60, h * 0.25 + k * h * 0.17, 160, h * 0.1);
+      else if (n === 5 || n === 6) { ctx.fillRect(120, h * 0.35, 120, h * 0.5); ctx.fillRect(280, h * 0.45, 140, h * 0.4); }
+      else { ctx.fillRect(190, h * 0.2, 130, h * 0.7); ctx.fillStyle = '#9cffc2'; ctx.fillRect(330, h * 0.5, 14, 22); }
+      ctx.fillStyle = '#9cffc2';
+      ctx.font = 'bold 40px monospace';
+      ctx.fillText(`CAM ${n + 1} ${feeds[n]}`, 16, 52);
+    }, 0.9, 0.55, 17.29, y, z, -Math.PI / 2);
+  }
+  for (let i = 0; i < 3; i++) box(std(0x2a2a2a, 0.5), 0.4, 0.04, 0.6, 16.1, 5.42, -9.2 + i * 1.2);
+  box(std(0x3a3a3a, 0.5), 0.3, 0.12, 0.2, 15.3, 5.36, -2.2);
+  box(white, 0.08, 0.12, 0.08, 14.5, 5.36, -2.1);
+  // the operator's chair
+  box(black, 0.6, 0.12, 0.6, 15.3, 5.05, -7.4);
+  box(black, 0.12, 0.7, 0.6, 14.95, 5.45, -7.4);
+  box(steel, 0.08, 0.5, 0.08, 15.3, 4.75, -7.4);
+  // the hatch ladder down from the roof, a tube light, the SECURITY plate on the keycard door
+  for (const dx of [-0.4, 0.4]) box(steel, 0.06, 4.4, 0.06, HX + dx, 6.7, HZ - 1.2);
+  for (let i = 0; i < 8; i++) box(steel, 0.8, 0.05, 0.05, HX, 4.9 + i * 0.5, HZ - 1.2);
+  box(opal, 0.2, 0.03, 1.5, 15.5, 8.2, -4);
+  light(0xf4f8ff, 6, 8, 15.5, 7.6, -4);
+  frame(darkSteel, false, -6.4, -4, 12.5, UPPER_Y, 0.4);
+  reader(12.32, 5.9, -3.5, -1, 0);
+  placard('SECURITY', 'AUTHORIZED STAFF ONLY', 2.2, 12.3, 7.75, -5.2, -Math.PI / 2, '#20282a');
+  // the supervisor's office: a desk lamp, filing cabinets, a wall clock
+  box(amberLamp, 0.25, 0.3, 0.25, 15.8, 5.5, 6);
+  for (let i = 0; i < 2; i++) box(std(0x7d8a8c, 0.6, 0.3), 0.6, 1.3, 0.7, 17.2, 5.15, 9 + i * 0.75);
+  cyl(white, 0.3, 0.05, 17.6, 7, 4, 'x', 20);
+  light(0xffe8c0, 4, 8, 15, 7.4, 6);
+  // the crew floor: locker doors and a bench, the break table's mugs, a notice board
+  for (let i = 0; i < 8; i++) {
+    box(std(0x5d6a5a, 0.6, 0.2), 0.04, 1.9, 0.7, -16.68, 5.5, -7.65 + i * 0.75);
+    box(steel, 0.02, 0.12, 0.04, -16.66, 5.6, -7.45 + i * 0.75);
+  }
+  box(std(0x6b5a48, 0.7), 0.5, 0.45, 3, -15.6, 4.73, -5);
+  for (const dx of [-0.6, 0, 0.6]) box(white, 0.1, 0.12, 0.1, -12 + dx, 5.36, 5);
+  box(std(0xb08a5a, 0.9), 2.2, 1.2, 0.04, -12, 6.3, 11.6);
+  for (let i = 0; i < 5; i++) box(white, 0.35, 0.45, 0.01, -12.8 + i * 0.4, 6.35, 11.57);
+  box(opal, 1.6, 0.03, 0.2, -12, 8.2, -2);
+  light(0xfff0d0, 6, 9, -12, 7.6, 0);
+
+  /* ---------------- cameras (data/armoredDepot.ts camera_* nodes) ---------------- */
+  const camWhite = std(0xece8df, 0.45);
+  for (const [x, y, z, yaw] of [[17.3, 3.4, -11.3, -0.75], [11.6, 3.2, -11.3, -0.25], [-17.3, 3.2, -1.6, 0.5],
+    [-12.8, 3.4, 1.6, 1], [-17.3, 3.2, 11.3, 0.75], [2.6, 3.6, 12.4, 0], [-3.9, 2.6, 37.3, 1], [-18.4, 3.4, -2.6, -0.5],
+    [18.4, 3.6, -2.6, 0.5]] as const) {
+    box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
+    const cam = new THREE.Group();
+    cam.position.set(x, y, z);
+    cam.rotation.y = yaw * Math.PI;
+    cam.rotation.x = -0.35;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.8), camWhite);
+    const camLens = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.06), std(0x111111, 0.2));
+    camLens.position.z = 0.42;
+    const tally = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), led);
+    tally.position.set(0.12, 0.12, 0.3);
+    cam.add(body, camLens, tally);
+    group.add(cam);
+  }
+}
+
+const UPPER_Y = 4.5;
