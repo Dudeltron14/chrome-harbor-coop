@@ -21,6 +21,7 @@ import { parseWords } from '../commands';
  * Options: --size 1280x720  --do "<harness cmd>" (repeatable, runs before ui/scene captures)
  *          --view <target>:<angle> (scene, repeatable)  --hour <0-24> (pin lighting clock)  --hide-hud  --out <dir>  --headed
  *          --browser chromium|msedge|chrome
+ *          --query <k=v> (repeatable: extra game URL query, e.g. sessions=3 for a returning player's HUD)
  */
 
 const ROOT = process.cwd();
@@ -53,18 +54,21 @@ interface Args {
   headed: boolean;
   browser?: string;
   hour?: number;
+  /** Extra URL query for the game page, e.g. sessions=3 (repeatable) */
+  query: string[];
   size: { width: number; height: number };
   out: string;
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { mode: argv[0] ?? 'help', targets: [], doCmds: [], views: [], hideHud: false, headed: false, size: { width: 1280, height: 720 }, out: resolve(ROOT, 'agent-captures') };
+  const a: Args = { mode: argv[0] ?? 'help', targets: [], doCmds: [], views: [], hideHud: false, query: [], headed: false, size: { width: 1280, height: 720 }, out: resolve(ROOT, 'agent-captures') };
   for (let i = 1; i < argv.length; i++) {
     const w = argv[i];
     if (w === '--do') a.doCmds.push(argv[++i]);
     else if (w === '--view') a.views.push(argv[++i]);
     else if (w === '--hide-hud') a.hideHud = true;
     else if (w === '--hour') a.hour = Number(argv[++i]);
+    else if (w === '--query') a.query.push(argv[++i]);
     else if (w === '--headed') a.headed = true;
     else if (w === '--browser') a.browser = argv[++i];
     else if (w === '--out') a.out = resolve(argv[++i]);
@@ -110,7 +114,7 @@ function collectErrors(page: Page): string[] {
 }
 
 async function openGame(page: Page, base: string, args: Args): Promise<unknown[]> {
-  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}${args.hour !== undefined ? `&hour=${args.hour}` : ''}`);
+  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}${args.hour !== undefined ? `&hour=${args.hour}` : ''}${args.query.map((q) => `&${q}`).join('')}`);
   await page.waitForFunction(() => Boolean(window.__HARBOR_HEAT_DEBUG__), null, { timeout: 60_000 });
   const results: unknown[] = [];
   for (const line of args.doCmds) {

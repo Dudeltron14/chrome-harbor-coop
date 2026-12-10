@@ -150,3 +150,26 @@ export function buildPropMeshes(instances: readonly PropInstance[], materials: R
     },
   };
 }
+
+/** What the renderer needs to know about a prop's knocked state (the sim's PropBody fits) */
+export interface PropFallState {
+  id: string;
+  knockedUntil: number;
+  /** the loose prop as a rigid body: centre of mass, orientation (which includes its yaw), box half height */
+  rigid: { pos: { x: number; y: number; z: number }; q: { w: number; x: number; y: number; z: number }; half: { y: number }; asleep: boolean } | null;
+}
+
+const _q = new THREE.Quaternion();
+const _off = new THREE.Matrix4();
+
+/** A prop's world matrix: standing where it was placed, or wherever its rigid body has flown, tumbled and landed */
+export function propPose(p: PropInstance, s: PropFallState | undefined, out: THREE.Matrix4): void {
+  if (!s?.rigid) {
+    out.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z);
+    return;
+  }
+  const r = s.rigid;
+  // the mesh's origin is its base centre; the body's is the centre of the box
+  out.makeRotationFromQuaternion(_q.set(r.q.x, r.q.y, r.q.z, r.q.w)).setPosition(r.pos.x, r.pos.y, r.pos.z);
+  out.multiply(_off.makeTranslation(0, -r.half.y, 0));
+}

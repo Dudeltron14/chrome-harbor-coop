@@ -133,7 +133,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   // 4. Camera Rig & Diegetic HUD
   const cameraRig = new CameraRig((container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight));
   const postFx = createPostFx(renderer, scene, cameraRig.camera);
-  cameraRig.setCollisionWorld(createCameraCollisionWorld(sim.city, sim.staticColliders, () => sim.vehicles, () => sim.career.blockedBridgeIds));
+  cameraRig.setCollisionWorld(createCameraCollisionWorld(sim.city, [...sim.staticColliders, ...sim.props.cameraBoxes], () => sim.vehicles, () => sim.career.blockedBridgeIds));
   const hud = new GameHUD(
     container,
     sim.city,
@@ -495,6 +495,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
     // Sync 3D Modular Hideout Racks inside Bay 1
     cityScene.updateRacks(snap.career.racks);
+    cityScene.updateProps(sim.props.bodies);
 
     for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
 
