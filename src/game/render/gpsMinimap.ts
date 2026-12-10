@@ -1,6 +1,7 @@
 import { isInsideRoad } from '../data/streetLamps';
 import { sampleHeightfield } from '../data/terrain';
 import type { CityConfig, RoadGraphNode, Vec3 } from '../data/types';
+import { querySupportSurface } from '../sim/math';
 import { resolveCityPlacementVec3 } from '../data/sites';
 import { querySupportSurface } from '../sim/math';
 import { findConnectedRoadPath, findNearestRoadNode } from '../sim/pathfinding';

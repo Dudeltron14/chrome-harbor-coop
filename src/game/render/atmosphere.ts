@@ -530,6 +530,7 @@ class AtmospherePass extends Pass {
         density: fogDensityU,
       },
       vertexShader: FS_VERT,
+      defines: { HDR_MAX: '64.0' },
       fragmentShader: `
         varying vec2 vUv;
         uniform sampler2D tColor, tDepth;
@@ -540,8 +541,16 @@ class AtmospherePass extends Pass {
           vec4 v = invProj * vec4(uv*2.-1., d*2.-1., 1.); v /= v.w;
           return (camWorld * v).xyz;
         }
+        // One NaN/Inf pixel in this half-float buffer (a highlight past the half-float range, a degenerate
+        // normal) is smeared by the bloom mip chain into large black blocks for that frame: the black flash
+        // players reported (#30). Scrub it here, before bloom. clamp() drops NaN on most GPUs; isnan/isinf
+        // catch the rest.
+        vec3 finite(vec3 c){
+          if (any(isnan(c)) || any(isinf(c))) return vec3(0.0);
+          return clamp(c, vec3(0.0), vec3(HDR_MAX));
+        }
         void main(){
-          vec3 col = texture2D(tColor, vUv).rgb;
+          vec3 col = finite(texture2D(tColor, vUv).rgb);
           float d = texture2D(tDepth, vUv).x;
           if (d >= 0.99999) { gl_FragColor = vec4(col, 1.0); return; }
           vec3 P = worldAt(vUv, d);
@@ -557,7 +566,7 @@ class AtmospherePass extends Pass {
           float scatter = pow(max(dot(rd, normalize(sunDir)), 0.0), 8.0) * sunUp;
           vec3 fogC = fogCol + sunCol * scatter * 0.55;
           col = mix(col, fogC, f);
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(finite(col), 1.0);
         }`,
     });
     this.quad = new FullScreenQuad(this.mat);
