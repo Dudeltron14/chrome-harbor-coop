@@ -246,11 +246,11 @@ export function dressJewelryExchange(group: THREE.Group): void {
   // the fire escape hangs on one steel frame bolted to the east wall: outer columns, girts and cross braces
   for (const z of [-7.8, 2.5, 11.2]) box(steel, 0.2, 8.15, 0.2, 22.05, 8.15 / 2, z);
   for (const y of [4.1, 8.1]) box(steel, 0.14, 0.2, 19.2, 22.05, y, 1.7);
-  for (const [z0, z1, y0, y1] of [[-7.8, 2.5, 0.3, 4.1], [2.5, 11.2, 0.3, 4.1], [-7.8, 2.5, 4.1, 8.1], [2.5, 11.2, 4.1, 8.1]] as const) {
-    const len = Math.hypot(z1 - z0, y1 - y0);
-    const ang = Math.atan2(y1 - y0, z1 - z0);
-    const brace = box(steel, 0.08, 0.1, len, 22.08, (y0 + y1) / 2, (z0 + z1) / 2);
-    brace.rotation.x = -ang;
+  // short knee braces where the girts meet the columns: a rigid frame without bracing across the whole face
+  for (const z of [-7.8, 2.5, 11.2]) for (const y of [4.1, 8.1]) for (const dir of [-1, 1]) {
+    if ((z === -7.8 && dir < 0) || (z === 11.2 && dir > 0)) continue;
+    const knee = box(steel, 0.08, 0.1, 1.6, 22.06, y - 0.55, z + dir * 0.55);
+    knee.rotation.x = dir * Math.PI / 4;
   }
   for (const [y, z] of [[4.1, -7.8], [8.1, 11.2], [8.1, -7.8], [4.1, 11.2]] as const) {
     box(steel, 0.5, 0.5, 0.06, 14.16, y, z);
