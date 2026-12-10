@@ -46,7 +46,7 @@ export interface PropAsset {
 }
 
 export const PROP_ASSETS: Record<PropAssetId, PropAsset> = {
-  street_lamp: { label: 'Sodium street lamp', collider: { w: 0.3, d: 0.3, h: 7.2 }, knockable: true, mass: 120, anchored: 0.55 },
+  street_lamp: { label: 'Sodium street lamp', collider: { w: 0.3, d: 0.3, h: 7.2 }, knockable: true, mass: 120, anchored: 0.35 },
   hydrant: { label: 'Fire hydrant', collider: { w: 0.45, d: 0.35, h: 0.75 }, knockable: true, mass: 90, anchored: 0.35 },
   news_boxes: { label: 'News boxes', collider: { w: 1.1, d: 0.45, h: 0.95 }, knockable: true, mass: 40, variantWidth: [1.1, 1.65] },
   phone_booth: { label: 'Phone booth', collider: { w: 0.95, d: 0.95, h: 2.4 }, knockable: false },

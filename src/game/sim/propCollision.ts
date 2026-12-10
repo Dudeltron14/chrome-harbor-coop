@@ -19,6 +19,7 @@ export const VEHICLE_KG = 1300;
 const BOUNCE = 1.3;
 const BUMPER_Y = 0.55;
 const STRIKE_COOLDOWN = 0.3; // s between strikes on the same piece of debris
+const DEFLECT = 0.45; // sideways share of a strike, away from the car's centreline
 export const RESPAWN_SEC = 90;
 /** Rigid props big enough for the chase camera to keep its lens out of (thin bollards are left out) */
 const CAMERA_ASSETS: ReadonlySet<PropAssetId> = new Set(['phone_booth', 'planter', 'dumpster', 'pallet_stack']);
@@ -119,13 +120,26 @@ export class PropField {
           const nx = v.vel.x / speed;
           const nz = v.vel.z / speed;
           const reach = (Math.abs(nx) * (box.maxX - box.minX) + Math.abs(nz) * (box.maxZ - box.minZ)) / 2;
-          hitPoint = { x: (box.minX + box.maxX) / 2 - nx * reach, y: Math.min(box.maxY, v.pos.y + BUMPER_Y), z: (box.minZ + box.maxZ) / 2 - nz * reach };
+          // a bolted post is held at its foot while the bumper bends it over, so it folds forward around its
+          // base (pushed above its middle); a loose prop is struck at bumper height
+          const tall = b.rigid.half.y > 0.8 && (PROP_ASSETS[b.asset].anchored ?? 1) < 1;
+          const y = tall ? b.rigid.pos.y + b.rigid.half.y * 0.35 : Math.min(box.maxY, v.pos.y + BUMPER_Y);
+          hitPoint = { x: (box.minX + box.maxX) / 2 - nx * reach, y, z: (box.minZ + box.maxZ) / 2 - nz * reach };
         }
         b.knockedUntil = now + RESPAWN_SEC;
         b.rigid.awakeFor = 0;
-        // breaking a prop loose: bumper bounce, less what goes into shearing a bolted one off; debris: a shove
-        const transfer = knocked.includes(b.id) ? BOUNCE * (PROP_ASSETS[b.asset].anchored ?? 1) : 1;
-        const J = strike(b.rigid, v.vel, hitPoint, transfer);
+        // bumper bounce, less what goes into shearing a bolted prop off when it first breaks loose
+        const transfer = BOUNCE * (knocked.includes(b.id) ? (PROP_ASSETS[b.asset].anchored ?? 1) : 1);
+        // a bumper glances things off to the side they were hit on, so nothing rides along in front of the car
+        const rx = Math.cos(v.yaw);
+        const rz = -Math.sin(v.yaw);
+        const lateral = (b.rigid.pos.x - v.pos.x) * rx + (b.rigid.pos.z - v.pos.z) * rz;
+        const sideSign = Math.abs(lateral) > 0.05 ? Math.sign(lateral) : b.id.length % 2 ? 1 : -1;
+        const push = { x: v.vel.x + rx * sideSign * speed * DEFLECT, y: 0, z: v.vel.z + rz * sideSign * speed * DEFLECT };
+        // through the middle of the prop along the push (an offset across it would spin a thin pole like a top)
+        const pl = Math.hypot(push.x, push.z);
+        hitPoint = { x: b.rigid.pos.x - (push.x / pl) * 0.05, y: hitPoint.y, z: b.rigid.pos.z - (push.z / pl) * 0.05 };
+        const J = strike(b.rigid, push, hitPoint, transfer);
         b.rigid.lastStruck = now;
         v.vel.x -= J.x / v.mass;
         v.vel.z -= J.z / v.mass;
