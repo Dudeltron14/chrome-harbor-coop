@@ -3,7 +3,9 @@ import { stepAgentOnFoot } from '../sim/agentPhysics';
 import { stepVehiclePhysics } from '../sim/vehiclePhysics';
 import { buildSolidColliders, querySupportSurface } from '../sim/math';
 import { CameraRig } from '../render/cameraRig';
-import { PROP_ASSETS, propColliderBox } from '../data/propLibrary';
+import { PROP_ASSETS, propColliderBox, type PropAssetId, type PropInstance } from '../data/propLibrary';
+import { RESPAWN_SEC } from '../sim/propCollision';
+import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import { streetLayout } from '../data/streetLayout';
 import { PROP_PARTS } from '../render/propMeshes';
 import { createCameraCollisionWorld, sightBlockedByCity } from '../render/cameraCollision';
@@ -43,6 +45,21 @@ function expect(cond: unknown, msg: string): asserts cond {
 function arrived(h: AgentHarness, target: string, opts: Parameters<AgentHarness['goto']>[1] = {}): void {
   const r = h.goto(target, { timeoutSec: 150, ...opts });
   expect(r.status === 'arrived', `goto ${target} -> ${r.status} (${r.distanceRemaining}m left${r.note ? `, ${r.note}` : ''})`);
+}
+
+/** A placed prop of this asset on the kerb of a north-south road, and the x direction from it toward the road */
+function kerbProp(h: AgentHarness, asset: PropAssetId): { prop: PropInstance; dir: number } {
+  for (const prop of streetLayout(h.sim.city).props) {
+    if (prop.asset !== asset) continue;
+    const road = h.sim.city.roads.find((r) => r.orientation === 'ns' && Math.abs(prop.x - r.x) > r.width / 2 && Math.abs(prop.x - r.x) < r.width / 2 + 3.5 && Math.abs(prop.z - r.z) < r.depth / 2 - 10);
+    if (!road) continue;
+    const dir = Math.sign(road.x - prop.x);
+    // a clear run-up: nothing else solid in the 8 m of road and sidewalk in front of the prop
+    const blocked = [...h.sim.staticColliders, ...h.sim.props.solid()].some((b) => b.id !== prop.id && b.maxZ > prop.z - 3 && b.minZ < prop.z + 3 && b.maxX > Math.min(prop.x, prop.x + dir * 8) && b.minX < Math.max(prop.x, prop.x + dir * 8));
+    // and no traffic about (a passing patrol car would knock it over mid-test)
+    if (!blocked && !h.sim.vehicles.some((c) => c.driverId !== h.sim.getLocalAgent().id && Math.hypot(c.pos.x - prop.x, c.pos.z - prop.z) < 30)) return { prop, dir };
+  }
+  throw new Error(`no ${asset} with a clear run-up on a north-south kerb`);
 }
 
 const nearestItem = (o: Obs, kind: string) => o.nearby.items.find((i) => i.kind === kind);
@@ -1468,6 +1485,62 @@ const scenarios: Scenario[] = [
         const blocking = props.find((p) => p.asset !== 'street_lamp' && PROP_ASSETS[p.asset].collider && Math.hypot(p.x - d.x, p.z - d.z) < d.r);
         expect(!blocking, `${blocking?.id} (${blocking?.asset}) stands in front of the door of ${d.buildingId}`);
       }
+    },
+  },
+  {
+    name: 'prop collision: a moving car knocks a street lamp flat and keeps most of its speed; the lamp stands back up later',
+    run: (h) => {
+      const { prop, dir } = kerbProp(h, 'street_lamp');
+      const body = h.sim.props.bodies.find((b) => b.id === prop.id)!;
+      const v = h.sim.getLocalVehicle()!;
+      v.pos = { x: prop.x + dir * 7, y: 0, z: prop.z };
+      v.yaw = Math.atan2(-dir, 0);
+      v.vel = { x: -dir * 12, y: 0, z: 0 };
+      let before = 12;
+      let after = 0;
+      for (let t = 0; t < 60 && !body.knockedUntil; t++) {
+        before = Math.hypot(v.vel.x, v.vel.z);
+        h.wait(1 / 60);
+        after = Math.hypot(v.vel.x, v.vel.z);
+      }
+      expect(body.knockedUntil > 0, `the car should knock ${prop.id} over`);
+      expect(after >= before * 0.88, `knocking a lamp should cost little speed (${before.toFixed(1)} -> ${after.toFixed(1)} m/s)`);
+      expect(!h.sim.props.solid().includes(body.box), 'a knocked-over lamp should not block anything');
+      const away = h.sim.city.spawns[0];
+      h.cheatTeleport(away.x, away.z, away.baseY);
+      h.wait(RESPAWN_SEC + 1);
+      expect(body.knockedUntil === 0 && h.sim.props.solid().includes(body.box), 'the lamp should stand back up once its time is up');
+    },
+  },
+  {
+    name: 'prop collision: a phone booth stops a car (rigid props are never knocked over)',
+    run: (h) => {
+      const { prop, dir } = kerbProp(h, 'phone_booth');
+      const body = h.sim.props.bodies.find((b) => b.id === prop.id)!;
+      const v = h.sim.getLocalVehicle()!;
+      const spec = VEHICLE_ARCHETYPES[v.archetype];
+      v.pos = { x: prop.x + dir * 6, y: 0, z: prop.z };
+      v.yaw = Math.atan2(-dir, 0);
+      v.vel = { x: -dir * 5, y: 0, z: 0 };
+      h.hold({ throttle: 0.4 }, 3);
+      const gap = Math.abs(v.pos.x - prop.x) - (spec.length / 2 + (body.box.maxX - body.box.minX) / 2);
+      expect(body.knockedUntil === 0, 'a phone booth should never be knocked over');
+      expect(gap > -0.1, `the car should stop at the booth, not drive into it (overlap ${(-gap).toFixed(2)} m)`);
+    },
+  },
+  {
+    name: 'prop collision: a bench blocks the player on foot',
+    run: (h) => {
+      h.press('enter_exit');
+      const { prop, dir } = kerbProp(h, 'bench');
+      const body = h.sim.props.bodies.find((b) => b.id === prop.id)!;
+      // walk along the sidewalk (out of the traffic) into the end of the bench
+      h.cheatTeleport(prop.x, body.box.minZ - 3, prop.y);
+      const me = h.sim.getLocalAgent();
+      me.yaw = 0;
+      h.hold({ throttle: 1 }, 2);
+      const into = me.pos.z - body.box.minZ;
+      expect(into < 0, `the player should stop at the bench, not walk through it (${into.toFixed(2)} m in)`);
     },
   },
 ];

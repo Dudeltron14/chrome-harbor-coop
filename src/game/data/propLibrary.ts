@@ -51,9 +51,9 @@ export const PROP_ASSETS: Record<PropAssetId, PropAsset> = {
   planter: { label: 'Concrete planter', collider: { w: 1.2, d: 1.2, h: 1.3 }, knockable: false },
   litter: { label: 'Litter', collider: null, knockable: false },
   dumpster: { label: 'Dumpster', collider: { w: 1.95, d: 1.15, h: 1.25 }, knockable: false },
-  pallet_stack: { label: 'Pallet stack', collider: { w: 1.2, d: 1.0, h: 1.05 }, knockable: false },
+  pallet_stack: { label: 'Pallet stack', collider: { w: 1.2, d: 1.0, h: 1.05 }, knockable: true },
   drum_row: { label: 'Oil drums', collider: { w: 1.85, d: 0.6, h: 0.9 }, knockable: true },
-  bollard_pair: { label: 'Steel bollards', collider: { w: 1.66, d: 0.26, h: 1.0 }, knockable: false },
+  bollard_pair: { label: 'Steel bollards', collider: { w: 1.66, d: 0.26, h: 1.0 }, knockable: true },
 };
 
 /** One placed prop. `id` is stable for every player and load (the layout is deterministic). */
