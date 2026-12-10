@@ -31,6 +31,7 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     aiFleetSmuggling: false,
     heat: 0,
     exposure: 0,
+    exposureRaisedToday: false,
     heatClearTimer: 0,
     bustedTimer: 0,
     blockedBridgeIds: [],
@@ -112,6 +113,22 @@ export function payImpoundFee(state: CareerEconomyState, car: { id: string; labe
   state.impoundedVehicleIds = state.impoundedVehicleIds.filter((id) => id !== car.id);
   saveCareerToStorage(state);
   return { ok: true, msg: `Paid the $${IMPOUND_FEE.toLocaleString()} impound fee (${from}). ${car.label} is released: it's in the lot beside the precinct.` };
+}
+
+/** Exposure (#45): how much the police can tie crimes to you personally. Capped, so a bad day is recoverable. */
+export const EXPOSURE_MAX = 10;
+
+/** An unmasked crime: Exposure rises by its heat, and won't drop at the next day rollover. */
+export function raiseExposure(state: CareerEconomyState, amount: number): void {
+  state.exposure = Math.min(EXPOSURE_MAX, state.exposure + amount);
+  state.exposureRaisedToday = true;
+}
+
+/** Legit work or a quiet day lowers Exposure. Returns how much it actually dropped. */
+export function lowerExposure(state: CareerEconomyState, amount: number): number {
+  const before = state.exposure;
+  state.exposure = Math.max(0, state.exposure - amount);
+  return before - state.exposure;
 }
 
 export const BANK_WITHDRAWAL = 1000;
@@ -294,6 +311,12 @@ export function advanceWorkDay(
 ): void {
   // each front's daily laundering cap starts over
   state.launderedTodayByFront = {};
+
+  // A day without an unmasked crime: the police lose the trail a little (#45)
+  if (!state.exposureRaisedToday && lowerExposure(state, 1) > 0) {
+    pushEvent(`A quiet day: Exposure down to ${state.exposure}/${EXPOSURE_MAX}`, 'info');
+  }
+  state.exposureRaisedToday = false;
 
   // Pay owned Chrome Alley Front passive Clean daily revenue
   let frontIncome = 0;

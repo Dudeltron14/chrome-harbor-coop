@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { createItem } from '../sim/itemSystem';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
-import { BUST_FINE_PER_HEAT, buyFrontBusiness, IMPOUND_FEE, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
+import { BUST_FINE_PER_HEAT, buyFrontBusiness, EXPOSURE_MAX, IMPOUND_FEE, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -187,6 +187,7 @@ const scenarios: Scenario[] = [
       arrived(h, vanId, { radius: 3 });
       h.press('enter_exit');
       expect(h.observe().vehicle?.id === vanId, 'did not get into the van');
+      h.sim.career.exposure = 3; // the police have something on you (#45)
       h.menu('accept_freight');
       let o = h.observe();
       expect(o.job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(o.job)}`);
@@ -213,6 +214,7 @@ const scenarios: Scenario[] = [
       expect(h.sim.career.cleanCash > before, 'no freight payout');
       expect(h.sim.career.bankCash === 0, 'a job pays into the Wallet, not the Bank');
       expect(h.sim.career.activeFreightJob === null, 'job should be complete');
+      expect(h.sim.career.exposure === 2, `legit work should lower Exposure by 1: ${h.sim.career.exposure}`);
     },
   },
   {
@@ -437,6 +439,30 @@ const scenarios: Scenario[] = [
       h.sim.addCrimeHeat(1, 'Rammed a police cruiser!');
       expect(c.heat === before && c.exposure === 2, `a masked 1-heat crime should add nothing: heat ${before}->${c.heat}, exposure ${c.exposure}`);
       expect(h.observe().events.at(-1)?.includes('no heat'), `and say so: ${h.observe().events.at(-1)}`);
+    },
+  },
+  {
+    name: 'exposure (#45): unmasked crimes raise it up to a cap; it only drops after a day with none',
+    run: (h) => {
+      const exp = () => h.sim.career.exposure; // a getter, so TypeScript doesn't narrow it between steps
+      expect(exp() === 0 && !h.sim.getLocalAgent().masked, 'a new career starts unexposed and unmasked');
+      h.sim.addCrimeHeat(3, 'Test alarm!');
+      expect(exp() === 3, `an unmasked 3-heat crime should give 3 Exposure: ${exp()}`);
+      for (let i = 0; i < 5; i++) h.sim.addCrimeHeat(3, 'Test alarm!');
+      expect(exp() === EXPOSURE_MAX, `Exposure is capped at ${EXPOSURE_MAX}: ${exp()}`);
+
+      // the day you committed a crime doesn't count as quiet
+      h.menu('end_day');
+      expect(exp() === EXPOSURE_MAX, `no drop after a day with an unmasked crime: ${exp()}`);
+      // a quiet day: down by 1, and the player is told
+      h.menu('end_day');
+      expect(exp() === EXPOSURE_MAX - 1, `a quiet day should lower Exposure by 1: ${exp()}`);
+      expect(h.observe().events.some((e) => e.includes('Exposure down to 9/10')), 'the quiet-day drop should be announced');
+      // masked crimes don't spoil a quiet day
+      h.press('toggle_mask');
+      h.sim.addCrimeHeat(2, 'Test alarm!');
+      h.menu('end_day');
+      expect(exp() === EXPOSURE_MAX - 2, `a masked crime shouldn't stop the daily drop: ${exp()}`);
     },
   },
   {
