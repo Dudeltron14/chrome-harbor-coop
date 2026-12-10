@@ -258,11 +258,13 @@ export function stepVehiclePhysics(
     targetPitch = -slopeAngle * facingDot;
   } else if (!v.grounded) {
     // nose follows the flight path, plus the player's W/S tilt
-    targetPitch = clamp(Math.atan2(-v.vel.y, Math.max(6, horizSpeed)) * 0.7 + v.airTilt, -0.6, 0.8);
+    targetPitch = clamp(Math.atan2(-v.vel.y, Math.max(6, horizSpeed)) * 0.85 + v.airTilt, -0.6, 0.8);
   } else {
     targetPitch = -effThrottle * 0.038;
   }
-  v.pitch = lerp(v.pitch, targetPitch, clamp(dt * 9, 0, 1));
+  // In the air the body has rotational inertia: it leaves a ramp still nose-up at the ramp's angle and only slowly
+  // rotates through the arc to nose-down for the landing, rather than snapping level at take-off (#135).
+  v.pitch = lerp(v.pitch, targetPitch, clamp(dt * (v.grounded ? 9 : 1.7), 0, 1));
 
   // Heavier 1980s suspension roll on sedans/vans/trucks
   const rollWeight = v.archetype === 'van' || v.archetype === 'truck' ? 0.14 : 0.1;

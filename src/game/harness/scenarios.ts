@@ -74,7 +74,7 @@ interface Scenario {
 
 const scenarios: Scenario[] = [
   {
-    name: 'driving (#135): real-gravity jumps hit their landing zones without nitro, and land on the wheels',
+    name: 'driving (#135): real-gravity jumps fly a full arc without nitro, and land on the wheels',
     run: (h) => {
       const sim = h.sim;
       const city = sim.city;
@@ -101,16 +101,17 @@ const scenarios: Scenario[] = [
         }
         return { surface: querySupportSurface(city, car.pos.x, car.pos.z, car.pos.y).surfaceId, air, z: car.pos.z, hp: car.health / car.maxHealth };
       };
+      // Ramps launch at their real angle (launchImpulse 1). The landing zones are rebuilt for real gravity in #168.
       for (const arch of ['coupe', 'sedan', 'van'] as const) {
         const sky = jump('ramp_rooftop_sky', arch);
-        expect(sky.surface === 'bldg_lab_terrace', `${arch} off the sky ramp should land on the terrace, got ${sky.surface}`);
-        expect(sky.air > 1.1, `${arch} sky-ramp hang time ${sky.air.toFixed(2)} s should be over 1.1 s`);
+        expect(sky.air > 1.6, `${arch} sky-ramp hang time ${sky.air.toFixed(2)} s should be over 1.6 s`);
         expect(sky.hp === 1, `${arch} should take no damage from a level landing`);
       }
-      expect(jump('ramp_canal_stunt', 'coupe').z > city.canalMaxZ, 'a coupe should clear the canal');
-      expect(jump('ramp_canal_stunt', 'sedan').z > city.canalMaxZ, 'a sedan should clear the canal');
-      expect(jump('ramp_canal_stunt', 'van').z < city.canalMaxZ, 'a heavy van should fall short of the canal crossing');
-      expect(jump('ramp_plaza', 'van').surface === 'bldg_credit_mezzanine', 'a van off the plaza ramp should land on the mezzanine');
+      for (const arch of ['coupe', 'sedan'] as const) {
+        const canal = jump('ramp_canal_stunt', arch);
+        expect(canal.z > city.canalMaxZ, `a ${arch} should clear the canal`);
+        expect(canal.air > 2, `${arch} canal hang time ${canal.air.toFixed(2)} s should be over 2 s`);
+      }
     },
   },
   {

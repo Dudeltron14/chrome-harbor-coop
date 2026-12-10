@@ -425,7 +425,7 @@ async function jumps(d: Driver): Promise<string[]> {
       await d.wait(0.4);
       await d.caption(`${label} (${view})`);
       d.rec(true);
-      for (let t = 0; t < takeOff + 2.6; t += d.slice) {
+      for (let t = 0; t < takeOff + 3.6; t += d.slice) {
         const res = await d.run({ cmd: 'hold', input: { throttle: t < takeOff ? 1 : 0 }, seconds: d.slice });
         const p = res.obs?.player.pos;
         if (view === 'side' && p) await d.freeCam(sideCam(p, p.y + 0.6));
