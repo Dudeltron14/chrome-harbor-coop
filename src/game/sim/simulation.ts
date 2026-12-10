@@ -538,7 +538,19 @@ export class GameSimulation {
   private runHideoutRaid(): void {
     this.career.hideoutRaidAtSec = null;
     const home = resolveCityPlacementVec3(this.city, 'hideout');
-    const near = (p: { x: number; z: number }) => Math.hypot(p.x - home.x, p.z - home.z) <= HIDEOUT_RAID_RADIUS;
+    const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+    const bays = this.city.garageBays;
+    const homeBay = bays.reduce<(typeof bays)[number] | undefined>(
+      (closest, bay) => !closest || distance(home, bay) < distance(home, closest) ? bay : closest,
+      undefined,
+    );
+    const inRaidArea = (pos: { x: number; z: number }) => {
+      if (distance(pos, home) > HIDEOUT_RAID_RADIUS) return false;
+      if (!homeBay) return true;
+      // The radius can overlap the next bay. Leave shared boundaries out of the raid.
+      const distanceToHomeBay = distance(pos, homeBay);
+      return !bays.some((bay) => bay !== homeBay && distance(pos, bay) <= distanceToHomeBay);
+    };
     const local = this.getLocalAgent();
     const took: ItemKind[] = [];
     const seize = (item: ItemEntity | undefined) => {
@@ -549,9 +561,9 @@ export class GameSimulation {
       took.push(item.kind);
       return true;
     };
-    for (const item of this.items) if (!item.holderId && !item.inVehicleTrunkId && near(item.pos)) seize(item);
+    for (const item of this.items) if (!item.holderId && !item.inVehicleTrunkId && inRaidArea(item.pos)) seize(item);
     for (const v of this.vehicles) {
-      if (v.ownerId !== local.id || v.driverId || !near(v.pos)) continue;
+      if (v.ownerId !== local.id || v.driverId || !inRaidArea(v.pos)) continue;
       v.trunkSlots = v.trunkSlots.filter((id) => !seize(this.items.find((i) => i.id === id)));
     }
     const cash = stashInTheOpen(this.career);

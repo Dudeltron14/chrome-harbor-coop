@@ -636,6 +636,17 @@ const scenarios: Scenario[] = [
       boot.holderId = null;
       boot.inVehicleTrunkId = sedan.id;
       sedan.trunkSlots.push(boot.id);
+      const [homeBay, nextBay] = sim.city.garageBays;
+      const neighborId = h.cheatGiveItem('cyber_stash');
+      const neighbor = sim.items.find((i) => i.id === neighborId)!;
+      me().slots[me().slots.indexOf(neighbor.id)] = null;
+      neighbor.holderId = null;
+      // Just across the bay boundary while still within the raid radius.
+      neighbor.pos = {
+        ...floor.pos,
+        x: homeBay.x + (nextBay.x - homeBay.x) * 0.55,
+        z: homeBay.z + (nextBay.z - homeBay.z) * 0.55,
+      };
       c().hideoutDirtyCash = 12000;
 
       // the raid lands when the day clock gets there
@@ -644,6 +655,7 @@ const scenarios: Scenario[] = [
       const msg = events();
       expect(c().hideoutRaidAtSec === null && msg.includes('HIDEOUT RAIDED'), `the raid should land: ${msg}`);
       expect(floor.consumed && boot.consumed && !sedan.trunkSlots.includes(boot.id), 'the floor crate and the duffel in the parked car should be seized');
+      expect(!neighbor.consumed, 'the neighboring bay floor crate should survive the raid');
       expect(c().hiddenItems.length === 1 && c().hideoutDirtyCash === 10000, `hidden storage is untouched: ${c().hiddenItems.length} items, stash $${c().hideoutDirtyCash}`);
       expect(me().slots.some((id) => sim.items.find((i) => i.id === id)?.kind === 'sidearm'), 'what you carry is not part of a hideout raid');
       expect(msg.includes('$2,000 dirty') && msg.includes('Gold Duffel') && msg.includes('Hidden storage untouched'), `the raid message lists the losses: ${msg}`);
