@@ -104,9 +104,10 @@ const props: PropDef[] = [
   solid('rail_stair_landing', 'railing', -21.75, 9.9, 6.5, 0.15, 1.1, 0x4b5153, UPPER),
   solid('rail_stair_walk', 'railing', -21, -8.5, 8, 0.15, 1.1, 0x4b5153, H),
   solid('yard_dumpster', 'dumpster', -2, -12.7, 3.2, 1.6, 1.5, 0x3d6f8f),
-  // the service yard's chain-link fence: north and west sides, open to the east where vans drive in
+  // the service yard's chain-link fence on three sides, with the gate (lx -3..3) in the north fence where vans drive in
   solid('yard_fence_n', 'railing', -12.5, -25, 19, 0.12, 2.2, 0x8a9396),
   solid('yard_fence_w', 'railing', -22, -18, 0.12, 14, 2.2, 0x8a9396),
+  solid('yard_fence_e', 'railing', 3, -18.15, 0.12, 13.5, 2.2, 0x8a9396),
 ];
 
 const deck = (id: string, label: string, lx0: number, lx1: number, lz0: number, lz1: number, topY: number,
@@ -150,9 +151,12 @@ const pillars: PillarDef[] = [
 // Routes from the road, walked step by step by the spatial validator: every entry and the carry-out route.
 const frontIn = [p3(23, 1)];
 const sideIn = [p3(22, 16), p3(SIDE_DOOR_X, 16)];
-const yardIn = [p3(SERVICE_DOOR_X, -18)];
+/** Into the yard through its gate */
+const GATE = p3(0, -28);
+const IN_GATE = p3(0, -22);
+const yardIn = [GATE, IN_GATE, p3(SERVICE_DOOR_X, -18)];
 const roofPath = [
-  p3(-20, -14), p3(-20, -6.1), p3(-20, 6.1, UPPER), p3(-20, 7.5, UPPER), p3(-23.5, 7.5, UPPER),
+  GATE, IN_GATE, p3(-20, -16), p3(-20, -14), p3(-20, -6.1), p3(-20, 6.1, UPPER), p3(-20, 7.5, UPPER), p3(-23.5, 7.5, UPPER),
   p3(-23.5, 6.1, UPPER), p3(-23.5, -6.1, H), p3(-22, -7, H), p3(-16, -7, H), p3(-9.75, -6.3, H),
 ];
 const node = (lx: number, lz: number, yaw: number, baseY = 0, approach?: SiteNode['approach']): SiteNode =>
@@ -164,7 +168,7 @@ const site: Site = {
     side_entry: node(SIDE_DOOR_X, 11, Math.PI, 0, { roadNodeId: FRONT_ROAD, via: sideIn }),
     back_entry: node(SERVICE_DOOR_X, -11, 0, 0, { roadNodeId: YARD_ROAD, via: yardIn }),
     roof_entry: node(-9.75, -6.3, Math.PI, H, { roadNodeId: YARD_ROAD, via: roofPath }),
-    getaway: node(-6, -18, Math.PI / 2, 0, { roadNodeId: YARD_ROAD, via: [p3(-6, -24)] }),
+    getaway: node(-6, -18, Math.PI / 2, 0, { roadNodeId: YARD_ROAD, via: [GATE, IN_GATE] }),
     counter: node(-5.4, -2.5, -Math.PI / 2),
     breach: node(-14.5, 1, Math.PI),
     vault: node(-12, 5, 0, 0, { roadNodeId: YARD_ROAD, via: [...yardIn, p3(SERVICE_DOOR_X, -9), p3(SERVICE_DOOR_X, 3)] }),
