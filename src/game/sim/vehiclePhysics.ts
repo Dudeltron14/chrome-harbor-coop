@@ -129,7 +129,8 @@ export function stepVehiclePhysics(
   } else {
     // Modest air control (#135): A/D turns a little, W/S tips the nose down/up. The car still lands on its wheels.
     v.yaw -= v.steerAngle * 0.55 * dt;
-    v.airTilt = clamp(v.airTilt + effThrottle * 1.1 * dt, -0.45, 0.6);
+    // gentle and capped, so simply holding W through a jump only dips the nose a little
+    v.airTilt = clamp(v.airTilt + effThrottle * 0.7 * dt, -0.35, 0.4);
     v.vel.x *= Math.max(0, 1 - dt * 0.06);
     v.vel.z *= Math.max(0, 1 - dt * 0.06);
   }
@@ -359,15 +360,19 @@ export function recoverVehicle(v: VehicleState): void {
  */
 function landVehicle(v: VehicleState, relVy: number): void {
   const hit = Math.max(0, -relVy);
-  v.airTilt = 0;
-  if (hit < 1.2) return;
+  if (hit < 1.2) {
+    v.airTilt = 0;
+    return;
+  }
   v.suspensionVel = Math.max(v.suspensionVel, Math.min(4.2, hit * 0.38));
   const scrub = 1 - Math.min(0.12, hit * 0.008);
   v.vel.x *= scrub;
   v.vel.z *= scrub;
-  if (hit > 11 && v.pitch > 0.42) {
-    v.health = Math.max(0, v.health - (hit - 9) * 4);
+  // only a very hard landing with the nose deliberately tipped down hurts
+  if (hit > 13 && v.airTilt > 0.3) {
+    v.health = Math.max(0, v.health - (hit - 11) * 4);
     v.impactFlash = 1.0;
     if (v.health <= 0) v.disabled = true;
   }
+  v.airTilt = 0;
 }
