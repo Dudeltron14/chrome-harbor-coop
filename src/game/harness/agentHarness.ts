@@ -564,6 +564,10 @@ export class AgentHarness {
         const kx = sx * cx;
         const kz = sz * cz;
         if (Math.hypot(kx - px, kz - pz) < 0.6 || segHits(px, pz, kx, kz, ex, ez)) continue;
+        // never detour via a corner that is inside a wall (a car parked against a building)
+        const cwx = ob.x + rx * kx + fx * kz;
+        const cwz = ob.z + rz * kx + fz * kz;
+        if (this.sim.staticColliders.some((w) => w.maxY - w.minY > 0.5 && w.minY < pos.y + 1.5 && w.maxY > pos.y + 0.3 && cwx > w.minX - 0.4 && cwx < w.maxX + 0.4 && cwz > w.minZ - 0.4 && cwz < w.maxZ + 0.4)) continue;
         const len = Math.hypot(kx - px, kz - pz) + Math.hypot(wx - kx, wz - kz) + (segHits(kx, kz, wx, wz, ex, ez) ? 4 : 0);
         if (len < pickLen) {
           pickLen = len;

@@ -440,7 +440,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
     // Sync 3D Modular Hideout Racks inside Bay 1
     cityScene.updateRacks(snap.career.racks);
-    cityScene.updateProps(sim.props.bodies, sim.elapsedSec);
+    cityScene.updateProps(sim.props.bodies);
 
     for (const b of cityScene.secretBeacons) b.scale.setScalar(1 + Math.sin(sim.elapsedSec * 3.5) * 0.08);
 

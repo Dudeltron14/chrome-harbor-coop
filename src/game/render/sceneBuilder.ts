@@ -23,7 +23,7 @@ export interface BuiltCityScene {
   rackGroup: THREE.Group;
   updateRacks: (racks: HideoutRackState[]) => void;
   /** Draw knocked-over street props lying where they fell (and standing again once they respawn) */
-  updateProps: (bodies: readonly PropFallState[], now: number) => void;
+  updateProps: (bodies: readonly PropFallState[]) => void;
 }
 
 function flatMat(color: number, roughness = 0.82, metalness = 0.08): THREE.MeshStandardMaterial {
@@ -917,21 +917,21 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
 
   const dressing = buildStreetDressing(city);
   root.add(dressing.group); // sidewalks, street furniture, entrances, lots, dock clutter (#33)
-  // Knocked-over props (#prop library): pose the ones whose state changed, and the ones still falling
+  // Knocked props (prop library): redraw the ones flying or sliding, and the ones that just landed or stood back up
   const layoutProps = new Map(streetLayout(city).props.map((p) => [p.id, p]));
-  const shown = new Map<string, number>(); // id -> knockedAt last drawn (0 = standing)
+  const shown = new Map<string, 'standing' | 'moving' | 'resting'>();
   const pose = new THREE.Matrix4();
-  const updateProps = (bodies: readonly PropFallState[], now: number) => {
+  const updateProps = (bodies: readonly PropFallState[]) => {
     for (const b of bodies) {
-      const was = shown.get(b.id) ?? 0;
-      const knockedAt = b.knockedUntil ? b.knockedAt : 0;
-      if (knockedAt === was && (!knockedAt || now - knockedAt > 1)) continue;
+      const state = !b.rigid ? 'standing' : b.rigid.asleep ? 'resting' : 'moving';
+      const was = shown.get(b.id) ?? 'standing';
+      if (state === was && state !== 'moving') continue;
       const p = layoutProps.get(b.id);
       if (!p) continue;
-      propPose(p, b, now, pose);
-      if (p.asset === 'street_lamp') lighting.setLampPose(b.id, pose, !knockedAt);
+      propPose(p, b, pose);
+      if (p.asset === 'street_lamp') lighting.setLampPose(b.id, pose, state === 'standing');
       else dressing.props.setPose(b.id, pose);
-      shown.set(b.id, knockedAt);
+      shown.set(b.id, state);
     }
   };
 
