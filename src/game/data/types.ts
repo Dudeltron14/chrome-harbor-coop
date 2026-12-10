@@ -29,7 +29,7 @@ export interface InteriorDef {
   additionalDoorSides?: DoorSide[];
   detailedBank?: boolean;
   /** A hand-dressed Big Score (ADR-020): its roof is walkable decks and its detail comes from a dressing function */
-  dressing?: 'jewelry_exchange' | 'art_gallery';
+  dressing?: 'jewelry_exchange' | 'art_gallery' | 'armored_depot';
   doorWidth: number;
   doorHeight: number;
   wallThickness: number;
