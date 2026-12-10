@@ -1,3 +1,4 @@
+import { isInsideRoad } from '../data/streetLamps';
 import { sampleHeightfield } from '../data/terrain';
 import type { CityConfig, RoadGraphNode, Vec3 } from '../data/types';
 import { resolveCityPlacementVec3 } from '../data/sites';
@@ -68,10 +69,7 @@ export function gpsPlaces(city: CityConfig): GpsPlace[] {
   return places;
 }
 
-/**
- * What a click at world (x, z) pins: the nearest named place within `placeRadius` metres, otherwise the nearest
- * road node within `roadRadius` metres (labelled with its district), otherwise nothing.
- */
+/** Prefer named places and nearby intersections, then accept a point on the visible roadway. */
 export function pickGpsPin(city: CityConfig, places: GpsPlace[], x: number, z: number, placeRadius: number, roadRadius: number): Waypoint | null {
   let best: GpsPlace | null = null;
   let bestDist = placeRadius;
@@ -84,9 +82,15 @@ export function pickGpsPin(city: CityConfig, places: GpsPlace[], x: number, z: n
   }
   if (best) return { label: best.label, x: best.x, z: best.z };
   const node = findNearestRoadNode(city, { x, y: 0, z });
-  if (!node || Math.hypot(node.x - x, node.z - z) > roadRadius) return null;
-  const district = city.districts.find((d) => node.x >= d.minX && node.x <= d.maxX && node.z >= d.minZ && node.z <= d.maxZ);
-  return { label: district ? `GPS PIN · ${district.name}` : 'GPS PIN', x: node.x, z: node.z };
+  const nearbyNode = node && Math.hypot(node.x - x, node.z - z) <= roadRadius ? node : undefined;
+  const onRoad = city.roads.some((road) => isInsideRoad(road, x, z));
+  const onBridge = city.bridges.some((bridge) =>
+    Math.abs(x - bridge.x) <= bridge.lengthX / 2 && Math.abs(z - bridge.z) <= bridge.widthZ / 2
+  );
+  if (!nearbyNode && !onRoad && !onBridge) return null;
+  const point = nearbyNode ?? { x, z };
+  const district = city.districts.find((d) => point.x >= d.minX && point.x <= d.maxX && point.z >= d.minZ && point.z <= d.maxZ);
+  return { label: district ? `GPS PIN · ${district.name}` : 'GPS PIN', x: point.x, z: point.z };
 }
 
 /** Moves the map center so a point's screen offset survives a zoom change. */

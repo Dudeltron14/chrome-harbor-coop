@@ -654,6 +654,19 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'gps: a zoomed-in click between intersections pins the visible road',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const causeway = city.roads.find(({ id }) => id === 'lighthouse_causeway')!;
+      const places = gpsPlaces(city);
+      const pin = pickGpsPin(city, places, causeway.x, causeway.z, 5, 9);
+      expect(pin?.x === causeway.x && pin.z === causeway.z, 'clicking the middle of the causeway should pin that exact point');
+      expect(pickGpsPin(city, places, causeway.x, causeway.z + causeway.depth, 5, 9) === null,
+        'clicking nearby open water should leave the pin alone');
+    },
+  },
+  {
     name: 'gps: the route follows the roads to the pin and detours around a barricaded bridge',
     run: (h) => {
       const city = h.sim.city;
