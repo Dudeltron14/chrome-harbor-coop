@@ -244,6 +244,21 @@ export class GameSimulation {
     }
   }
 
+  /**
+   * Heat from a crime you commit (#46). Masked, the police can't put a face to it: half the heat (rounded
+   * down) and no Exposure. Unmasked, the full heat, and the same amount of Exposure.
+   */
+  public addCrimeHeat(amount: number, reason: string): void {
+    if (this.getLocalAgent().masked) {
+      const heat = Math.floor(amount / 2);
+      if (heat > 0) this.addHeat(heat, `${reason} Masked: half heat`);
+      else this.sandbox.pushEvent(`${reason} Masked: no heat, nobody saw your face.`, 'info');
+      return;
+    }
+    this.career.exposure += amount;
+    this.addHeat(amount, reason);
+  }
+
   // === BURNER-DECK & HIDEOUT TERMINAL ACTIONS ===
   public hideoutBuyTool(tool: UtilityToolId): void {
     const local = this.getLocalAgent();
@@ -740,8 +755,8 @@ export class GameSimulation {
       local.masked = !local.masked;
       this.sandbox.pushEvent(
         local.masked
-          ? 'MASK ON — hides your face on street jobs, but Police will flag you Criminal in the City!'
-          : 'MASK OFF — Clean civilian appearance.',
+          ? 'MASK ON · Crimes give half heat and nobody sees your face · Police who spot you masked in the City add heat'
+          : 'MASK OFF · Crimes now give full heat and police can tie them to you',
         local.masked ? 'gold' : 'info'
       );
     }
@@ -874,7 +889,7 @@ export class GameSimulation {
       if (attacker && victim && hit.impactSpeed > 7.5) {
         if (attacker.isLocal && victim.isBot) {
           if (victim.isPolice) {
-            this.addHeat(1, 'Rammed a police cruiser!');
+            this.addCrimeHeat(1, 'Rammed a police cruiser!');
           } else if (!victim.isFleetDriver) {
             victim.botHostileToLocal = true;
           }
@@ -1110,7 +1125,7 @@ export class GameSimulation {
     });
 
     if (!isInOutskirts(this.city, local.pos.z)) {
-      this.addHeat(2, 'Gunfire reported in public district!');
+      this.addCrimeHeat(2, 'Gunfire reported in public district!');
     }
   }
 
@@ -1385,7 +1400,7 @@ export class GameSimulation {
     }
 
     const heatAdd = this.activeHeist.jammed ? Math.max(1, node.heatGain - 1) : node.heatGain;
-    this.addHeat(heatAdd, `${node.name} alarm triggered!`);
+    this.addCrimeHeat(heatAdd, `${node.name} alarm triggered!`);
     this.heistCooldowns.set(node.id, 45);
     saveCareerToStorage(this.career);
     this.activeHeist = null;

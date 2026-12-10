@@ -408,6 +408,37 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'mask (#46): the same heist masked gives half the heat and no Exposure',
+    run: (h) => {
+      const c = h.sim.career;
+      const me = () => h.sim.getLocalAgent();
+      h.cheatGiveTool('keycard');
+      const lab = (masked: boolean) => {
+        (h.sim as unknown as { heistCooldowns: Map<string, number> }).heistCooldowns.clear();
+        arrived(h, 'heist_synchem_lab', { fast: true, timeoutSec: 200 });
+        if (me().masked !== masked) h.press('toggle_mask');
+        expect(me().masked === masked, `mask should be ${masked ? 'on' : 'off'}`);
+        c.heat = 1; // already wanted, so being seen masked doesn't add its own +1 on top
+        const exposure = c.exposure;
+        h.press('interact');
+        expect(h.observe().heist, 'lab heist did not start');
+        h.wait(7.5);
+        return { heat: c.heat - 1, exposure: c.exposure - exposure, msg: h.observe().events.find((e) => e.includes('alarm')) ?? '' };
+      };
+      const plain = lab(false);
+      const masked = lab(true);
+      expect(plain.heat === 2 && plain.exposure === 2, `unmasked: full heat and Exposure (heat +${plain.heat}, exposure +${plain.exposure})`);
+      expect(masked.heat === 1 && masked.exposure === 0, `masked: half heat, no Exposure (heat +${masked.heat}, exposure +${masked.exposure})`);
+      expect(masked.msg.includes('Masked: half heat') && !plain.msg.includes('Masked'), `the heat message should say when the mask halved it: "${masked.msg}"`);
+
+      // a 1-heat crime rounds down to nothing while masked
+      const before = c.heat;
+      h.sim.addCrimeHeat(1, 'Rammed a police cruiser!');
+      expect(c.heat === before && c.exposure === 2, `a masked 1-heat crime should add nothing: heat ${before}->${c.heat}, exposure ${c.exposure}`);
+      expect(h.observe().events.at(-1)?.includes('no heat'), `and say so: ${h.observe().events.at(-1)}`);
+    },
+  },
+  {
     name: 'heist -> fence: lab vault yields a crate that sells for dirty cash',
     run: (h) => {
       h.cheatGiveTool('keycard');
