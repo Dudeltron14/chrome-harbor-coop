@@ -103,7 +103,7 @@ const props: PropDef[] = [
   // the fire stair's railings, and outside the service door a dumpster (cover by the van spot)
   solid('rail_stair_landing', 'railing', -21.75, 9.9, 6.5, 0.15, 1.1, 0x4b5153, UPPER),
   solid('rail_stair_walk', 'railing', -21, -8.5, 8, 0.15, 1.1, 0x4b5153, H),
-  solid('yard_dumpster', 'dumpster', -9, -14.5, 3.2, 1.6, 1.5, 0x3d6f8f),
+  solid('yard_dumpster', 'dumpster', -2, -12.7, 3.2, 1.6, 1.5, 0x3d6f8f),
   // the service yard's chain-link fence: north and west sides, open to the east where vans drive in
   solid('yard_fence_n', 'railing', -12.5, -25, 19, 0.12, 2.2, 0x8a9396),
   solid('yard_fence_w', 'railing', -22, -18, 0.12, 14, 2.2, 0x8a9396),
@@ -183,7 +183,7 @@ const site: Site = {
     camera_vault_door: node(-12.6, 0.5, -Math.PI * 0.5, 3.4),
     camera_vault: node(-16.4, 10.4, Math.PI * 0.75, 3.2),
     camera_side_door: node(12.3, 11.35, Math.PI * 0.25, 3.6),
-    camera_front: node(17.3, -4.6, Math.PI * 0.25, 3.9),
+    camera_front: node(17.3, -5.6, Math.PI * 0.25, 4.4),
     camera_service: node(-11.6, -11.3, -Math.PI * 0.75, 3.4),
   },
 };
