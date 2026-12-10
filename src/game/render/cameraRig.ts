@@ -141,6 +141,10 @@ export class CameraRig {
   /** Smoothed -1..1 turn lean of the chase lens (swing to the outside of a bend + horizon roll). */
   private chaseLean = 0;
   private lastChaseYaw = 0;
+  /** Alt free-look around the car (#138): yaw/pitch offset of the chase boom, eased back behind the car on release. */
+  private carLookYaw = 0;
+  private carLookPitch = 0;
+  private carLookHeld = false;
   /** Vehicle framed by the trunk-loading shot and which rear corner the lens sits at (+1 right, -1 left). */
   private trunkShotId: string | null = null;
   private trunkSide = 1;
@@ -751,6 +755,17 @@ export class CameraRig {
     }
   }
 
+  /**
+   * Driving, the chase camera follows the car on its own. Holding Alt frees it: the mouse swings it around the car,
+   * and releasing Alt eases it back behind the car (#138). Call every tick with whether Alt is held.
+   */
+  public setVehicleFreeLook(held: boolean, dx: number, dy: number): void {
+    this.carLookHeld = held;
+    if (!held || (dx === 0 && dy === 0)) return;
+    this.carLookYaw = Math.max(-Math.PI, Math.min(Math.PI, this.carLookYaw - dx * 0.0032));
+    this.carLookPitch = Math.max(-0.3, Math.min(0.55, this.carLookPitch + dy * 0.0024));
+  }
+
   public update(localAgent: AgentState, localVehicle: VehicleState | null, fallbackCar: VehicleState, dt: number): void {
     this.occludingVehicleIds.clear();
     if (this.freePose) {
@@ -852,16 +867,29 @@ export class CameraRig {
         const dist = 3.6 + vehL * 0.95 + sk2 * 0.9;
         const height = vehH + 1.95 + vehL * 0.2 - sk2 * 0.35;
         const ahead = 12 + vehL * 0.6 + sk * 12;
+        // Alt free-look (#138): once Alt is released the lens eases back behind the car.
+        if (prevFrame !== 'chase') this.carLookYaw = this.carLookPitch = 0;
+        if (!this.carLookHeld) {
+          const back = 1 - Math.exp(-4 * dt);
+          this.carLookYaw -= this.carLookYaw * back;
+          this.carLookPitch -= this.carLookPitch * back;
+        }
+        const lookYaw = localVehicle.yaw + this.carLookYaw;
+        const lFwdX = Math.sin(lookYaw);
+        const lFwdZ = Math.cos(lookYaw);
+        // looking off to the side, aim at the car rather than far up its road
+        const lookAhead = ahead * (1 - 0.75 * Math.min(1, Math.abs(this.carLookYaw) / 0.6));
+        const lookHeight = height + this.carLookPitch * dist;
         // Lean into turns: the lens swings out a little to the outside of the bend and rolls with it
         const yawRate = prevFrame === 'chase' && dt > 0 ? wrapAngle(localVehicle.yaw - this.lastChaseYaw) / dt : 0;
         this.lastChaseYaw = localVehicle.yaw;
         const leanTarget = Math.max(-1, Math.min(1, yawRate / 1.6)) * (0.35 + 0.65 * sk);
         this.chaseLean += (leanTarget - this.chaseLean) * (1 - Math.exp(-4 * dt));
-        const sideX = Math.cos(localVehicle.yaw);
-        const sideZ = -Math.sin(localVehicle.yaw);
+        const sideX = Math.cos(lookYaw);
+        const sideZ = -Math.sin(lookYaw);
         const swing = -this.chaseLean * 0.9; // trail to the outside of the bend
-        targetPos.set(localVehicle.pos.x - vFwdX * dist + sideX * swing, localVehicle.pos.y + height, localVehicle.pos.z - vFwdZ * dist + sideZ * swing);
-        targetLook.set(localVehicle.pos.x + vFwdX * ahead, localVehicle.pos.y - 0.5 + sk * 0.9, localVehicle.pos.z + vFwdZ * ahead);
+        targetPos.set(localVehicle.pos.x - lFwdX * dist + sideX * swing, localVehicle.pos.y + lookHeight, localVehicle.pos.z - lFwdZ * dist + sideZ * swing);
+        targetLook.set(localVehicle.pos.x + lFwdX * lookAhead, localVehicle.pos.y - 0.5 + sk * 0.9, localVehicle.pos.z + lFwdZ * lookAhead);
         // Under a garage deck, a bridge or a bay roof: keep the lens below the ceiling over the car and over
         // where the lens is going, rather than letting it rise through the slab and lose the car (#30).
         let ceiling = Infinity;
