@@ -157,7 +157,12 @@ export function stepVehiclePhysics(
     const midCanal = (city.canalMinZ + city.canalMaxZ) * 0.5;
     const refZ = v.lastLaunchPos ? v.lastLaunchPos.z : v.pos.z;
     const shoreZ = refZ < midCanal ? city.canalMinZ - 8 : city.canalMaxZ + 8;
-    v.pos = { x: v.pos.x, y: 0.1, z: shoreZ };
+    if (city.terrain) {
+      v.pos = { ...v.lastSafePos, y: v.lastSafePos.y + 0.1 };
+      v.yaw = v.lastSafeYaw;
+    } else {
+      v.pos = { x: v.pos.x, y: 0.1, z: shoreZ };
+    }
     v.vel = { x: 0, y: 0, z: 0 };
     v.grounded = true;
     v.airTime = 0;
@@ -218,7 +223,8 @@ export function stepVehiclePhysics(
         v.vel.y = 0;
       }
 
-      if (!surf.isRamp && !surf.isWater && v.pos.y <= 0.15) {
+      const safeGround = city.terrain ? surf.surfaceId === 'ground' : v.pos.y <= 0.15;
+      if (!surf.isRamp && !surf.isWater && safeGround) {
         v.lastSafePos = { x: v.pos.x, y: surf.y, z: v.pos.z };
         v.lastSafeYaw = v.yaw;
       }
