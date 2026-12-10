@@ -260,6 +260,9 @@ export interface RoadGraphNode {
 }
 
 export interface CityConfig {
+  initialDrivePlacementId?: string;
+  gpsExits?: Record<string, { roadNodeId: string; via: Vec3[] }>;
+  wayfindingSigns?: { label: string; sublabel: string; pos: Vec3; baseY: number; yaw: number; width: number; color: string }[];
   terrain?: import('./terrain').Heightfield;
   sites: import('./sites').Site[];
   placements: Record<string, import('./placements').Placement>;

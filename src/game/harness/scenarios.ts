@@ -1,6 +1,7 @@
+import { createNorthExchange } from '../data/northExchange';
 import { stepAgentOnFoot } from '../sim/agentPhysics';
 import { stepVehiclePhysics } from '../sim/vehiclePhysics';
-import { querySupportSurface } from '../sim/math';
+import { buildSolidColliders, querySupportSurface } from '../sim/math';
 import { CameraRig } from '../render/cameraRig';
 import { createCameraCollisionWorld, sightBlockedByCity } from '../render/cameraCollision';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
@@ -51,6 +52,77 @@ interface Scenario {
 }
 
 const scenarios: Scenario[] = [
+  {
+    name: 'north exchange: streets and garage-to-rooftop route pass spatial checks',
+    run: (h) => {
+      const city = createNorthExchange(h.sim.city);
+      const report = validateCitySpatialInvariants(city);
+      expect(report.passed, report.issues.map((issue) => `${issue.entityId}: ${issue.message}`).join('\n'));
+      const roof = city.sites.find(({ id }) => id === 'exchange_roof')!.nodes.terrace;
+      expect(querySupportSurface(city, roof.x, roof.z, roof.baseY).surfaceId === 'exchange_roof', 'terrace needs driveable support');
+      const spawn = resolveCityPlacementVec3(city, 'exchange_playtest_start');
+      const preview = new GameSimulation('scenario-north-exchange', undefined, city);
+      try {
+        const spawned = preview.getLocalVehicle()?.pos;
+        expect(spawned?.x === spawn.x && spawned.z === spawn.z, 'the preview should start at its Site');
+      } finally {
+        preview.dispose();
+      }
+
+      const destination = resolveCityPlacementVec3(city, 'hideout');
+      const garage = city.decks.find(({ id }) => id === 'exchange_garage_deck')!;
+      const route = gpsRoute(city, { x: garage.x, y: garage.topY, z: garage.z }, destination, []);
+      expect(route[0]?.z === roof.z && route[3]?.id === 'exchange_terrace_road', 'GPS should lead off the deck via the terrace descent');
+      const car = h.sim.getLocalVehicle()!;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 0.4 };
+      const ramp = city.ramps.find(({ id }) => id === 'exchange_garage_ramp')!;
+      const drive = (yaw: number, done: () => boolean) => {
+        car.yaw = yaw;
+        car.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 600 && !done(); i++) stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+        expect(done(), `car stalled at ${JSON.stringify(car.pos)}`);
+      };
+      car.pos = { x: ramp.x, y: ramp.baseY, z: ramp.z + ramp.length / 2 + 4 };
+      drive(Math.PI, () => car.pos.z <= roof.z);
+      expect(Math.abs(car.pos.y - roof.baseY) < 0.1, 'car should climb from the street onto the garage deck');
+      drive(Math.PI / 2, () => car.pos.x >= roof.x);
+      expect(Math.abs(car.pos.y - roof.baseY) < 0.1, 'car should cross the connector onto the terrace');
+      const descent = city.ramps.find(({ id }) => id === 'exchange_terrace_return')!;
+      drive(0, () => car.pos.z > descent.z + descent.length / 2 + 1);
+      expect(car.pos.y < 0.15, 'car should return to street height');
+
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: ramp.x, y: ramp.baseY, z: ramp.z + ramp.length / 2 + 2 };
+      const walk = (yaw: number, done: () => boolean) => {
+        foot.yaw = yaw;
+        foot.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 900 && !done(); i++) {
+          stepAgentOnFoot(foot, { ...input, throttle: 1 }, city, colliders, 1 / 60);
+        }
+        expect(done(), `pedestrian stalled at ${JSON.stringify(foot.pos)}`);
+      };
+      walk(Math.PI, () => foot.pos.z <= roof.z);
+      walk(Math.PI / 2, () => foot.pos.x >= roof.x);
+      expect(Math.abs(foot.pos.y - roof.baseY) < 0.1, 'pedestrian should reach the terrace');
+      walk(0, () => foot.pos.z > descent.z + descent.length / 2 + 1);
+      expect(foot.pos.y < 0.15, 'pedestrian should return to street height');
+
+      const jump = city.ramps.find(({ id }) => id === 'exchange_drop_ramp')!;
+      car.pos = { x: jump.x, y: jump.baseY, z: jump.z + jump.length / 2 + 2 };
+      let launched = false;
+      drive(Math.PI, () => {
+        launched ||= !car.grounded;
+        return launched && car.grounded;
+      });
+      expect(car.pos.z < jump.z - jump.length / 2 && car.pos.y < 0.15, 'short jump should land on the lower recovery lane');
+      const northStreet = city.roads.find(({ id }) => id === 'exchange_cross_2')!;
+      drive(Math.PI, () => car.pos.z <= northStreet.z);
+      expect(car.grounded && car.pos.y < 0.15, 'short jump recovery should lead back to the street');
+
+    },
+  },
   {
     name: 'gps: zoom anchors to the cursor and pins visible road between intersections',
     run: (h) => {

@@ -169,7 +169,7 @@ export class GameSimulation {
   private replaceContractUntil = 0;
   private freightJobIdx = 0;
 
-  constructor(roomId = 'harbor-heat-01', wsUrl?: string, city = CITY_CONFIG) {
+  constructor(roomId = 'harbor-heat-01', wsUrl?: string, city = CITY_CONFIG, private readonly careerProfile?: string) {
     this.city = city;
     this.staticColliders = buildSolidColliders(this.city);
     this.shotColliders = [...this.staticColliders, ...buildShotFloorBoxes(this.city)];
@@ -186,7 +186,7 @@ export class GameSimulation {
       wsUrl
     );
 
-    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
+    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex, this.careerProfile);
     this.resetWorld();
   }
 
@@ -226,7 +226,7 @@ export class GameSimulation {
     this.sandbox.reset();
     this.triggeredSecrets.clear();
     this.activeHeist = null;
-    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
+    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex, this.careerProfile);
     this.spawnWorldEntities();
   }
 
@@ -712,7 +712,15 @@ export class GameSimulation {
     // Local player spawned inside their sedan at assigned Outskirts Garage Bay
     const playerCar = this.vehicles[0];
     const bay = this.city.garageBays[(this.career.bayIndex - 1) % this.city.garageBays.length];
-    if (bay) {
+    const startId = this.city.initialDrivePlacementId;
+    const placement = startId && this.city.placements[startId];
+    const start = placement ? findPlacement(this.city.sites, placement)?.node : undefined;
+    if (start) {
+      playerCar.pos = { x: start.x, y: start.baseY, z: start.z };
+      playerCar.yaw = start.yaw;
+      playerCar.lastSafePos = { ...playerCar.pos };
+      playerCar.lastSafeYaw = start.yaw;
+    } else if (bay) {
       playerCar.pos = { x: bay.x, y: 0, z: bay.z };
       playerCar.yaw = bay.yaw;
       playerCar.lastSafePos = { ...playerCar.pos };
