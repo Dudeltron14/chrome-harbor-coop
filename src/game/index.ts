@@ -1,6 +1,5 @@
 import { createNorthExchange } from './data/northExchange';
 import * as THREE from 'three';
-import { createNorthExchange } from './data/northExchange';
 import type { DebugAngleId, DebugTargetId, PlayerInput } from './data/types';
 import { CameraRig } from './render/cameraRig';
 import { easeObjectFade, OCCLUDER_ALPHA } from './render/occlusionFade';
