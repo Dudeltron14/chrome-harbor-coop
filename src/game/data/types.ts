@@ -28,11 +28,13 @@ export interface InteriorDef {
   secondaryDoorSide?: DoorSide;
   additionalDoorSides?: DoorSide[];
   detailedBank?: boolean;
+  /** A hand-dressed Big Score (ADR-020): its roof is walkable decks and its detail comes from a dressing function */
+  dressing?: 'jewelry_exchange';
   doorWidth: number;
   doorHeight: number;
   wallThickness: number;
   floorColor: number;
-  role: 'hideout' | 'bank_vault' | 'fence' | 'lab' | 'front_shop' | 'quick_stop';
+  role: 'hideout' | 'bank_vault' | 'fence' | 'lab' | 'front_shop' | 'quick_stop' | 'big_score';
   label: string;
 }
 
@@ -237,7 +239,7 @@ export interface RoadDef {
 
 export interface PropDef {
   id: string;
-  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter' | 'tree' | 'parasol' | 'reeds';
+  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter' | 'tree' | 'parasol' | 'reeds' | 'railing';
   x: number;
   baseY: number;
   z: number;
