@@ -70,13 +70,14 @@ const props: PropDef[] = [
   solid('up_sec_s', 'partition', 15.075, 1, 5.45, 0.3, TO_ROOF, WALL, UPPER),
   // the truck bay: an armoured truck at the bay, cash cages and pallets (cover)
   solid('bay_truck', 'crate', 3, -2, 2.6, 6.5, 2.9, TRUCK),
+  solid('bay_truck_b', 'crate', 8.5, -1.3, 2.6, 6.5, 2.9, TRUCK),
   solid('bay_cage_a', 'railing', 8.5, 5, 1.2, 3, 2.2, 0x8a9394),
   solid('bay_cage_b', 'railing', -4.5, 7.5, 3, 1.2, 2.2, 0x8a9394),
   solid('bay_pallets', 'crate', 5, 8.5, 1.6, 1.2, 1.1, 0x9a7a52),
   solid('bay_bench', 'table', -1, 1.5, 2, 0.8, 0.9, 0x5a5f62),
   // the lobby: a bench and a planter (cover); behind the counter, the dispatcher's desk
   solid('lobby_bench', 'counter', 16.2, 7.5, 0.7, 3, 0.5, 0x6b5a48),
-  solid('lobby_planter', 'planter', 16.6, -10.6, 1, 1, 0.9, 0x5a6a48),
+  solid('lobby_cooler', 'crate', 16.9, -10.8, 0.5, 0.5, 1.05, 0xe8e6de),
   solid('dispatch_desk', 'table', 10, 3.5, 1, 2.4, 0.8, 0x5a4a3a),
   // the counting room's sorting bench and money cart; the vault's cash racks and cart (cover)
   solid('count_bench', 'counter', -12.5, -10.8, 5, 0.9, 1, 0x7d8a8c),
@@ -208,7 +209,7 @@ const site: Site = {
     camera_dock: node(2.6, 12.4, 0, 3.6),
     camera_gate: node(-3.9, 37.3, Math.PI, 2.6),
     camera_side_door: node(-18.4, -2.6, -Math.PI * 0.5, 3.4),
-    camera_front: node(18.4, -2.6, Math.PI * 0.5, 3.6),
+    camera_front: node(18.4, -4.2, Math.PI * 0.5, 3.9),
   },
 };
 
