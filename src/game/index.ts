@@ -152,6 +152,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       onEquipRamBumper: () => sim.hideoutEquipRamBumper(),
       onPayDebt: () => sim.payDebt(),
       onTakeStash: () => sim.hideoutTakeStash(),
+      onTakeHidden: () => sim.hideoutTakeHidden(),
       onEndDay: () => sim.hideoutEndDayAndPayRent(),
     },
     showDebug

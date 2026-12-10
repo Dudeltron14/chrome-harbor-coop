@@ -1,5 +1,6 @@
 import { RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
-import { REAL_ESTATE_TIERS } from '../data/economyConfig';
+import { REAL_ESTATE_TIERS } from '../data/economyConfig';
+import { ITEM_TEMPLATES } from '../data/itemConfig';
 import type {
   CityConfig,
   DebugAngleId,
@@ -8,7 +9,7 @@ import type {
   UtilityToolId,
 } from '../data/types';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
-import { EXPOSURE_MAX, formatGameClock } from '../modes/economy';
+import { EXPOSURE_MAX, formatGameClock, hiddenCashCap, hiddenSlotCap, stashInTheOpen } from '../modes/economy';
 import type { SimSnapshot } from '../sim/simulation';
 import { Vector3, type Camera } from 'three';
 
@@ -28,6 +29,7 @@ export interface HudCallbacks {
   onEquipRamBumper: () => void;
   onPayDebt: () => void;
   onTakeStash: () => void;
+  onTakeHidden: () => void;
   onEndDay: () => void;
 }
 
@@ -432,6 +434,14 @@ export class GameHUD {
         <span>AI FLEET: <b>${c.aiFleetCount}/${estate.maxAiFleet}</b></span>
       </div>
 
+      <div class="sr-hq-sec">HIDDEN STORAGE · A POLICE RAID WON'T FIND WHAT'S HIDDEN</div>
+      <div class="sr-hq-stats">
+        <span>CASH HIDDEN: <b style="color:#f5b700">$${(c.hideoutDirtyCash - stashInTheOpen(c)).toLocaleString()} / $${hiddenCashCap(c).toLocaleString()}</b></span>
+        ${stashInTheOpen(c) > 0 ? `<span>IN THE OPEN: <b style="color:#f87171">$${stashInTheOpen(c).toLocaleString()}</b></span>` : ''}
+        <span>ITEMS: <b>${c.hiddenItems.length}/${hiddenSlotCap(c)}</b>${c.hiddenItems.length > 0 ? ` · ${c.hiddenItems.map((h) => ITEM_TEMPLATES[h.kind]?.shortLabel ?? h.kind).join(', ')}` : ' · [E] with a crate or duffel in hand to hide it'}</span>
+      </div>
+      ${c.hiddenItems.length > 0 ? `<div class="sr-action-row"><button class="sr-btn sr-btn-sm" id="sr-hq-hidden">Take out the ${ITEM_TEMPLATES[c.hiddenItems[c.hiddenItems.length - 1].kind]?.shortLabel ?? 'item'}</button></div>` : ''}
+
       <div class="sr-hq-sec">UTILITY BELT &amp; BLACK-MARKET GEAR (DIRTY CASH)</div>
       <div class="sr-action-row">${toolsHtml}
         <button class="sr-btn sr-btn-sm" id="sr-hq-gun">9mm Sidearm ($2,200D) / Refill ($350)</button>
@@ -479,6 +489,7 @@ export class GameHUD {
     this.hideoutModal.querySelector('#sr-hq-estate')?.addEventListener('click', this.callbacks.onUpgradeEstate);
     this.hideoutModal.querySelector('#sr-hq-debt')?.addEventListener('click', this.callbacks.onPayDebt);
     this.hideoutModal.querySelector('#sr-hq-stash')?.addEventListener('click', this.callbacks.onTakeStash);
+    this.hideoutModal.querySelector('#sr-hq-hidden')?.addEventListener('click', this.callbacks.onTakeHidden);
     this.hideoutModal.querySelector('#sr-hq-day')?.addEventListener('click', this.callbacks.onEndDay);
   }
 

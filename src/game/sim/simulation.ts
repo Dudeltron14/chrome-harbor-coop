@@ -29,6 +29,8 @@ import {
   IMPOUND_FEE,
   isIllicit,
   payImpoundFee,
+  hiddenSlotCap,
+  stashSplitText,
   raiseExposure,
   lowerExposure,
   EXPOSURE_MAX,
@@ -454,6 +456,42 @@ export class GameSimulation {
     }
     const res = takeFromStash(this.career);
     this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
+  }
+
+  /**
+   * The illicit item in your hands that [E] at the hideout would hide (#45): the one in the active slot if it
+   * qualifies, else the first that does. Dirty cash has its own stash, and the pistol stays on you.
+   */
+  private hideableInHands(local: AgentState): ItemEntity | null {
+    const held = local.slots
+      .map((id) => (id ? this.items.find((i) => i.id === id) : undefined))
+      .filter((i): i is ItemEntity => !!i && isIllicit(i.kind) && i.kind !== 'cash_dirty' && i.kind !== 'sidearm');
+    const active = local.slots[local.activeSlot];
+    return held.find((i) => i.id === active) ?? held[0] ?? null;
+  }
+
+  /** Hideout terminal: take the last hidden item back into your hands (#45) */
+  public hideoutTakeHidden(): void {
+    const local = this.getLocalAgent();
+    if (local.insideBuildingId !== this.city.placements.hideout?.siteId) {
+      this.sandbox.pushEvent('Hidden storage is at your hideout.', 'info');
+      return;
+    }
+    const last = this.career.hiddenItems.at(-1);
+    if (!last) {
+      this.sandbox.pushEvent('Hidden storage is empty.', 'info');
+      return;
+    }
+    const item = createItem(last.kind as keyof typeof ITEM_TEMPLATES, { ...local.pos });
+    item.value = last.value;
+    if (!giveItemToAgent(local, item)) {
+      this.sandbox.pushEvent('Your hands are full. Put something down first.', 'info');
+      return;
+    }
+    this.items.push(item);
+    this.career.hiddenItems.pop();
+    saveCareerToStorage(this.career);
+    this.sandbox.pushEvent(`Took the ${ITEM_TEMPLATES[last.kind]?.shortLabel ?? item.label} out of hidden storage.`, 'success');
   }
 
   public payDebt(): void {
@@ -1333,16 +1371,34 @@ export class GameSimulation {
 
     // 6a. Bank loose Dirty Cash stacks inside your Hideout Bay
     if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
+      // Hidden Storage first (#45): an illicit crate or duffel in your hands goes where a raid won't look
+      const hide = this.hideableInHands(local);
+      const hideCap = hiddenSlotCap(this.career);
+      if (hide && this.career.hiddenItems.length < hideCap) {
+        const cap = hideCap;
+        const label = ITEM_TEMPLATES[hide.kind]?.shortLabel ?? hide.label;
+        local.slots[local.slots.indexOf(hide.id)] = null;
+        hide.holderId = null;
+        hide.consumed = true;
+        this.career.hiddenItems.push({ kind: hide.kind, value: hide.value });
+        saveCareerToStorage(this.career);
+        this.sandbox.pushEvent(`Hid the ${label} in hidden storage (${this.career.hiddenItems.length}/${cap}). A raid won't find it.`, 'success');
+        return;
+      }
       const res = cashInCarriedItems(local, this.items, ['cash_dirty']);
       if (res.total > 0) {
         this.career.hideoutDirtyCash += res.total;
         saveCareerToStorage(this.career);
-        this.sandbox.pushEvent(`CASH STASHED AT HIDEOUT: +$${res.total.toLocaleString()} Dirty Cash`, 'success');
+        this.sandbox.pushEvent(`Stashed $${res.total.toLocaleString()} Dirty Cash at the hideout. ${stashSplitText(this.career)}`, 'success');
         return;
       }
       if (this.career.dirtyCash > 0) {
         const stash = stashDirtyCash(this.career);
         this.sandbox.pushEvent(stash.msg, stash.ok ? 'success' : 'info');
+        return;
+      }
+      if (hide) {
+        this.sandbox.pushEvent(`Hidden storage is full (${hideCap}/${hideCap}). A bigger hideout has more room.`, 'alert');
         return;
       }
     }
@@ -1768,6 +1824,13 @@ export class GameSimulation {
     if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
       const ready = this.career.racks.reduce((acc, r) => acc + r.outputReady, 0);
       if (ready > 0) return `[E] Collect ${ready} ready Rack Output(s) · [U] Hideout Terminal`;
+      const hide = this.hideableInHands(local);
+      if (hide) {
+        const cap = hiddenSlotCap(this.career);
+        const label = ITEM_TEMPLATES[hide.kind]?.shortLabel ?? hide.label;
+        if (this.career.hiddenItems.length < cap) return `[E] Hide the ${label} in hidden storage (${this.career.hiddenItems.length}/${cap}) · [U] Hideout Terminal`;
+        if (!this.isHoldingKind(local, 'cash_dirty') && this.career.dirtyCash <= 0) return `Hidden storage full (${cap}/${cap}) · [U] Hideout Terminal`;
+      }
       if (this.isHoldingKind(local, 'cash_dirty')) return '[E] Stash held Dirty Cash · [U] Hideout Terminal';
       if (this.career.dirtyCash > 0) return `[E] Stash $${this.career.dirtyCash.toLocaleString()} Dirty Cash · [U] Hideout Terminal`;
       return '[U] Open Hideout Shop, Racks & Freight Dispatch Terminal';

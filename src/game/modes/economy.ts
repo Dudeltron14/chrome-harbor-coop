@@ -32,6 +32,7 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     heat: 0,
     exposure: 0,
     exposureRaisedToday: false,
+    hiddenItems: [],
     heatClearTimer: 0,
     bustedTimer: 0,
     blockedBridgeIds: [],
@@ -150,6 +151,29 @@ export function useBankCounter(state: CareerEconomyState): { ok: boolean; msg: s
   return { ok: true, msg: `Withdrew $${amount.toLocaleString()} to your Wallet ($${state.bankCash.toLocaleString()} left in the Bank).` };
 }
 
+/** Hidden Storage (#45): how much stashed dirty cash your hideout tier can hide from a raid */
+export function hiddenCashCap(state: CareerEconomyState): number {
+  return REAL_ESTATE_TIERS[state.realEstateTier as 1 | 2 | 3]?.hiddenCash ?? REAL_ESTATE_TIERS[1].hiddenCash;
+}
+
+/** Hidden Storage (#45): how many illicit items your hideout tier can hide */
+export function hiddenSlotCap(state: CareerEconomyState): number {
+  return REAL_ESTATE_TIERS[state.realEstateTier as 1 | 2 | 3]?.hiddenSlots ?? REAL_ESTATE_TIERS[1].hiddenSlots;
+}
+
+/** Stashed dirty cash above the hidden cap sits in the open, where a raid can find it */
+export function stashInTheOpen(state: CareerEconomyState): number {
+  return Math.max(0, state.hideoutDirtyCash - hiddenCashCap(state));
+}
+
+/** "Stash $12,000: $10,000 hidden, $2,000 in the open" — the player always knows what a raid could take */
+export function stashSplitText(state: CareerEconomyState): string {
+  const open = stashInTheOpen(state);
+  const total = `Stash $${state.hideoutDirtyCash.toLocaleString()}`;
+  if (open === 0) return `${total}, all hidden.`;
+  return `${total}: $${(state.hideoutDirtyCash - open).toLocaleString()} hidden, $${open.toLocaleString()} in the open where a raid can find it.`;
+}
+
 /** At your hideout ([E]): all dirty cash on you goes into the stash. */
 export function stashDirtyCash(state: CareerEconomyState): { ok: boolean; msg: string } {
   if (state.dirtyCash <= 0) return { ok: false, msg: 'No dirty cash on you to stash.' };
@@ -157,7 +181,7 @@ export function stashDirtyCash(state: CareerEconomyState): { ok: boolean; msg: s
   state.hideoutDirtyCash += amount;
   state.dirtyCash = 0;
   saveCareerToStorage(state);
-  return { ok: true, msg: `Stashed $${amount.toLocaleString()} Dirty Cash at the hideout ($${state.hideoutDirtyCash.toLocaleString()} stashed).` };
+  return { ok: true, msg: `Stashed $${amount.toLocaleString()} Dirty Cash at the hideout. ${stashSplitText(state)}` };
 }
 
 /**
