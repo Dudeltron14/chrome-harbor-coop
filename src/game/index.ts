@@ -182,9 +182,19 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   const onKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
-    // The full-city map is modal: only [M] / [Esc] reach the game until it closes
+    if (code === 'KeyM') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (!gps.open) {
+        document.exitPointerLock?.();
+        hud.togglePhone(false);
+        hud.toggleHideout(false);
+      }
+      gps.toggleOverlay();
+      return;
+    }
     if (gps.open) {
-      if ((code === 'KeyM' || code === 'Escape') && !e.repeat) {
+      if (code === 'Escape') {
         e.preventDefault();
         gps.toggleOverlay(false);
       }
@@ -197,18 +207,6 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       if (code === 'KeyV') hud.toggleDebugBar();
       if (code === 'KeyP') hud.togglePhone();
       if (code === 'KeyU') hud.toggleHideout();
-      if (code === 'KeyM') {
-        // Driving at speed, holding [M] only widens the corner map so steering is never taken away;
-        // otherwise [M] opens the full-city map.
-        if (sim.getLocalVehicle() && Math.abs(sim.getLocalVehicle()!.speed) > 4) {
-          gps.wide = true;
-        } else {
-          document.exitPointerLock?.();
-          hud.togglePhone(false);
-          hud.toggleHideout(false);
-          gps.toggleOverlay(true);
-        }
-      }
       if (code === 'Escape') {
         hud.togglePhone(false);
         hud.toggleHideout(false);
@@ -217,7 +215,6 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     keys.add(code);
   };
   const onKeyUp = (e: KeyboardEvent) => {
-    if (e.code === 'KeyM') gps.wide = false;
     keys.delete(e.code);
   };
   const onMouseMove = (e: MouseEvent) => {
