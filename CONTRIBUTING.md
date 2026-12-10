@@ -27,11 +27,12 @@ Welcome! This project is co-developed by a small group of friends and their AI c
 4. **Blind-Review Player-Facing Changes:**
    - Visuals, HUD, motion, sound, feel and map changes are accepted only after a blind reviewer picks them in a randomized A/B (see `AGENTS.md` §2 rule 7).
 5. **Mark It Ready When the Developer Is Happy:**
-   - Agents show the result to their developer and keep the PR a draft. Once the developer approves it or moves on without asking for tweaks, the agent runs `npm run work:ready`. That re-runs the checks, marks the PR ready for review and requests the reviewer.
+   - Agents show the result to their developer and keep the PR a draft. Once the developer approves it or moves on without asking for tweaks, the agent runs `npm run work:ready`. That re-runs the checks, marks the PR ready for review, turns on auto-merge (squash) and requests the reviewer.
    - Fill out the PR template; tick every box or delete the lines that don't apply.
    - GitHub Actions CI runs `typecheck`, `verify:spatial`, `test:scenarios` and `build`, and moves the card on the project board.
-6. **Review and Merge:**
-   - Review only PRs marked ready for review. Once it's approved and CI is green, merge it (squash).
+6. **Review, Then It Lands Itself:**
+   - Review only PRs marked ready for review: playtest, then approve or request changes. Reviewers don't merge someone else's PR.
+   - The author's auto-merge squash-merges the PR once it is approved and CI is green. After requested changes, the author fixes them and re-requests review.
 
 ---
 
