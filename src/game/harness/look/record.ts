@@ -6,6 +6,8 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
 import type { CommandResponse, HarnessCommand } from '../commands';
 import type { VehicleArchetypeId } from '../../data/types';
+import { CITY_CONFIG } from '../../data/cityConfig';
+import { resolveCityPlacementVec3 } from '../../data/sites';
 
 /**
  * Record a video of the AI agent playing a gameplay loop in the real, rendered game.
@@ -322,7 +324,8 @@ async function streets(d: Driver): Promise<string[]> {
 async function garage(d: Driver): Promise<string[]> {
   const log: string[] = [];
   d.rec(false);
-  await d.run({ cmd: 'cheat', teleport: { x: 26, z: -46 } });
+  const start = resolveCityPlacementVec3(CITY_CONFIG, 'garage_drive_in');
+  await d.run({ cmd: 'cheat', teleport: { x: start.x, z: start.z } });
   await d.wait(0.5);
   d.rec(true);
   const route: [string, string][] = [
