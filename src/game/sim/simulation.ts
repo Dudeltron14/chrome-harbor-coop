@@ -29,6 +29,11 @@ import {
   IMPOUND_FEE,
   isIllicit,
   payImpoundFee,
+  hiddenSlotCap,
+  stashSplitText,
+  raiseExposure,
+  lowerExposure,
+  EXPOSURE_MAX,
   hireAiFleetTruck,
   FRONT_DAILY_LAUNDER_CAP,
   FRONT_REFUSES_AT_HEAT,
@@ -244,6 +249,26 @@ export class GameSimulation {
     }
   }
 
+  /**
+   * Heat from a crime you commit (#46). Masked, the police can't put a face to it: half the heat (rounded
+   * down) and no Exposure. Unmasked, the full heat, and the same amount of Exposure.
+   */
+  public addCrimeHeat(amount: number, reason: string): void {
+    if (this.getLocalAgent().masked) {
+      const heat = Math.floor(amount / 2);
+      if (heat > 0) this.addHeat(heat, `${reason} Masked: half heat`);
+      else this.sandbox.pushEvent(`${reason} Masked: no heat, nobody saw your face.`, 'info');
+      return;
+    }
+    raiseExposure(this.career, amount);
+    this.addHeat(amount, reason);
+  }
+
+  /** A finished legit job (freight, cab fare) makes you look like a working stiff: Exposure -1 (#45). Returns event text. */
+  private legitWorkLowersExposure(): string {
+    return lowerExposure(this.career, 1) > 0 ? ` · Legit work: Exposure ${this.career.exposure}/${EXPOSURE_MAX}` : '';
+  }
+
   // === BURNER-DECK & HIDEOUT TERMINAL ACTIONS ===
   public hideoutBuyTool(tool: UtilityToolId): void {
     const local = this.getLocalAgent();
@@ -431,6 +456,42 @@ export class GameSimulation {
     }
     const res = takeFromStash(this.career);
     this.sandbox.pushEvent(res.msg, res.ok ? 'success' : 'info');
+  }
+
+  /**
+   * The illicit item in your hands that [E] at the hideout would hide (#45): the one in the active slot if it
+   * qualifies, else the first that does. Dirty cash has its own stash, and the pistol stays on you.
+   */
+  private hideableInHands(local: AgentState): ItemEntity | null {
+    const held = local.slots
+      .map((id) => (id ? this.items.find((i) => i.id === id) : undefined))
+      .filter((i): i is ItemEntity => !!i && isIllicit(i.kind) && i.kind !== 'cash_dirty' && i.kind !== 'sidearm');
+    const active = local.slots[local.activeSlot];
+    return held.find((i) => i.id === active) ?? held[0] ?? null;
+  }
+
+  /** Hideout terminal: take the last hidden item back into your hands (#45) */
+  public hideoutTakeHidden(): void {
+    const local = this.getLocalAgent();
+    if (local.insideBuildingId !== this.city.placements.hideout?.siteId) {
+      this.sandbox.pushEvent('Hidden storage is at your hideout.', 'info');
+      return;
+    }
+    const last = this.career.hiddenItems.at(-1);
+    if (!last) {
+      this.sandbox.pushEvent('Hidden storage is empty.', 'info');
+      return;
+    }
+    const item = createItem(last.kind as keyof typeof ITEM_TEMPLATES, { ...local.pos });
+    item.value = last.value;
+    if (!giveItemToAgent(local, item)) {
+      this.sandbox.pushEvent('Your hands are full. Put something down first.', 'info');
+      return;
+    }
+    this.items.push(item);
+    this.career.hiddenItems.pop();
+    saveCareerToStorage(this.career);
+    this.sandbox.pushEvent(`Took the ${ITEM_TEMPLATES[last.kind]?.shortLabel ?? item.label} out of hidden storage.`, 'success');
   }
 
   public payDebt(): void {
@@ -754,8 +815,8 @@ export class GameSimulation {
       local.masked = !local.masked;
       this.sandbox.pushEvent(
         local.masked
-          ? 'MASK ON — hides your face on street jobs, but Police will flag you Criminal in the City!'
-          : 'MASK OFF — Clean civilian appearance.',
+          ? 'MASK ON · Your crimes give half heat and can\'t be traced to you · Risk: police who see you masked in the City give +1 heat'
+          : 'MASK OFF · Your crimes give full heat and can be traced to you',
         local.masked ? 'gold' : 'info'
       );
     }
@@ -888,7 +949,7 @@ export class GameSimulation {
       if (attacker && victim && hit.impactSpeed > 7.5) {
         if (attacker.isLocal && victim.isBot) {
           if (victim.isPolice) {
-            this.addHeat(1, 'Rammed a police cruiser!');
+            this.addCrimeHeat(1, 'Rammed a police cruiser!');
           } else if (!victim.isFleetDriver) {
             victim.botHostileToLocal = true;
           }
@@ -1124,7 +1185,7 @@ export class GameSimulation {
     });
 
     if (!isInOutskirts(this.city, local.pos.z)) {
-      this.addHeat(2, 'Gunfire reported in public district!');
+      this.addCrimeHeat(2, 'Gunfire reported in public district!');
     }
   }
 
@@ -1310,16 +1371,34 @@ export class GameSimulation {
 
     // 6a. Bank loose Dirty Cash stacks inside your Hideout Bay
     if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
+      // Hidden Storage first (#45): an illicit crate or duffel in your hands goes where a raid won't look
+      const hide = this.hideableInHands(local);
+      const hideCap = hiddenSlotCap(this.career);
+      if (hide && this.career.hiddenItems.length < hideCap) {
+        const cap = hideCap;
+        const label = ITEM_TEMPLATES[hide.kind]?.shortLabel ?? hide.label;
+        local.slots[local.slots.indexOf(hide.id)] = null;
+        hide.holderId = null;
+        hide.consumed = true;
+        this.career.hiddenItems.push({ kind: hide.kind, value: hide.value });
+        saveCareerToStorage(this.career);
+        this.sandbox.pushEvent(`Hid the ${label} in hidden storage (${this.career.hiddenItems.length}/${cap}). A raid won't find it.`, 'success');
+        return;
+      }
       const res = cashInCarriedItems(local, this.items, ['cash_dirty']);
       if (res.total > 0) {
         this.career.hideoutDirtyCash += res.total;
         saveCareerToStorage(this.career);
-        this.sandbox.pushEvent(`CASH STASHED AT HIDEOUT: +$${res.total.toLocaleString()} Dirty Cash`, 'success');
+        this.sandbox.pushEvent(`Stashed $${res.total.toLocaleString()} Dirty Cash at the hideout. ${stashSplitText(this.career)}`, 'success');
         return;
       }
       if (this.career.dirtyCash > 0) {
         const stash = stashDirtyCash(this.career);
         this.sandbox.pushEvent(stash.msg, stash.ok ? 'success' : 'info');
+        return;
+      }
+      if (hide) {
+        this.sandbox.pushEvent(`Hidden storage is full (${hideCap}/${hideCap}). A bigger hideout has more room.`, 'alert');
         return;
       }
     }
@@ -1399,7 +1478,7 @@ export class GameSimulation {
     }
 
     const heatAdd = this.activeHeist.jammed ? Math.max(1, node.heatGain - 1) : node.heatGain;
-    this.addHeat(heatAdd, `${node.name} alarm triggered!`);
+    this.addCrimeHeat(heatAdd, `${node.name} alarm triggered!`);
     this.heistCooldowns.set(node.id, 45);
     saveCareerToStorage(this.career);
     this.activeHeist = null;
@@ -1605,8 +1684,9 @@ export class GameSimulation {
           this.career.cleanCash += pay;
           this.career.activeFreightJob = null;
           this.career.pinnedWaypoint = null;
+          const legit = this.legitWorkLowersExposure();
           saveCareerToStorage(this.career);
-          this.sandbox.pushEvent(`FREIGHT PALLET DELIVERED! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% cargo integrity)!`, 'success');
+          this.sandbox.pushEvent(`FREIGHT PALLET DELIVERED! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% cargo integrity)!${legit}`, 'success');
         }
       } else {
         // Night-Cab requires driving an actual vehicle (not on foot!)
@@ -1620,8 +1700,9 @@ export class GameSimulation {
           this.career.cleanCash += pay;
           this.career.activeFreightJob = null;
           this.career.pinnedWaypoint = null;
+          const legit = this.legitWorkLowersExposure();
           saveCareerToStorage(this.career);
-          this.sandbox.pushEvent(`NIGHT-CAB FARE COMPLETE! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% ride rating)!`, 'success');
+          this.sandbox.pushEvent(`NIGHT-CAB FARE COMPLETE! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% ride rating)!${legit}`, 'success');
         }
       }
     }
@@ -1743,6 +1824,13 @@ export class GameSimulation {
     if (local.insideBuildingId === this.city.placements.hideout?.siteId) {
       const ready = this.career.racks.reduce((acc, r) => acc + r.outputReady, 0);
       if (ready > 0) return `[E] Collect ${ready} ready Rack Output(s) · [U] Hideout Terminal`;
+      const hide = this.hideableInHands(local);
+      if (hide) {
+        const cap = hiddenSlotCap(this.career);
+        const label = ITEM_TEMPLATES[hide.kind]?.shortLabel ?? hide.label;
+        if (this.career.hiddenItems.length < cap) return `[E] Hide the ${label} in hidden storage (${this.career.hiddenItems.length}/${cap}) · [U] Hideout Terminal`;
+        if (!this.isHoldingKind(local, 'cash_dirty') && this.career.dirtyCash <= 0) return `Hidden storage full (${cap}/${cap}) · [U] Hideout Terminal`;
+      }
       if (this.isHoldingKind(local, 'cash_dirty')) return '[E] Stash held Dirty Cash · [U] Hideout Terminal';
       if (this.career.dirtyCash > 0) return `[E] Stash $${this.career.dirtyCash.toLocaleString()} Dirty Cash · [U] Hideout Terminal`;
       return '[U] Open Hideout Shop, Racks & Freight Dispatch Terminal';

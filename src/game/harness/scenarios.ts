@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { createItem } from '../sim/itemSystem';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
-import { BUST_FINE_PER_HEAT, buyFrontBusiness, IMPOUND_FEE, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
+import { BUST_FINE_PER_HEAT, buyFrontBusiness, EXPOSURE_MAX, IMPOUND_FEE, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -187,6 +187,7 @@ const scenarios: Scenario[] = [
       arrived(h, vanId, { radius: 3 });
       h.press('enter_exit');
       expect(h.observe().vehicle?.id === vanId, 'did not get into the van');
+      h.sim.career.exposure = 3; // the police have something on you (#45)
       h.menu('accept_freight');
       let o = h.observe();
       expect(o.job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(o.job)}`);
@@ -213,6 +214,7 @@ const scenarios: Scenario[] = [
       expect(h.sim.career.cleanCash > before, 'no freight payout');
       expect(h.sim.career.bankCash === 0, 'a job pays into the Wallet, not the Bank');
       expect(h.sim.career.activeFreightJob === null, 'job should be complete');
+      expect(h.sim.career.exposure === 2, `legit work should lower Exposure by 1: ${h.sim.career.exposure}`);
     },
   },
   {
@@ -409,6 +411,61 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'mask (#46): the same heist masked gives half the heat and no Exposure',
+    run: (h) => {
+      const c = h.sim.career;
+      const me = () => h.sim.getLocalAgent();
+      h.cheatGiveTool('keycard');
+      const lab = (masked: boolean) => {
+        (h.sim as unknown as { heistCooldowns: Map<string, number> }).heistCooldowns.clear();
+        arrived(h, 'heist_synchem_lab', { fast: true, timeoutSec: 200 });
+        if (me().masked !== masked) h.press('toggle_mask');
+        expect(me().masked === masked, `mask should be ${masked ? 'on' : 'off'}`);
+        c.heat = 1; // already wanted, so being seen masked doesn't add its own +1 on top
+        const exposure = c.exposure;
+        h.press('interact');
+        expect(h.observe().heist, 'lab heist did not start');
+        h.wait(7.5);
+        return { heat: c.heat - 1, exposure: c.exposure - exposure, msg: h.observe().events.find((e) => e.includes('alarm')) ?? '' };
+      };
+      const plain = lab(false);
+      const masked = lab(true);
+      expect(plain.heat === 2 && plain.exposure === 2, `unmasked: full heat and Exposure (heat +${plain.heat}, exposure +${plain.exposure})`);
+      expect(masked.heat === 1 && masked.exposure === 0, `masked: half heat, no Exposure (heat +${masked.heat}, exposure +${masked.exposure})`);
+      expect(masked.msg.includes('Masked: half heat') && !plain.msg.includes('Masked'), `the heat message should say when the mask halved it: "${masked.msg}"`);
+
+      // a 1-heat crime rounds down to nothing while masked
+      const before = c.heat;
+      h.sim.addCrimeHeat(1, 'Rammed a police cruiser!');
+      expect(c.heat === before && c.exposure === 2, `a masked 1-heat crime should add nothing: heat ${before}->${c.heat}, exposure ${c.exposure}`);
+      expect(h.observe().events.at(-1)?.includes('no heat'), `and say so: ${h.observe().events.at(-1)}`);
+    },
+  },
+  {
+    name: 'exposure (#45): unmasked crimes raise it up to a cap; it only drops after a day with none',
+    run: (h) => {
+      const exp = () => h.sim.career.exposure; // a getter, so TypeScript doesn't narrow it between steps
+      expect(exp() === 0 && !h.sim.getLocalAgent().masked, 'a new career starts unexposed and unmasked');
+      h.sim.addCrimeHeat(3, 'Test alarm!');
+      expect(exp() === 3, `an unmasked 3-heat crime should give 3 Exposure: ${exp()}`);
+      for (let i = 0; i < 5; i++) h.sim.addCrimeHeat(3, 'Test alarm!');
+      expect(exp() === EXPOSURE_MAX, `Exposure is capped at ${EXPOSURE_MAX}: ${exp()}`);
+
+      // the day you committed a crime doesn't count as quiet
+      h.menu('end_day');
+      expect(exp() === EXPOSURE_MAX, `no drop after a day with an unmasked crime: ${exp()}`);
+      // a quiet day: down by 1, and the player is told
+      h.menu('end_day');
+      expect(exp() === EXPOSURE_MAX - 1, `a quiet day should lower Exposure by 1: ${exp()}`);
+      expect(h.observe().events.some((e) => e.includes('Exposure down to 9/10')), 'the quiet-day drop should be announced');
+      // masked crimes don't spoil a quiet day
+      h.press('toggle_mask');
+      h.sim.addCrimeHeat(2, 'Test alarm!');
+      h.menu('end_day');
+      expect(exp() === EXPOSURE_MAX - 2, `a masked crime shouldn't stop the daily drop: ${exp()}`);
+    },
+  },
+  {
     name: 'heist -> fence: lab vault yields a crate that sells for dirty cash',
     run: (h) => {
       h.cheatGiveTool('keycard');
@@ -465,6 +522,57 @@ const scenarios: Scenario[] = [
       expect(payClean(c, 500) === 'Bank' && B() === bank - 500 && W() === 1000, 'a small payment should come from the Bank');
       expect(payClean(c, B() + 400) === 'Bank + Wallet' && B() === 0 && W() === 600, 'the rest should come from the Wallet');
       expect(payClean(c, 5000) === null && W() === 600, 'a payment you cannot cover changes nothing');
+    },
+  },
+  {
+    name: 'hidden storage (#45): [E] hides crates up to the tier limit, they survive a reload, the terminal gives them back',
+    run: (h) => {
+      const g = globalThis as { localStorage?: unknown };
+      const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const store = new Map<string, string>();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
+      });
+      try {
+        const c = () => h.sim.career;
+        const hands = () => h.observe().player.hands.join(' | ');
+        h.press('enter_exit');
+        arrived(h, 'hideout');
+        h.cheatCash(undefined, 0);
+        const crates = [h.cheatGiveItem('cyber_stash'), h.cheatGiveItem('cyber_stash')];
+        const crateValue = h.sim.items.find((i) => i.id === crates[0])!.value;
+        expect(h.observe().prompt?.includes('Hide the Tech Crate'), `the hideout should offer to hide a held crate: ${h.observe().prompt}`);
+        h.press('interact');
+        h.press('interact');
+        expect(c().hiddenItems.length === 2 && !hands().includes('Cyber-Tech'), `both crates should be hidden: ${c().hiddenItems.length} hidden, hands ${hands()}`);
+        expect(hands().includes('Sidearm'), `the pistol stays on you: ${hands()}`);
+
+        // tier 1 holds 2: a third stays in your hands, and dirty cash still stashes past it
+        h.cheatGiveItem('cyber_stash');
+        expect(h.observe().prompt?.includes('full'), `a full store should say so: ${h.observe().prompt}`);
+        h.cheatCash(undefined, 12000);
+        h.press('interact');
+        const msg = h.observe().events.at(-1) ?? '';
+        expect(c().hiddenItems.length === 2 && c().hideoutDirtyCash === 12000 && c().dirtyCash === 0, `with storage full, [E] should still stash the cash: stash ${c().hideoutDirtyCash}`);
+        expect(msg.includes('$10,000 hidden') && msg.includes('$2,000 in the open'), `the stash message should split hidden and open cash: ${msg}`);
+        h.press('interact');
+        expect(h.observe().events.at(-1)?.includes('Hidden storage is full'), `then [E] says it's full: ${h.observe().events.at(-1)}`);
+
+        // saved: a reload keeps what's hidden
+        h.sim.resetWorld();
+        expect(c().hiddenItems.length === 2 && c().hiddenItems.every((i) => i.kind === 'cyber_stash'), `hidden items should survive a reload: ${JSON.stringify(c().hiddenItems)}`);
+
+        // the terminal hands one back, with its value
+        h.press('enter_exit');
+        arrived(h, 'hideout');
+        h.menu('take_hidden');
+        const back = h.sim.items.find((i) => i.kind === 'cyber_stash' && i.holderId === h.sim.getLocalAgent().id && !i.consumed);
+        expect(back && back.value === crateValue && c().hiddenItems.length === 1, `take_hidden should give back a crate worth ${crateValue}: ${back?.value}, ${c().hiddenItems.length} left`);
+      } finally {
+        if (real) Object.defineProperty(globalThis, 'localStorage', real);
+        else delete g.localStorage;
+      }
     },
   },
   {

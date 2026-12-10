@@ -30,6 +30,9 @@ export function createInitialCareerState(bayIndex = 1): CareerEconomyState {
     aiFleetCount: 0,
     aiFleetSmuggling: false,
     heat: 0,
+    exposure: 0,
+    exposureRaisedToday: false,
+    hiddenItems: [],
     heatClearTimer: 0,
     bustedTimer: 0,
     blockedBridgeIds: [],
@@ -113,6 +116,22 @@ export function payImpoundFee(state: CareerEconomyState, car: { id: string; labe
   return { ok: true, msg: `Paid the $${IMPOUND_FEE.toLocaleString()} impound fee (${from}). ${car.label} is released: it's in the lot beside the precinct.` };
 }
 
+/** Exposure (#45): how much the police can tie crimes to you personally. Capped, so a bad day is recoverable. */
+export const EXPOSURE_MAX = 10;
+
+/** An unmasked crime: Exposure rises by its heat, and won't drop at the next day rollover. */
+export function raiseExposure(state: CareerEconomyState, amount: number): void {
+  state.exposure = Math.min(EXPOSURE_MAX, state.exposure + amount);
+  state.exposureRaisedToday = true;
+}
+
+/** Legit work or a quiet day lowers Exposure. Returns how much it actually dropped. */
+export function lowerExposure(state: CareerEconomyState, amount: number): number {
+  const before = state.exposure;
+  state.exposure = Math.max(0, state.exposure - amount);
+  return before - state.exposure;
+}
+
 export const BANK_WITHDRAWAL = 1000;
 
 /** At the bank: the whole Wallet goes into the Bank, or with an empty Wallet $1,000 comes out. */
@@ -132,6 +151,29 @@ export function useBankCounter(state: CareerEconomyState): { ok: boolean; msg: s
   return { ok: true, msg: `Withdrew $${amount.toLocaleString()} to your Wallet ($${state.bankCash.toLocaleString()} left in the Bank).` };
 }
 
+/** Hidden Storage (#45): how much stashed dirty cash your hideout tier can hide from a raid */
+export function hiddenCashCap(state: CareerEconomyState): number {
+  return REAL_ESTATE_TIERS[state.realEstateTier as 1 | 2 | 3]?.hiddenCash ?? REAL_ESTATE_TIERS[1].hiddenCash;
+}
+
+/** Hidden Storage (#45): how many illicit items your hideout tier can hide */
+export function hiddenSlotCap(state: CareerEconomyState): number {
+  return REAL_ESTATE_TIERS[state.realEstateTier as 1 | 2 | 3]?.hiddenSlots ?? REAL_ESTATE_TIERS[1].hiddenSlots;
+}
+
+/** Stashed dirty cash above the hidden cap sits in the open, where a raid can find it */
+export function stashInTheOpen(state: CareerEconomyState): number {
+  return Math.max(0, state.hideoutDirtyCash - hiddenCashCap(state));
+}
+
+/** "Stash $12,000: $10,000 hidden, $2,000 in the open" — the player always knows what a raid could take */
+export function stashSplitText(state: CareerEconomyState): string {
+  const open = stashInTheOpen(state);
+  const total = `Stash $${state.hideoutDirtyCash.toLocaleString()}`;
+  if (open === 0) return `${total}, all hidden.`;
+  return `${total}: $${(state.hideoutDirtyCash - open).toLocaleString()} hidden, $${open.toLocaleString()} in the open where a raid can find it.`;
+}
+
 /** At your hideout ([E]): all dirty cash on you goes into the stash. */
 export function stashDirtyCash(state: CareerEconomyState): { ok: boolean; msg: string } {
   if (state.dirtyCash <= 0) return { ok: false, msg: 'No dirty cash on you to stash.' };
@@ -139,7 +181,7 @@ export function stashDirtyCash(state: CareerEconomyState): { ok: boolean; msg: s
   state.hideoutDirtyCash += amount;
   state.dirtyCash = 0;
   saveCareerToStorage(state);
-  return { ok: true, msg: `Stashed $${amount.toLocaleString()} Dirty Cash at the hideout ($${state.hideoutDirtyCash.toLocaleString()} stashed).` };
+  return { ok: true, msg: `Stashed $${amount.toLocaleString()} Dirty Cash at the hideout. ${stashSplitText(state)}` };
 }
 
 /**
@@ -293,6 +335,12 @@ export function advanceWorkDay(
 ): void {
   // each front's daily laundering cap starts over
   state.launderedTodayByFront = {};
+
+  // A day without an unmasked crime: the police lose the trail a little (#45)
+  if (!state.exposureRaisedToday && lowerExposure(state, 1) > 0) {
+    pushEvent(`A quiet day: Exposure down to ${state.exposure}/${EXPOSURE_MAX}`, 'info');
+  }
+  state.exposureRaisedToday = false;
 
   // Pay owned Chrome Alley Front passive Clean daily revenue
   let frontIncome = 0;
