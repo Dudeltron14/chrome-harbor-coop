@@ -318,7 +318,33 @@ async function streets(d: Driver): Promise<string[]> {
   return log;
 }
 
-const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets };
+/** Chase camera through the multi-level parking garage: ground floor, up both ramps to the top deck and out (#30). */
+async function garage(d: Driver): Promise<string[]> {
+  const log: string[] = [];
+  d.rec(false);
+  await d.run({ cmd: 'cheat', teleport: { x: 26, z: -46 } });
+  await d.wait(0.5);
+  d.rec(true);
+  const route: [string, string][] = [
+    ['26,-70', 'Into the parking garage, ground floor'],
+    ['26,-95', 'Up the ramp to deck 1'],
+    ['40,-95', 'Deck 1'],
+    ['42,-86', 'Up the ramp to the top deck'],
+    ['42,-68', 'Up the ramp to the top deck'],
+    ['34,-66', 'Top deck'],
+  ];
+  for (const [wp, label] of route) {
+    await d.caption(label);
+    const st = await d.goto(wp, { radius: 2.5, maxSec: 20 });
+    log.push(`${wp}: ${st}`);
+    await d.still(`garage_${wp.replace(/[,-]/g, '_')}`);
+  }
+  await d.wait(0.8);
+  d.rec(false);
+  return log;
+}
+
+const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets, garage };
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);

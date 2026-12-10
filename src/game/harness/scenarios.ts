@@ -1,4 +1,5 @@
 import { CameraRig } from '../render/cameraRig';
+import { createCameraCollisionWorld, sightBlockedByCity } from '../render/cameraCollision';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
 import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
@@ -993,6 +994,33 @@ const scenarios: Scenario[] = [
       vehicles.push(car);
       settle(aim, { ...me, aiming: true }, 120);
       expect(lensRight(aim) > 0.5, `aim lens jumped shoulders beside a car (x ${lensRight(aim).toFixed(2)})`);
+    },
+  },
+  {
+    name: 'camera (#30): driving under a garage deck keeps the chase lens below the slab with the car in view',
+    run: (h) => {
+      const sim = h.sim;
+      const world = createCameraCollisionWorld(sim.city, sim.staticColliders, () => [], () => []);
+      const base = sim.vehicles[0];
+      const me = { ...sim.getLocalAgent(), vehicleId: base.id, insideBuildingId: null };
+      const deck = (id: string) => sim.city.decks.find((d) => d.id === id)!;
+      // ground floor under Deck 1, and Deck 1 under Deck 2, at the same spot
+      const cases = [
+        { label: 'ground floor', y: 0, ceiling: deck('garage_d1_east').topY - deck('garage_d1_east').thickness },
+        { label: 'deck 1', y: deck('garage_d1_east').topY, ceiling: deck('garage_d2_west').topY - deck('garage_d2_west').thickness },
+      ];
+      for (const archetype of ['sedan', 'van'] as const) {
+        for (const c of cases) {
+          const car = { ...base, archetype, id: 'cam_garage_car', pos: { x: 31.5, y: c.y, z: -84 }, vel: { x: 0, y: 0, z: 0 }, yaw: Math.PI, speed: 0 }; // synthetic fixture: facing -Z, deeper into the garage
+          const rig = new CameraRig(16 / 9);
+          rig.setCollisionWorld(world);
+          for (let i = 0; i < 120; i++) rig.update(me, car, base, 1 / 60);
+          const lens = rig.camera.position;
+          const at = `${archetype} on the ${c.label}: lens y ${lens.y.toFixed(2)} under a ceiling at ${c.ceiling.toFixed(2)}`;
+          expect(lens.y < c.ceiling - 0.2 && lens.y > c.y + 0.5, `the lens should stay under the deck above (${at})`);
+          expect(!sightBlockedByCity(world, lens, { x: car.pos.x, y: car.pos.y + 1, z: car.pos.z }), `the car should be in view (${at})`);
+        }
+      }
     },
   },
 ];
