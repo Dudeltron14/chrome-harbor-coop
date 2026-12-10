@@ -18,8 +18,8 @@ export function dressArtGallery(group: THREE.Group): void {
   const opal = new THREE.MeshBasicMaterial({ color: 0xfff0cf });
   const led = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
   const screen = new THREE.MeshBasicMaterial({ color: 0x7fd9a0 });
-  const sky = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xcfe8f2, emissive: 0xbfe6ff, roughness: 0.3 }), 'emissiveIntensity', 0.9, 0.12);
-  const warmGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xf1e0bd), emissive: 0xffd49a, roughness: 0.9 }), 'emissiveIntensity', 0.3, 1.2);
+  const sky = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xcfe8f2, emissive: 0x9fd2f0, roughness: 0.3 }), 'emissiveIntensity', 0.32, 0.08);
+  const warmGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xf1e0bd), emissive: 0xffd49a, roughness: 0.9 }), 'emissiveIntensity', 0.55, 1.2);
   const tealNeon = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0x7ff0e6, emissive: 0x3ee0d0, roughness: 0.4 }), 'emissiveIntensity', 0.6, 2.6);
   const beacon = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff2010, roughness: 0.4 }), 'emissiveIntensity', 0.8, 3);
   const paint = [0xd9475f, 0x2f6fb4, 0xe3a72d, 0x3f9a6e, 0x8c4fc0, 0xe8e2cf, 0x1f2a4a, 0xc85f2e];
@@ -116,6 +116,8 @@ export function dressArtGallery(group: THREE.Group): void {
   for (const dx of [-5.8, 5.8]) box(tealNeon, 0.08, 1.7, 0.08, dx, 5.4, -8.32);
   for (const x of [-14, -9, 9, 14]) {
     box(stone, 0.7, 7.7, 0.4, x, 3.85, -8.2);
+    box(warmGlow, 0.5, 0.12, 0.3, x, 0.08, -8.55);
+    light(0xffe6c0, 3, 6, x, 0.6, -9.2);
     box(glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(paint[Math.abs(x) % paint.length]), emissive: paint[Math.abs(x) % paint.length], roughness: 0.8 }), 'emissiveIntensity', 0.25, 0.7), 1.1, 3.2, 0.06, x, 4.6, -8.45);
   }
   for (const x of [-11.5, -6, 6, 11.5]) {
@@ -126,6 +128,8 @@ export function dressArtGallery(group: THREE.Group): void {
     group.add(bust);
     box(white, 0.5, 0.7, 0.5, x + 0.9, 0.7, -8.3);
     box(glass, 3.6, 2.2, 0.05, x, 1.7, -8.6);
+    for (const dx of [-1.85, 1.85]) box(steel, 0.12, 2.4, 0.5, x + dx, 1.7, -8.35);
+    box(steel, 3.8, 0.12, 0.5, x, 2.86, -8.35);
     box(stone, 3.9, 0.12, 0.3, x, 0.55, -8.12);
     box(darkGlass, 3.6, 1.2, 0.06, x, 6.6, -8.04);
   }
@@ -138,10 +142,15 @@ export function dressArtGallery(group: THREE.Group): void {
     box(stone, 4.7, 0.12, 0.3, x, 4.3, 8.12);
   }
   sign('GALLERY', 'TIDELINE', 6, 1.1, 0, 2.4, 8.25, 0);
-  for (const z of [-4.5, 1.5]) {
-    box(darkGlass, 0.06, 2.2, 3, -17.04, 5.6, z);
-    box(stone, 0.3, 0.12, 3.3, -17.12, 4.4, z);
+  for (const z of [-4.5, 1.5, 5.5]) {
+    box(z > 0 ? warmGlow : darkGlass, 0.06, 2.2, 2.6, -17.04, 5.6, z);
+    box(stone, 0.3, 0.12, 2.9, -17.12, 4.4, z);
+    box(stone, 0.14, 2.3, 0.12, -17.1, 5.6, z - 1.3);
+    box(stone, 0.14, 2.3, 0.12, -17.1, 5.6, z + 1.3);
+    box(stone, 0.14, 0.1, 2.6, -17.1, 5.6, z);
+    box(stone, 0.14, 2.2, 0.1, -17.1, 5.6, z);
   }
+  box(granite, 0.3, 0.6, 16.4, -17.12, 0.3, 0);
   // escape: posts and beams tying both flights to the wall, a lamp on the landing and the roof walk
   for (const [x, z, top] of [[-18.3, 9.7, 3.75], [-24.7, 6.2, 3.75], [-18.3, -8.3, 7.65], [-24.7, -6.2, 7.65]] as const) box(steel, 0.18, top, 0.18, x, top / 2, z);
   for (const [y, z] of [[1.6, -3], [3.6, 3], [5.6, -1], [7.4, -5]] as const) box(steel, 8, 0.14, 0.14, -21, y, z);
@@ -181,7 +190,7 @@ export function dressArtGallery(group: THREE.Group): void {
   /* ---------------- the exhibition hall ---------------- */
   box(oak, 21.6, 0.02, 15.2, -6, 0.07, 0);
   // paintings on the north, south and west walls, and both faces of the two display walls
-  for (const x of [-12, -7, -2]) painting(x, 2.1, -7.6, 2.6, 1.8, 's');
+  for (const x of [-13.2, -8.7, -4.4]) painting(x, 2.1, -7.6, 2.6, 1.8, 's');
   for (const x of [-12.5, 2.5]) painting(x, 2.4, 7.6, 2.2, 1.6, 'n');
   for (const z of [-4, 0.5, 5]) painting(-16.6, 2.1, z, 2.4, 1.7, 'e');
   for (const [x, z0] of [[-9, 1], [-4, 2]] as const) {
@@ -231,7 +240,7 @@ export function dressArtGallery(group: THREE.Group): void {
     box(steel, 1.5, 0.06, 0.22, x, 3.68, 0);
     box(opal, 1.4, 0.03, 0.16, x, 3.64, 0);
   }
-  placard('VAULT', 'CLIMATE STORE  ·  18°C', 2.4, 11.22, 3.15, 0, Math.PI / 2);
+  placard('VAULT', 'CLIMATE STORE  ·  65°F', 2.4, 11.22, 3.15, 0, Math.PI / 2);
   const hazard = [std(0xe0b429, 0.6), std(0x1d1d1d, 0.6)];
   for (const z of [-1.32, 1.32]) for (let i = 0; i < 8; i++) box(hazard[i % 2], 0.16, 0.42, 0.22, 11.3, 0.21 + i * 0.42, z);
   // the vault: a heavy door standing open, racks of wrapped paintings, the climate unit
@@ -247,12 +256,12 @@ export function dressArtGallery(group: THREE.Group): void {
     box(steel, 0.05, 0.08, 9.6, 5.25, y, 3);
   }
   for (const [x, z] of [[6.4, 5.5], [9.6, 5.5]] as const) {
-    for (let i = 0; i < 5; i++) box(std(i % 2 ? 0xd8cdb8 : paint[(i + Math.round(x)) % paint.length], 0.9), 0.9, 1.6, 0.06, x, 1.4, z - 1.6 + i * 0.8);
+    for (let i = 0; i < 5; i++) box(std(i % 2 ? 0xd8cdb8 : paint[(i + Math.round(x)) % paint.length], 0.9), 0.7, 1.5, 0.06, x, 1.45, z - 1.6 + i * 0.8);
     for (const dz of [-1, 1]) painting(x < 8 ? 6.83 : 9.17, 1.7, z + dz, 1.4, 1, x < 8 ? 'e' : 'w');
   }
   box(white, 1.2, 1.8, 0.6, 7, 0.9, -1.4);
   for (let i = 0; i < 3; i++) box(screen, 0.2, 0.08, 0.02, 6.8 + i * 0.25, 1.5, -1.09);
-  placard('CLIMATE CONTROL', '18°C  ·  45% RH', 2.6, 8, 2.9, 7.6, Math.PI);
+  placard('CLIMATE CONTROL', '65°F  ·  45% RH', 2.6, 8, 2.9, 7.6, Math.PI);
   for (const z of [-0.5, 4]) {
     box(steel, 1.5, 0.06, 0.22, 8, 3.68, z);
     box(opal, 1.4, 0.03, 0.16, 8, 3.64, z);
@@ -264,11 +273,29 @@ export function dressArtGallery(group: THREE.Group): void {
 
   /* ---------------- upstairs ---------------- */
   // the security office: the console with camera feeds, a chair, the ladder up to the hatch, a white tube light
-  const feed = std(0x2e3d33, 0.9);
   box(steel, 0.4, 1.3, 3.2, 16.4, 5.55, -4.5);
+  const feeds = ['HALL', 'VAULT DOOR', 'CORRIDOR', 'LOADING', 'BALCONY', 'ENTRANCE'];
   for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+    const n = r * 3 + c;
     box(screen, 0.02, 0.48, 0.95, 16.18, 5.25 + r * 0.6, -5.6 + c * 1.1);
-    box(feed, 0.01, 0.16, 0.5, 16.16, 5.15 + r * 0.6, -5.7 + c * 1.1);
+    canvasFace((ctx) => {
+      const w = 512;
+      const h = ctx.canvas.height;
+      ctx.fillStyle = '#123018';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#8fe0a0';
+      ctx.lineWidth = 6;
+      // a corridor or room in perspective, different per camera
+      const vx = w * (0.35 + 0.1 * (n % 3));
+      const vy = h * 0.45;
+      for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(vx, vy); ctx.stroke(); }
+      ctx.strokeRect(vx - w * 0.12, vy - h * 0.16, w * 0.24, h * 0.32);
+      if (n % 2 === 0) ctx.fillRect(w * 0.15, h * 0.55, w * 0.12, h * 0.3);
+      ctx.fillStyle = '#c8ffd2';
+      ctx.font = 'bold 44px monospace';
+      ctx.fillText(`CAM ${n + 1} ${feeds[n]}`, 16, 52);
+      ctx.fillText('REC', w - 120, h - 20);
+    }, 0.9, 0.44, 16.16, 5.25 + r * 0.6, -5.6 + c * 1.1, -Math.PI / 2);
   }
   box(std(0x2a2a2a, 0.7), 0.6, 0.12, 0.6, 15, 4.5, -4.5);
   box(std(0x2a2a2a, 0.7), 0.1, 0.7, 0.6, 14.7, 4.85, -4.5);
@@ -293,7 +320,7 @@ export function dressArtGallery(group: THREE.Group): void {
 
   /* ---------------- cameras ---------------- */
   const camWhite = std(0xece8df, 0.45);
-  for (const [x, y, z, yaw] of [[-16.4, 3.4, 7.4, -0.75], [4.4, 3.2, -7.4, -0.25], [16.4, 3.2, -1.4, -0.5], [5.6, 3.2, 7.4, 0.75], [16.4, 3.2, 1.6, -0.6]] as const) {
+  for (const [x, y, z, yaw] of [[-16.4, 3.4, 7.4, -0.75], [4.4, 3.2, -7.4, -0.25], [16.4, 3.2, -1.4, -0.5], [5.6, 3.2, 7.4, 0.75], [16.4, 3.2, 1.6, -0.6], [11.8, 3.2, 1.6, 0.5]] as const) {
     box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
     const cam = new THREE.Group();
     cam.position.set(x, y, z);
@@ -323,7 +350,16 @@ export function dressArtGallery(group: THREE.Group): void {
   placard('ROOF HATCH', 'SECURITY BELOW', 2.2, 14.25, 8.65, -3.75, 0);
   const unit = std(0xc4c9c6, 0.55, 0.25);
   const grille = std(0x3a3f42, 0.7);
-  for (const [x, z] of [[6, -5], [9, 5]]) {
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 16), std(0x6d5a48, 0.8));
+  tank.position.set(11.5, 9.4, 4.5);
+  group.add(tank);
+  for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) box(steel, 0.1, 0.4, 0.1, 11.5 + dx, 8.2, 4.5 + dz);
+  for (const [x, z] of [[2, 6], [-9, 6], [16, 3]]) {
+    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1, 10), steel);
+    vent.position.set(x, 8.5, z);
+    group.add(vent);
+  }
+  for (const [x, z] of [[6, -5], [9, 5], [4, 5.5]]) {
     box(unit, 2.4, 1.3, 1.8, x, 8.65, z);
     box(grille, 1.6, 0.04, 1.2, x, 9.32, z);
   }

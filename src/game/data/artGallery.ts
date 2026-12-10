@@ -33,7 +33,7 @@ const p3 = (lx: number, lz: number, y = 0) => ({ ...at(lx, lz), y });
 
 const building: BuildingDef = {
   id: ID, name: 'Tideline Art Gallery', district: 'Tideline Boardwalk', ...at(0, 0), baseY: 0,
-  width: W, depth: D, height: H, color: 0xe7e1d4, accentColor: 0x3aa7a3,
+  width: W, depth: D, height: H, color: 0xf3efe6, accentColor: 0x3aa7a3,
   interior: {
     doorSide: 'north', secondaryDoorSide: 'east', doorWidth: 3.6, doorHeight: 3, wallThickness: 0.36,
     floorColor: 0x8a8378, role: 'big_score', label: 'GALLERY & VAULT', dressing: 'art_gallery',
@@ -156,6 +156,7 @@ const site: Site = {
     camera_hall: node(-16.4, 7.4, -Math.PI * 0.75, 3.4),
     camera_keycard: node(4.4, -7.4, -Math.PI * 0.25, 3.2),
     camera_corridor: node(16.4, -1.4, -Math.PI / 2, 3.2),
+    camera_vault_door: node(11.8, 1.6, -Math.PI / 2, 3.2),
     camera_vault: node(5.6, 7.4, Math.PI * 0.75, 3.2),
   },
 };
