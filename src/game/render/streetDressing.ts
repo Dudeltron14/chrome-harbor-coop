@@ -75,6 +75,15 @@ const glowMat = (color: number, day: number, night: number) => {
   return m;
 };
 
+/** Street furniture: a faint glow of its own colour after dark only (none by day), standing in for the
+ *  bounce light a real street gets, so small props still read against the dark ground (#76) */
+const NIGHT_LIFT = 0.35;
+const prop = (color: number, roughness = 0.8, metalness = 0.05) => {
+  const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive: color, emissiveIntensity: 0 });
+  glowsAtNight(m, 'emissiveIntensity', 0, NIGHT_LIFT);
+  return m;
+};
+
 type Rect = { x0: number; x1: number; z0: number; z1: number };
 const rectOf = (x: number, z: number, w: number, d: number, pad = 0): Rect => ({ x0: x - w / 2 - pad, x1: x + w / 2 + pad, z0: z - d / 2 - pad, z1: z + d / 2 + pad });
 const inRect = (r: Rect, x: number, z: number) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
@@ -87,41 +96,41 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
 
   const M = {
     sidewalk: mat(0x8c8a84, 0.93, 0.02),
-    kerb: mat(0x6b6a66, 0.9, 0.04),
-    edgeLine: mat(0xe8e4d8, 0.7, 0.02),
+    kerb: prop(0x6b6a66, 0.9, 0.04),
+    edgeLine: prop(0xe8e4d8, 0.7, 0.02),
     grass: mat(0x6f8a4a, 0.97, 0), // light enough to stay green, not a black hole, under the night lamps
     dirt: mat(0x6f6252, 0.97, 0),
     gravel: mat(0x86817a, 0.96, 0.02),
     lotTar: mat(0x45454a, 0.9, 0.02),
     lotLine: mat(0xd8d2c0, 0.7, 0.02),
-    hydrant: mat(0xc62828, 0.55, 0.2),
-    newsBlue: mat(0x1f5fbf, 0.5, 0.25),
-    newsYellow: mat(0xe8b31c, 0.5, 0.2),
-    newsWindow: mat(0xd9dde3, 0.3, 0.1),
+    hydrant: prop(0xc62828, 0.55, 0.2),
+    newsBlue: prop(0x1f5fbf, 0.5, 0.25),
+    newsYellow: prop(0xe8b31c, 0.5, 0.2),
+    newsWindow: prop(0xd9dde3, 0.3, 0.1),
     boothFrame: mat(0x2b2f36, 0.5, 0.5),
     boothGlass: new THREE.MeshStandardMaterial({ color: 0x9fc3d9, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.45 }),
     boothSign: glowMat(0x4fa8ff, 0.4, 1.6),
-    benchWood: mat(0x7a4f2c, 0.85, 0.02),
-    iron: mat(0x26292e, 0.6, 0.6),
-    binGreen: mat(0x2f5a3a, 0.7, 0.15),
-    concrete: mat(0x9a968e, 0.92, 0.02),
-    bush: mat(0x3f6b34, 0.95, 0),
-    dumpster: mat(0x2c5d46, 0.7, 0.3),
-    dumpsterLid: mat(0x1b1e22, 0.8, 0.2),
-    paper: mat(0xe6e1d6, 0.95, 0),
-    can: mat(0xb8bec6, 0.35, 0.7),
+    benchWood: prop(0x7a4f2c, 0.85, 0.02),
+    iron: prop(0x26292e, 0.6, 0.6),
+    binGreen: prop(0x2f5a3a, 0.7, 0.15),
+    concrete: prop(0x9a968e, 0.92, 0.02),
+    bush: prop(0x3f6b34, 0.95, 0),
+    dumpster: prop(0x2c5d46, 0.7, 0.3),
+    dumpsterLid: prop(0x1b1e22, 0.8, 0.2),
+    paper: prop(0xe6e1d6, 0.95, 0),
+    can: prop(0xb8bec6, 0.35, 0.7),
     door: mat(0x1a1d24, 0.6, 0.3),
     doorGlow: glowMat(0xffc977, 0.25, 1.8),
-    frame: mat(0x3a3d44, 0.6, 0.4),
-    pallet: mat(0x9a7448, 0.9, 0),
-    carton: mat(0xb38b5d, 0.9, 0),
-    drum: mat(0x2f61a8, 0.6, 0.35),
-    drumRed: mat(0xa8322f, 0.6, 0.35),
-    bollard: mat(0xe2b51a, 0.6, 0.2),
-    container: mat(0xa8452d, 0.75, 0.35),
+    frame: prop(0x3a3d44, 0.6, 0.4),
+    pallet: prop(0x9a7448, 0.9, 0),
+    carton: prop(0xb38b5d, 0.9, 0),
+    drum: prop(0x2f61a8, 0.6, 0.35),
+    drumRed: prop(0xa8322f, 0.6, 0.35),
+    bollard: prop(0xe2b51a, 0.6, 0.2),
+    container: prop(0xa8452d, 0.75, 0.35),
   };
-  const AWNINGS = [0xd9475f, 0x2f8f83, 0xe39b2d, 0x3f6fd1, 0x8c4fc0].map((c) => mat(c, 0.75, 0.02));
-  const awningStripe = mat(0xf2ece0, 0.75, 0.02);
+  const AWNINGS = [0xd9475f, 0x2f8f83, 0xe39b2d, 0x3f6fd1, 0x8c4fc0].map((c) => prop(c, 0.75, 0.02));
+  const awningStripe = prop(0xf2ece0, 0.75, 0.02);
 
   /* ---------------- what to keep clear of ---------------- */
   const roads = city.roads;
