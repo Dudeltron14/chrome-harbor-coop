@@ -56,6 +56,9 @@ const props: PropDef[] = [
   ...[-8.5, -3.5, 1].flatMap((lx) => [1.8, 5.2].map((lz) => solid(`case_${lx}_${lz}`, 'counter', lx, lz, 3, 1.2, 1.1, 0x2f3a3c))),
   solid('sales_counter', 'counter', -5, -4.2, 6, 1.1, 1.15, 0x5a3f2e),
   solid('under_stair', 'partition', -8, STAIR_Z, 6, 2.6, 1.9, 0x8c8275),
+  // two full-height columns in the open half of the showroom (cover for a loud entry)
+  solid('column_sw', 'partition', -6, 7, 0.6, 0.6, H - 0.4, 0xd9cfbd),
+  solid('column_se', 'partition', -1, 7, 0.6, 0.6, H - 0.4, 0xd9cfbd),
   // strongroom: deposit-box walls and a centre island to fight around
   solid('deposit_east', 'partition', 13.4, 3, 0.8, 14, 2.4, 0x8a9394),
   solid('deposit_west', 'partition', 6.4, 4.5, 0.8, 9, 2.4, 0x8a9394),
@@ -69,6 +72,14 @@ const props: PropDef[] = [
   solid('up_manager_north_e', 'partition', 11.2, -6.5, 5.6, 0.3, TO_ROOF, WALL, UPPER),
   // railings along the gallery and balcony edges over the double-height showroom
   solid('rail_gallery', 'railing', -3, -1.15, 16, 0.15, 1.1, 0xc9a55a, UPPER),
+  // upstairs staff offices: desks and filing cabinets along the north wall
+  ...[-12, -8, 0.5].map((lx) => solid(`office_desk_${lx}`, 'table', lx, -10.3, 2.4, 0.9, 0.78, 0x6b4c36, UPPER)),
+  ...[-3, 3.4].map((lx) => solid(`office_files_${lx}`, 'partition', lx, -10.55, 1, 0.6, 1.4, 0x7d8a8c, UPPER)),
+  // fire-escape railings on the landing and the roof walk
+  solid('rail_escape_landing_n', 'railing', 18.25, -7.9, 7.9, 0.15, 1.1, 0x4b5153, 4.25),
+  solid('rail_escape_landing_e', 'railing', 22.1, -6, 0.15, 4, 1.1, 0x4b5153, 4.25),
+  solid('rail_escape_walk_s', 'railing', 18, 11.3, 8, 0.15, 1.1, 0x4b5153, H),
+  solid('rail_escape_walk_e', 'railing', 21.9, 9.9, 0.15, 3, 1.1, 0x4b5153, H),
   // outside: the sills of the two bay display windows, and a dumpster in the alley (cover by the van spot)
   solid('window_sill_north', 'partition', -14.45, -5.2, 0.9, 6.2, 0.8, 0x2e2b2a),
   solid('window_sill_south', 'partition', -14.45, 5.2, 0.9, 6.2, 0.8, 0x2e2b2a),
@@ -143,7 +154,10 @@ const site: Site = {
     guard_showroom: node(-3, 0.2, -Math.PI / 2),
     guard_corridor: node(3.5, -8.8, Math.PI / 2),
     camera_showroom: node(-13.2, 10.2, -Math.PI * 0.75, 3.2),
+    camera_keycard: node(-7.6, -6.1, Math.PI * 0.85, 3.2),
+    camera_alley_door: node(2.2, -10.6, Math.PI / 2, 3.2),
     camera_corridor: node(13.2, -10.2, -Math.PI / 2, 3.2),
+    camera_vault_door: node(5.6, -5.9, Math.PI * 0.25, 3.2),
     camera_strongroom: node(13.2, 10.2, Math.PI * 0.75, 3.2),
   },
 };

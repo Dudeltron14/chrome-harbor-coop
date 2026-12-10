@@ -83,6 +83,18 @@ export function dressJewelryExchange(group: THREE.Group): void {
     group.add(face);
   };
 
+  // Grand stair (data: x -11..1 at STAIR_Z 9.2, rising west): walnut stringers and a solid stepped base.
+  const stairLen = Math.hypot(12, 4);
+  for (const dz of [-1.38, 1.38]) {
+    const stringer = box(walnut, stairLen, 0.45, 0.14, -5, 2, 9.2 + dz);
+    stringer.rotation.z = -Math.atan2(4, 12);
+  }
+  for (let i = 0; i < 4; i++) box(walnut, 3, 3.7 - i, 2.6, -9.5 + i * 3, (3.7 - i) / 2, 9.2);
+  for (const x of [-6, -1]) {
+    box(brass, 0.8, 0.25, 0.8, x, 8.0, 7);
+    box(brass, 0.8, 0.2, 0.8, x, 0.1, 7);
+  }
+
   // Showroom: polished marble with a carpet runner from the front door, gem vitrines on the display cases.
   box(marble, 18.6, 0.02, 17.2, -4.5, 0.07, 2.25);
   box(carpet, 14, 0.02, 2.4, -7, 0.09, 0);
@@ -153,6 +165,23 @@ export function dressJewelryExchange(group: THREE.Group): void {
 
   // The alley side: the staff door's sign and a security light over the van spot; paving round the lot.
   placard('DELIVERIES', 'STAFF ENTRANCE  ·  RING BELL', 3.4, 0, 3.55, -11.08, Math.PI, '#20282a');
+  for (const x of [-1.95, 1.95]) box(steel, 0.25, 3.1, 0.3, x, 1.55, -11.2);
+  box(steel, 4.2, 0.3, 0.3, 0, 3.05, -11.2);
+  box(std(0x8f9396, 0.5, 0.4), 3.6, 0.55, 0.12, 0, 2.7, -11.12);
+  for (const x of [-9, -4.5, 4.5, 9]) {
+    box(darkGlass, 2.2, 1.9, 0.06, x, 6.0, -11.04);
+    box(stone, 2.5, 0.12, 0.3, x, 4.98, -11.12);
+  }
+  box(steel, 0.16, 8.2, 0.16, -12.6, 4.1, -11.15);
+  const dumpster = std(0x2f7a55, 0.6, 0.2);
+  box(dumpster, 3.25, 0.12, 1.65, 8, 1.56, -15);
+  box(std(0x1f5a3d, 0.6), 3.3, 0.08, 1.7, 8, 1.66, -15.05);
+  for (const dx of [-1.3, 1.3]) box(std(0x1a1a1a, 0.8), 0.25, 0.25, 0.25, 8 + dx, 0.12, -14.3);
+  // lamps on the fire escape so the climb reads after dark
+  box(steel, 0.4, 0.2, 0.3, 21.6, 6.6, -7.6);
+  light(0xffe6b0, 5, 9, 20, 6.3, -6);
+  box(steel, 0.4, 0.2, 0.3, 21.6, 10.6, 11);
+  light(0xffe6b0, 5, 9, 18, 10.3, 9.5);
   box(steel, 0.5, 0.25, 0.4, 3, 4.6, -11.3);
   light(0xfff2d6, 6, 12, 3, 4.3, -12.5);
   const paving = std(0xb8b1a6, 0.95);
@@ -196,28 +225,83 @@ export function dressJewelryExchange(group: THREE.Group): void {
       for (let col = 0; col < Math.floor(len / 0.6); col++) box(brass, 0.02, 0.4, 0.45, x + face * 0.01, 0.4 + row * 0.5, z0 + 0.3 + col * 0.6);
     }
   }
-  for (let i = 0; i < 6; i++) box(std(0xe7b93e, 0.3, 0.9), 0.5, 0.18, 0.26, 11.5, 1.7 + Math.floor(i / 3) * 0.18, 0.2 + (i % 3) * 0.6);
+  const gold = std(0xf2c24a, 0.35, 0.35);
+  const cash = std(0x5f8a55, 0.85);
+  for (let i = 0; i < 9; i++) box(gold, 0.5, 0.18, 0.26, 11.5, 1.7 + Math.floor(i / 3) * 0.18, -0.4 + (i % 3) * 0.6);
+  for (let i = 0; i < 6; i++) box(cash, 0.42, 0.22, 0.3, 11.5, 1.71 + Math.floor(i / 3) * 0.22, 1.9 + (i % 3) * 0.55);
+  for (const [x, z] of [[7.8, 9.6], [12.2, 9.6]]) {
+    box(steel, 1.3, 0.08, 0.9, x, 0.75, z);
+    for (let i = 0; i < 6; i++) box(i % 2 ? gold : cash, 0.4, 0.2, 0.3, x - 0.4 + (i % 3) * 0.4, 0.9 + Math.floor(i / 3) * 0.2, z);
+    for (const dx of [-0.55, 0.55]) box(steel, 0.05, 0.75, 0.05, x + dx, 0.38, z - 0.4);
+  }
+  for (const z of [-3, 2, 7]) {
+    box(steel, 1.6, 0.06, 0.24, 9.5, 3.68, z);
+    box(opal, 1.5, 0.03, 0.18, 9.5, 3.64, z);
+  }
+  for (const y of [0.1, 2.9]) {
+    box(steel, 0.04, 0.12, 17, 13.62, y, 2.25);
+    box(steel, 8.6, 0.12, 0.04, 9.6, y, 10.62);
+  }
+  const hazard = [std(0xe0b429, 0.6), std(0x1d1d1d, 0.6)];
+  for (const x of [7.85, 10.55]) {
+    for (let i = 0; i < 8; i++) box(hazard[i % 2], 0.22, 0.42, 0.16, x, 0.21 + i * 0.42, -6.82);
+  }
+  box(stripe, 0.12, 0.012, 1.4, 8.2, 0.075, -6.6);
+  box(stripe, 0.12, 0.012, 1.4, 10.2, 0.075, -6.6);
 
   // Upstairs: the security room's monitor bank and the manager's desk and safe.
-  box(steel, 0.5, 1.5, 3.4, 13.4, 4.75 + 0.5, -9);
-  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) box(screen, 0.02, 0.42, 0.95, 13.14, 5 + r * 0.55, -10.1 + c * 1.1);
-  box(walnut, 1.2, 0.8, 3, 12.2, 4.4, -9);
+  box(walnut, 1.3, 0.85, 3.4, 13.1, 4.43, -9);
+  box(steel, 0.5, 1.35, 3.4, 13.5, 5.53, -9);
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) box(screen, 0.02, 0.48, 1.0, 13.24, 5.2 + r * 0.6, -10.1 + c * 1.1);
+  box(std(0x2a2a2a, 0.7), 0.6, 0.5, 0.6, 11.8, 4.25, -9);
+  box(std(0x2a2a2a, 0.7), 0.1, 0.6, 0.6, 11.5, 4.8, -9);
+  box(locker, 0.6, 1.4, 1.2, 6.2, 4.7, -10.3);
+  for (const x of [9.4, 10.6]) box(steel, 0.06, 4.5, 0.06, x, 6.25, -9.55);
+  for (let y = 4.3; y < 8.5; y += 0.35) box(steel, 1.2, 0.04, 0.05, 10, y, -9.55);
+  for (const [x, z] of [[9.1, -7.6], [10.9, -7.6]]) box(steel, 0.08, 2.05, 0.08, x, 5.02, z);
   box(walnut, 2.6, 0.8, 1.3, 10.5, 4.4, 3);
   box(steel, 0.9, 1.1, 0.9, 13.2, 4.55, 9.5);
   box(carpet, 7.6, 0.02, 9, 9.5, 4.03, 4);
   placard('SECURITY', 'MONITORING', 2.4, 9, 6.6, -6.33);
+  for (const x of [-12, -8, 0.5]) {
+    box(std(0x3b3b3b, 0.6), 0.6, 0.22, 0.45, x - 0.4, 4.89, -10.3);
+    box(brass, 0.08, 0.4, 0.08, x + 0.8, 4.98, -10.45);
+    box(std(0x2a2a2a, 0.7), 0.5, 0.5, 0.5, x, 4.25, -9.5);
+  }
+  box(std(0x9fc9e0, 0.3), 0.4, 1.2, 0.4, -5.8, 4.6, -10.6);
+  placard('ACCOUNTS', 'STAFF OFFICES', 2.6, -9, 6.6, -6.67, Math.PI);
 
   // Cameras watching the staff and strongroom doors.
-  for (const [x, y, z, yaw] of [[-13.2, 3.2, 10.2, -0.75], [13.2, 3.2, -10.2, -0.5], [13.2, 3.2, 10.2, 0.75]] as const) {
-    const cam = box(std(0xe6e2da, 0.5), 0.5, 0.25, 0.25, x, y, z);
+  const camWhite = std(0xece8df, 0.45);
+  for (const [x, y, z, yaw] of [[-13.2, 3.2, 10.2, -0.75], [-7.6, 3.2, -6.1, 0.85], [2.2, 3.2, -10.6, 0.5],
+    [13.2, 3.2, -10.2, -0.5], [5.6, 3.2, -5.9, 0.25], [13.2, 3.2, 10.2, 0.75]] as const) {
+    box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
+    const cam = new THREE.Group();
+    cam.position.set(x, y, z);
     cam.rotation.y = yaw * Math.PI;
-    box(led, 0.05, 0.05, 0.05, x, y + 0.15, z);
+    cam.rotation.x = -0.35;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.8), camWhite);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.06), std(0x111111, 0.2));
+    lens.position.z = 0.42;
+    const tally = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), led);
+    tally.position.set(0.1, 0.18, 0.3);
+    cam.add(body, lens, tally);
+    group.add(cam);
   }
 
   // Roof: hatch frame, air handlers (cover), and the fire-escape sign.
-  for (const x of [8.9, 11.1]) box(brass, 0.12, 0.25, 2.2, x, 8.62, -8.5);
-  for (const z of [-9.6, -7.4]) box(brass, 2.3, 0.25, 0.12, 10, 8.62, z);
-  for (const [x, z] of [[-8, -6], [-2, 6], [4, -6]]) box(std(0x9aa2a2, 0.6, 0.3), 2.4, 1.5, 1.8, x, 9.25, z);
+  const curb = std(0xe0b429, 0.6);
+  for (const x of [8.9, 11.1]) box(curb, 0.16, 0.35, 2.3, x, 8.68, -8.5);
+  for (const z of [-9.6, -7.4]) box(curb, 2.36, 0.35, 0.16, 10, 8.68, z);
+  const lid = box(steel, 2.1, 0.08, 2.0, 10, 9.5, -10.4);
+  lid.rotation.x = -1.1;
+  const unit = std(0xc4c9c6, 0.55, 0.25);
+  const grille = std(0x3a3f42, 0.7);
+  for (const [x, z] of [[-8, -6], [-2, 6], [4, -6]]) {
+    box(unit, 2.4, 1.3, 1.8, x, 9.15, z);
+    box(grille, 1.6, 0.04, 1.2, x, 9.82, z);
+    box(grille, 0.04, 0.8, 1.3, x - 1.22, 9.15, z);
+  }
 
   // Lighting: warm showroom chandeliers, cool corridor and strongroom tubes, green monitor glow.
   for (const [x, z] of [[-8, 3], [-1, 3]]) {
@@ -228,7 +312,7 @@ export function dressJewelryExchange(group: THREE.Group): void {
   light(0xffe2b0, 10, 9, -12.5, 2.6, 0);
   light(0xd8ecff, 9, 12, 0, 3.2, -8.8);
   light(0xd8ecff, 12, 12, 9.5, 3.2, 2.5);
-  light(0x9cffc2, 6, 7, 12, 6.5, -9);
+  light(0x9cffc2, 5, 4, 12, 6.2, -9);
   light(0xfff0d0, 8, 10, 9.5, 7, 4);
   light(0xfff0d0, 8, 12, -5, 7, -8.8);
 }
