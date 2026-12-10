@@ -480,7 +480,12 @@ const scenarios: Scenario[] = [
       let o = h.observe();
       expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
       expect(o.events.some((e) => e.includes('PALLET IN HAND')) && !o.events.some((e) => e.includes('PALLET LOADED')), `pickup should not claim the pallet is loaded: ${o.events}`);
-      arrived(h, sedanId, { radius: 2.5 });
+      // Step back to the driver's door: the spot you land on when you get out (agentPhysics, 2.2 m to the side).
+      // This scenario is about the cabin refusing the pallet, not the walk. Walking there depends on where the
+      // knocked-over street debris came to rest, which can box the autopilot in on some machines (#116 review).
+      const sedan = h.sim.vehicles.find((v) => v.id === sedanId)!;
+      h.cheatTeleport(sedan.pos.x - Math.cos(sedan.yaw) * 2.2, sedan.pos.z + Math.sin(sedan.yaw) * 2.2, sedan.pos.y);
+      expect(Math.hypot(h.observe().player.pos.x - sedan.pos.x, h.observe().player.pos.z - sedan.pos.z) < 2.5, 'player should stand at the sedan door');
       h.press('enter_exit');
       o = h.observe();
       expect(o.player.mode === 'on_foot', 'should stay on foot while holding the pallet');
