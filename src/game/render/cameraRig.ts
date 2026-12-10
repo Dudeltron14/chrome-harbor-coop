@@ -3,6 +3,7 @@ import type { AgentState, DebugAngleId, DebugTargetId, VehicleState } from '../d
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import {
   castCameraBoom,
+  ceilingAbove,
   collectOccludingVehicles,
   nearestVehicleGap,
   sightBlockedByCity,
@@ -16,6 +17,8 @@ export type PlayCameraMode = 'chase' | 'driver';
 /** Extra boom heights tried, lowest first, to look over a blocking car, crate stack or rail. */
 const FOOT_RAISE_STEPS = [0, 0.7, 1.4, 2.1] as const;
 const CHASE_RAISE_STEPS = [0, 1.3, 2.6] as const;
+/** How far below a garage deck or bridge the chase lens and its pivot stay (#30) */
+const CEILING_GAP = 0.55;
 /** Camera targets further than this (squared metres) from the lens snap instead of easing. */
 const SNAP_DIST_SQ = 28 * 28;
 /** How far toward the camera-side shoulder the on-foot boom pivots (over-the-shoulder framing). */
@@ -859,6 +862,19 @@ export class CameraRig {
         const swing = -this.chaseLean * 0.9; // trail to the outside of the bend
         targetPos.set(localVehicle.pos.x - vFwdX * dist + sideX * swing, localVehicle.pos.y + height, localVehicle.pos.z - vFwdZ * dist + sideZ * swing);
         targetLook.set(localVehicle.pos.x + vFwdX * ahead, localVehicle.pos.y - 0.5 + sk * 0.9, localVehicle.pos.z + vFwdZ * ahead);
+        // Under a garage deck, a bridge or a bay roof: keep the lens below the ceiling over the car and over
+        // where the lens is going, rather than letting it rise through the slab and lose the car (#30).
+        let ceiling = Infinity;
+        if (this.collisionWorld) {
+          const above = localVehicle.pos.y + vehH * 0.5;
+          ceiling = Math.min(ceilingAbove(this.collisionWorld, localVehicle.pos.x, localVehicle.pos.z, above), ceilingAbove(this.collisionWorld, targetPos.x, targetPos.z, above));
+          const maxLensY = ceiling - CEILING_GAP;
+          if (targetPos.y > maxLensY) {
+            targetPos.y = Math.max(localVehicle.pos.y + vehH + 0.3, maxLensY);
+            // a low lens looks down less steeply: aim a little higher so the road ahead stays in frame
+            targetLook.y += 0.4;
+          }
+        }
         // A hard hit kicks the shake briefly.
         // GTA-style: a modest widening with speed and only a faint road shake (no hard FOV punch).
         this.fovTarget = BASE_FOV + sk2 * 6 + (localVehicle.boosting ? 4 : 0);
@@ -870,7 +886,7 @@ export class CameraRig {
         this.currentPos.lerp(targetPos, smooth);
         this.currentLook.lerp(targetLook, smooth);
         // Boom pivots just above the roof so a compressed camera rides over the car, never into it.
-        this.pivot.set(localVehicle.pos.x, localVehicle.pos.y + vehH + 0.9, localVehicle.pos.z);
+        this.pivot.set(localVehicle.pos.x, Math.min(localVehicle.pos.y + vehH + 0.9, ceiling - CEILING_GAP), localVehicle.pos.z);
         this.resolveBoom(localVehicle.id, 1.2, CHASE_RAISE_STEPS, dt, prevFrame === 'chase');
         if (this.collisionWorld) {
           this.scratch.set(localVehicle.pos.x, localVehicle.pos.y + vehH * 0.7, localVehicle.pos.z);
