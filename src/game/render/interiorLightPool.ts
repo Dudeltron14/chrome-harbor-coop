@@ -29,7 +29,7 @@ interface Source {
   d2: number;
 }
 
-export function createInteriorLightPool(root: THREE.Object3D, size = 28, range = 120, fade = 30): InteriorLightPool {
+export function createInteriorLightPool(root: THREE.Object3D, size = 32, range = 150, fade = 30): InteriorLightPool {
   root.updateMatrixWorld(true);
   const found: THREE.PointLight[] = [];
   root.traverse((o) => {
