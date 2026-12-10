@@ -27,8 +27,13 @@ export interface VehicleStepCallbacks {
 const GRAVITY = 9.8;
 /** A grounded car follows a surface that drops away by up to this much in one step (kerbs, deck seams)... */
 const STEP_DOWN = 0.35;
-/** ...unless it is rising this much faster than the surface under it: then it launches. */
-const LAUNCH_MARGIN = 1.6;
+/**
+ * Crest take-off (#135): at a ramp's lip or a crest the suspension soaks up this much of the upward speed the
+ * ground would throw the car with (m/s), so ordinary garage ramps and hills keep it planted. Beyond that, only
+ * CREST_RETAIN of the excess becomes air: launches come from a steep take-off angle and speed together.
+ */
+const CREST_ABSORB = 5.0;
+const CREST_RETAIN = 0.5;
 /** Suspension thump on landing: spring rate and damping (one visible bounce). */
 const SUSP_K = 190;
 const SUSP_D = 10;
@@ -186,9 +191,17 @@ export function stepVehiclePhysics(
   let groundVy = n.y > 0.2 ? -(n.x * v.vel.x + n.z * v.vel.z) / n.y : 0;
   if (surf.isRamp && surf.ramp && (surf.ramp.category === 'stunt' || surf.ramp.category === 'canal_stunt')) groundVy *= surf.ramp.launchImpulse;
   const above = v.pos.y - surf.y;
+  // how much faster the car is rising than the surface under it (positive at a lip or crest)
+  const excess = v.vel.y - groundVy;
   const contact = wasGrounded
-    ? above <= 0 || (above < STEP_DOWN && v.vel.y <= groundVy + LAUNCH_MARGIN)
+    ? above <= 0 || (above < STEP_DOWN && excess <= CREST_ABSORB)
     : above <= 0 && v.vel.y <= groundVy + 3.0;
+  // leaving a lip or crest (or a ramp's end over a drop): the suspension has soaked up the first CREST_ABSORB of it
+  if (wasGrounded && !contact && excess > 0) {
+    v.vel.y = groundVy + Math.max(0, excess - CREST_ABSORB) * CREST_RETAIN;
+    // take off from the top of the lip (a deck edge can sit a few cm above a ramp's last step)
+    v.pos.y = Math.max(prevY, surf.y) + v.vel.y * dt;
+  }
 
   if (contact) {
     if (!wasGrounded) {

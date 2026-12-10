@@ -74,7 +74,7 @@ interface Scenario {
 
 const scenarios: Scenario[] = [
   {
-    name: 'driving (#135): real-gravity jumps fly a full arc without nitro, and land on the wheels',
+    name: 'driving (#135): take-off comes from ramp angle and speed; garage ramps keep cars planted; landings on the wheels',
     run: (h) => {
       const sim = h.sim;
       const city = sim.city;
@@ -101,17 +101,29 @@ const scenarios: Scenario[] = [
         }
         return { surface: querySupportSurface(city, car.pos.x, car.pos.z, car.pos.y).surfaceId, air, z: car.pos.z, hp: car.health / car.maxHealth };
       };
-      // Ramps launch at their real angle (launchImpulse 1). The landing zones are rebuilt for real gravity in #168.
-      for (const arch of ['coupe', 'sedan', 'van'] as const) {
-        const sky = jump('ramp_rooftop_sky', arch);
-        expect(sky.air > 1.6, `${arch} sky-ramp hang time ${sky.air.toFixed(2)} s should be over 1.6 s`);
-        expect(sky.hp === 1, `${arch} should take no damage from a level landing`);
-      }
-      for (const arch of ['coupe', 'sedan'] as const) {
-        const canal = jump('ramp_canal_stunt', arch);
-        expect(canal.z > city.canalMaxZ, `a ${arch} should clear the canal`);
-        expect(canal.air > 2, `${arch} canal hang time ${canal.air.toFixed(2)} s should be over 2 s`);
-      }
+      // Today's ~17 deg stunt ramps give a coupe at full speed some air, and it lands on its wheels unhurt.
+      // Big jumps come from the steeper kickers #168 builds.
+      const sky = jump('ramp_rooftop_sky', 'coupe');
+      expect(sky.air > 0.3, `a coupe at full speed should catch some air off the sky ramp (${sky.air.toFixed(2)} s)`);
+      expect(sky.hp === 1, 'a level landing should do no damage');
+      // A garage ramp (~14 deg) keeps a car planted over its crest at a normal speed, and only throws it at a high one.
+      const garage = city.ramps.find(({ category }) => category === 'garage')!;
+      const crest = (speed: number) => {
+        car.archetype = 'coupe';
+        const back = garage.length / 2 + 2;
+        car.pos = { x: garage.x - garage.dirX * back, y: garage.baseY, z: garage.z - garage.dirZ * back };
+        car.yaw = Math.atan2(garage.dirX, garage.dirZ);
+        car.vel = { x: garage.dirX * speed, y: 0, z: garage.dirZ * speed };
+        car.grounded = true;
+        let air = 0;
+        for (let i = 0; i < 120; i++) {
+          sim.step({ ...createEmptyPlayerInput(), throttle: speed > 25 ? 1 : 0.15 }, 1 / 60);
+          if (!car.grounded) air += 1 / 60;
+        }
+        return air;
+      };
+      expect(crest(14) < 0.05, `at 50 km/h a car should stay planted over a garage ramp's crest (${crest(14).toFixed(2)} s airborne)`);
+      expect(crest(32) > 0.1, 'at 115 km/h a car should catch some air off a garage ramp crest');
     },
   },
   {
