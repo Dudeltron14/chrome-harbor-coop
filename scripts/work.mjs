@@ -107,7 +107,7 @@ function ready(args) {
     }
   }
   if (pr.isDraft) gh('pr', 'ready', String(pr.number));
-  const reviewers = config.reviewers?.[pr.author.login] ?? [];
+  const reviewers = args.includes('--no-reviewer') ? [] : config.reviewers?.[pr.author.login] ?? []; // --no-reviewer: for testing the flow
   if (reviewers.length) gh('pr', 'edit', String(pr.number), '--add-reviewer', reviewers.join(','));
   console.log(`✓ #${pr.number} is ready for review${reviewers.length ? `; requested @${reviewers.join(', @')}` : ''}. ${pr.url}`);
 }
