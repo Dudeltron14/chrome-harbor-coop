@@ -905,8 +905,8 @@ export class CameraRig {
         }
         // A hard hit kicks the shake briefly.
         // GTA-style: a modest widening with speed and only a faint road shake (no hard FOV punch).
-        this.fovTarget = BASE_FOV + sk2 * 6 + (localVehicle.boosting ? 4 : 0);
-        const shakeTarget = 0.015 * sk2 * (localVehicle.grounded ? 1 : 0.3) + 0.16 * Math.min(1, localVehicle.impactFlash) + (localVehicle.boosting ? 0.03 : 0);
+        this.fovTarget = BASE_FOV + sk2 * 6;
+        const shakeTarget = 0.015 * sk2 * (localVehicle.grounded ? 1 : 0.3) + 0.16 * Math.min(1, localVehicle.impactFlash);
         this.shakeAmp += (shakeTarget - this.shakeAmp) * (1 - Math.exp(-(shakeTarget > this.shakeAmp ? 14 : 4) * dt));
         this.shakeTime += dt;
         // Teleports, respawns and resets snap instead of sweeping the lens across town.

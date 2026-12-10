@@ -74,6 +74,46 @@ interface Scenario {
 
 const scenarios: Scenario[] = [
   {
+    name: 'driving (#135): real-gravity jumps hit their landing zones without nitro, and land on the wheels',
+    run: (h) => {
+      const sim = h.sim;
+      const city = sim.city;
+      const car = sim.getLocalVehicle()!;
+      const jump = (rampId: string, arch: keyof typeof VEHICLE_ARCHETYPES) => {
+        const r = city.ramps.find(({ id }) => id === rampId)!;
+        const spec = VEHICLE_ARCHETYPES[arch];
+        car.archetype = arch;
+        car.health = car.maxHealth = spec.maxHealth;
+        car.disabled = false;
+        const back = r.length / 2 + 30;
+        car.pos = { x: r.x - r.dirX * back, y: r.baseY, z: r.z - r.dirZ * back };
+        car.yaw = Math.atan2(r.dirX, r.dirZ);
+        car.vel = { x: r.dirX * spec.maxSpeed, y: 0, z: r.dirZ * spec.maxSpeed };
+        car.grounded = true;
+        car.airTime = 0;
+        let launched = false;
+        let air = 0;
+        for (let i = 0; i < 600; i++) {
+          sim.step({ ...createEmptyPlayerInput(), throttle: launched ? 0 : 1 }, 1 / 60);
+          launched ||= !car.grounded;
+          if (launched && !car.grounded) air += 1 / 60;
+          if (launched && car.grounded && air > 0.05) break;
+        }
+        return { surface: querySupportSurface(city, car.pos.x, car.pos.z, car.pos.y).surfaceId, air, z: car.pos.z, hp: car.health / car.maxHealth };
+      };
+      for (const arch of ['coupe', 'sedan', 'van'] as const) {
+        const sky = jump('ramp_rooftop_sky', arch);
+        expect(sky.surface === 'bldg_lab_terrace', `${arch} off the sky ramp should land on the terrace, got ${sky.surface}`);
+        expect(sky.air > 1.1, `${arch} sky-ramp hang time ${sky.air.toFixed(2)} s should be over 1.1 s`);
+        expect(sky.hp === 1, `${arch} should take no damage from a level landing`);
+      }
+      expect(jump('ramp_canal_stunt', 'coupe').z > city.canalMaxZ, 'a coupe should clear the canal');
+      expect(jump('ramp_canal_stunt', 'sedan').z > city.canalMaxZ, 'a sedan should clear the canal');
+      expect(jump('ramp_canal_stunt', 'van').z < city.canalMaxZ, 'a heavy van should fall short of the canal crossing');
+      expect(jump('ramp_plaza', 'van').surface === 'bldg_credit_mezzanine', 'a van off the plaza ramp should land on the mezzanine');
+    },
+  },
+  {
     name: 'north exchange: streets and garage-to-rooftop route pass spatial checks',
     run: (h) => {
       const city = createNorthExchange(h.sim.city);
@@ -105,12 +145,13 @@ const scenarios: Scenario[] = [
         expect(done(), `car stalled at ${JSON.stringify(car.pos)}`);
       };
       car.pos = { x: ramp.x, y: ramp.baseY, z: ramp.z + ramp.length / 2 + 4 };
-      drive(Math.PI, () => car.pos.z <= roof.z);
+      // at speed the car hops off the top of a ramp (real gravity, #135): check its height once it has touched down
+      drive(Math.PI, () => car.pos.z <= roof.z && car.grounded);
       expect(Math.abs(car.pos.y - roof.baseY) < 0.1, 'car should climb from the street onto the garage deck');
-      drive(Math.PI / 2, () => car.pos.x >= roof.x);
+      drive(Math.PI / 2, () => car.pos.x >= roof.x && car.grounded);
       expect(Math.abs(car.pos.y - roof.baseY) < 0.1, 'car should cross the connector onto the terrace');
       const descent = city.ramps.find(({ id }) => id === 'exchange_terrace_return')!;
-      drive(0, () => car.pos.z > descent.z + descent.length / 2 + 1);
+      drive(0, () => car.pos.z > descent.z + descent.length / 2 + 1 && car.grounded);
       expect(car.pos.y < 0.15, 'car should return to street height');
 
       const foot = h.sim.getLocalAgent();

@@ -23,11 +23,19 @@ export interface VehicleStepCallbacks {
   onCanalSplash?: (vehicle: VehicleState) => void;
 }
 
-const GRAVITY = 22.0;
+/** Real gravity (#135, was 22): GTA-style hang time off ramps and crests. */
+const GRAVITY = 9.8;
+/** A grounded car follows a surface that drops away by up to this much in one step (kerbs, deck seams)... */
+const STEP_DOWN = 0.35;
+/** ...unless it is rising this much faster than the surface under it: then it launches. */
+const LAUNCH_MARGIN = 1.6;
+/** Suspension thump on landing: spring rate and damping (one visible bounce). */
+const SUSP_K = 190;
+const SUSP_D = 10;
 
 export function stepVehiclePhysics(
   v: VehicleState,
-  input: Pick<PlayerInput, 'throttle' | 'steer' | 'handbrake' | 'boost' | 'shiftUp' | 'shiftDown' | 'recover'>,
+  input: Pick<PlayerInput, 'throttle' | 'steer' | 'handbrake' | 'shiftUp' | 'shiftDown' | 'recover'>,
   city: CityConfig,
   colliders: SolidBox[],
   dt: number,
@@ -36,6 +44,9 @@ export function stepVehiclePhysics(
 ): void {
   const spec = VEHICLE_ARCHETYPES[v.archetype];
   v.impactFlash = Math.max(0, v.impactFlash - dt * 3.5);
+  // Landing thump: the body sinks on its springs and bounces back once (visual only).
+  v.suspensionVel += (-SUSP_K * v.suspension - SUSP_D * v.suspensionVel) * dt;
+  v.suspension = clamp(v.suspension + v.suspensionVel * dt, -0.12, 0.3);
 
   if (input.recover && canFreeRecover && !v.disabled) {
     recoverVehicle(v);
@@ -69,15 +80,10 @@ export function stepVehiclePhysics(
     v.gear = Math.max(1, Math.min(5, desired));
   }
 
-  const wantsBoost = !v.disabled && input.boost && v.boost > 4 && v.grounded && effThrottle > 0.1;
-  v.boosting = wantsBoost;
-  if (wantsBoost) v.boost = Math.max(0, v.boost - dt * 34);
-  else v.boost = Math.min(100, v.boost + dt * (v.drifting ? 22 : 12));
-
   // Trunk cargo slightly weighs down vans/trucks (subtle authentic feel)
   const cargoWeightPenalty = 1 - Math.min(0.12, v.trunkSlots.length * 0.018);
   const healthFactor = v.disabled ? 0 : 0.72 + 0.28 * (v.health / v.maxHealth);
-  const maxSpeed = (wantsBoost ? spec.boostSpeed : spec.maxSpeed) * healthFactor * cargoWeightPenalty;
+  const maxSpeed = spec.maxSpeed * healthFactor * cargoWeightPenalty;
   const reverseMax = 11.0;
 
   const targetSteer = clamp(input.steer, -1, 1);
@@ -85,7 +91,7 @@ export function stepVehiclePhysics(
   v.drifting = v.grounded && effHandbrake && Math.abs(fwdSpeed) > 6.5;
 
   if (v.grounded) {
-    const accelForce = (wantsBoost ? spec.accelForce * 1.48 : spec.accelForce) * healthFactor * cargoWeightPenalty;
+    const accelForce = spec.accelForce * healthFactor * cargoWeightPenalty;
     const brakeForce = 25.0;
 
     if (effThrottle > 0.05) {
@@ -119,8 +125,11 @@ export function stepVehiclePhysics(
     const nRightZ = -Math.sin(v.yaw);
     v.vel.x = nFwdX * fwdSpeed + nRightX * latSpeed;
     v.vel.z = nFwdZ * fwdSpeed + nRightZ * latSpeed;
+    v.airTilt = 0;
   } else {
-    v.yaw -= v.steerAngle * 0.4 * dt;
+    // Modest air control (#135): A/D turns a little, W/S tips the nose down/up. The car still lands on its wheels.
+    v.yaw -= v.steerAngle * 0.55 * dt;
+    v.airTilt = clamp(v.airTilt + effThrottle * 1.1 * dt, -0.45, 0.6);
     v.vel.x *= Math.max(0, 1 - dt * 0.06);
     v.vel.z *= Math.max(0, 1 - dt * 0.06);
   }
@@ -144,13 +153,13 @@ export function stepVehiclePhysics(
 
   const surf = querySupportSurface(city, v.pos.x, v.pos.z, v.pos.y);
 
-  // Gravity & vertical dynamics
+  // Real gravity (#135). A grounded car rides its surface at the surface's own climb rate, so where the surface
+  // falls away faster than gravity can pull the car down (a ramp's lip, a crest, a downhill break-over) it
+  // keeps its momentum and leaves the ground. Slow cars barely hop; fast ones fly.
   v.vel.y -= GRAVITY * dt;
   v.pos.y += v.vel.y * dt;
 
   const wasGrounded = v.grounded;
-  const onRampClimb = surf.isRamp && v.pos.y <= surf.y + 0.35 && (wasGrounded || v.vel.y <= 0.5);
-  const onFlatTouch = !surf.isRamp && v.pos.y <= surf.y + 0.08 && v.vel.y <= 3.0;
 
   // Check Canal Water splash! Recover back to the launch shore (never let a short splash cheat across the canal!)
   if (surf.isWater && v.pos.y <= city.waterY + 0.35) {
@@ -171,97 +180,40 @@ export function stepVehiclePhysics(
     return;
   }
 
-  if (onRampClimb || onFlatTouch) {
-    const prevSurf = querySupportSurface(city, v.pos.x - v.vel.x * dt, v.pos.z - v.vel.z * dt, prevY);
-    if (
-      wasGrounded &&
-      prevSurf.isRamp &&
-      prevSurf.ramp &&
-      (prevSurf.ramp.category === 'stunt' || prevSurf.ramp.category === 'canal_stunt') &&
-      !surf.isRamp &&
-      surf.y < prevY - 0.5
-    ) {
-      const ramp = prevSurf.ramp;
-      const runSpeed = v.vel.x * ramp.dirX + v.vel.z * ramp.dirZ;
-      if (runSpeed > 5.0) {
-        const slopeRatio = (ramp.topY - ramp.baseY) / ramp.length;
-        v.vel.y = Math.max(v.vel.y, runSpeed * slopeRatio * ramp.launchImpulse);
-        v.pos.y = prevY + v.vel.y * dt;
-        v.grounded = false;
-        v.airTime = dt;
-        v.lastLaunchPos = { x: v.pos.x, y: prevY, z: v.pos.z };
-      }
-    }
+  // The surface's climb rate under the car: velocity along the surface. A stunt ramp adds its kicker.
+  const n = surf.normal;
+  let groundVy = n.y > 0.2 ? -(n.x * v.vel.x + n.z * v.vel.z) / n.y : 0;
+  if (surf.isRamp && surf.ramp && (surf.ramp.category === 'stunt' || surf.ramp.category === 'canal_stunt')) groundVy *= surf.ramp.launchImpulse;
+  const above = v.pos.y - surf.y;
+  const contact = wasGrounded
+    ? above <= 0 || (above < STEP_DOWN && v.vel.y <= groundVy + LAUNCH_MARGIN)
+    : above <= 0 && v.vel.y <= groundVy + 3.0;
 
-    if (onRampClimb || v.pos.y <= surf.y + 0.08) {
-      if (!wasGrounded && v.airTime > 0.35 && v.lastLaunchPos && callbacks?.onStuntLanding) {
+  if (contact) {
+    if (!wasGrounded) {
+      if (v.airTime > 0.35 && v.lastLaunchPos && callbacks?.onStuntLanding) {
         const jumpDist = Math.hypot(v.pos.x - v.lastLaunchPos.x, v.pos.z - v.lastLaunchPos.z);
         const clearedCanal = v.lastLaunchPos.z <= city.canalMinZ + 2 && v.pos.z >= city.canalMaxZ - 2;
         if (jumpDist > 6.0) {
-          callbacks.onStuntLanding({
-            vehicleId: v.id,
-            distanceMeters: jumpDist,
-            airTime: v.airTime,
-            surfaceId: surf.surfaceId,
-            clearedCanal,
-          });
+          callbacks.onStuntLanding({ vehicleId: v.id, distanceMeters: jumpDist, airTime: v.airTime, surfaceId: surf.surfaceId, clearedCanal });
         }
       }
-      v.pos.y = surf.y;
-      v.grounded = true;
-      v.airTime = 0;
-      v.lastLaunchPos = null;
-
-      if (surf.isRamp && surf.ramp) {
-        const alongVel = v.vel.x * surf.ramp.dirX + v.vel.z * surf.ramp.dirZ;
-        const slopeRatio = (surf.ramp.topY - surf.ramp.baseY) / surf.ramp.length;
-        v.vel.y =
-          surf.ramp.category === 'stunt' || surf.ramp.category === 'canal_stunt'
-            ? alongVel * slopeRatio
-            : Math.min(2.2, alongVel * slopeRatio);
-      } else {
-        v.vel.y = 0;
-      }
-
-      const safeGround = city.terrain ? surf.surfaceId === 'ground' : v.pos.y <= 0.15;
-      if (!surf.isRamp && !surf.isWater && safeGround) {
-        v.lastSafePos = { x: v.pos.x, y: surf.y, z: v.pos.z };
-        v.lastSafeYaw = v.yaw;
-      }
+      landVehicle(v, v.vel.y - groundVy);
+    }
+    v.pos.y = surf.y;
+    v.vel.y = groundVy;
+    v.grounded = true;
+    v.airTime = 0;
+    v.lastLaunchPos = null;
+    const safeGround = city.terrain ? surf.surfaceId === 'ground' : v.pos.y <= 0.15;
+    if (!surf.isRamp && !surf.isWater && safeGround) {
+      v.lastSafePos = { x: v.pos.x, y: surf.y, z: v.pos.z };
+      v.lastSafeYaw = v.yaw;
     }
   } else {
-    const prevSurf = querySupportSurface(city, v.pos.x - v.vel.x * dt, v.pos.z - v.vel.z * dt, prevY);
-    if (
-      wasGrounded &&
-      prevSurf.isRamp &&
-      prevSurf.ramp &&
-      (prevSurf.ramp.category === 'garage' || prevSurf.ramp.category === 'return') &&
-      !surf.isRamp &&
-      Math.abs(surf.y - prevY) < 0.5
-    ) {
-      v.pos.y = surf.y;
-      v.vel.y = 0;
-      v.grounded = true;
-      v.airTime = 0;
-    } else {
-      if (wasGrounded) {
-        if (
-          prevSurf.isRamp &&
-          prevSurf.ramp &&
-          (prevSurf.ramp.category === 'stunt' || prevSurf.ramp.category === 'canal_stunt')
-        ) {
-          const ramp = prevSurf.ramp;
-          const runSpeed = v.vel.x * ramp.dirX + v.vel.z * ramp.dirZ;
-          if (runSpeed > 4.0) {
-            const slopeRatio = (ramp.topY - ramp.baseY) / ramp.length;
-            v.vel.y = Math.max(v.vel.y, runSpeed * slopeRatio * ramp.launchImpulse);
-          }
-        }
-        v.lastLaunchPos = { x: v.pos.x, y: prevY, z: prevZ };
-      }
-      v.grounded = false;
-      v.airTime += dt;
-    }
+    if (wasGrounded) v.lastLaunchPos = { x: v.pos.x, y: prevY, z: prevZ };
+    v.grounded = false;
+    v.airTime += dt;
   }
 
   // Horizontal solid wall/building/pillar/barricade collisions
@@ -304,7 +256,8 @@ export function stepVehiclePhysics(
     const slopeAngle = Math.atan2(surf.ramp.topY - surf.ramp.baseY, surf.ramp.length);
     targetPitch = -slopeAngle * facingDot;
   } else if (!v.grounded) {
-    targetPitch = clamp(-v.vel.y * 0.03, -0.35, 0.35);
+    // nose follows the flight path, plus the player's W/S tilt
+    targetPitch = clamp(Math.atan2(-v.vel.y, Math.max(6, horizSpeed)) * 0.7 + v.airTilt, -0.6, 0.8);
   } else {
     targetPitch = -effThrottle * 0.038;
   }
@@ -395,4 +348,26 @@ export function recoverVehicle(v: VehicleState): void {
   v.speed = 0;
   v.grounded = true;
   v.airTime = 0;
+  v.airTilt = 0;
+  v.suspension = 0;
+  v.suspensionVel = 0;
+}
+
+/**
+ * Touchdown (#135): the suspension takes the hit and bounces once, the car keeps most of its speed, and only a
+ * very hard nose-down landing costs health. `relVy` is the car's vertical speed into the surface (negative).
+ */
+function landVehicle(v: VehicleState, relVy: number): void {
+  const hit = Math.max(0, -relVy);
+  v.airTilt = 0;
+  if (hit < 1.2) return;
+  v.suspensionVel = Math.max(v.suspensionVel, Math.min(4.2, hit * 0.38));
+  const scrub = 1 - Math.min(0.12, hit * 0.008);
+  v.vel.x *= scrub;
+  v.vel.z *= scrub;
+  if (hit > 11 && v.pitch > 0.42) {
+    v.health = Math.max(0, v.health - (hit - 9) * 4);
+    v.impactFlash = 1.0;
+    if (v.health <= 0) v.disabled = true;
+  }
 }
