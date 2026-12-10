@@ -476,6 +476,8 @@ export interface CareerEconomyState {
   heat: number; // 0..5
   /** How much the police can tie crimes to you personally: unmasked crimes raise it (#46; decay and raids in #45) */
   exposure: number;
+  /** An unmasked crime raised Exposure today, so it doesn't drop at the next day rollover (#45) */
+  exposureRaisedToday: boolean;
   heatClearTimer: number;
   bustedTimer: number;
   blockedBridgeIds: string[];
