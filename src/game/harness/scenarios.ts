@@ -606,7 +606,7 @@ const scenarios: Scenario[] = [
       place(24, 12.5);
       walk('fire escape', [[16, 12.5], [16, 9.2], [16, -4.3], [16, -6], [20, -6], [20, -4.2], [20, 9.3], [19, 10], [10, 10], [10, -6.8]]);
       expect(Math.abs(local.pos.y - shell.height) < 0.15 && local.insideBuildingId === null, `the fire escape should reach the roof: y ${local.pos.y.toFixed(2)}`);
-      walk('hatch', [[10, -8.5], [10, -10]]);
+      walk('hatch', [[10, -8.5], [10, -10]]); // straight down the hatch ladder to the security office floor
       expect(Math.abs(local.pos.y - 4) < 0.15 && local.insideBuildingId === site.id, `the hatch should drop into the security room: y ${local.pos.y.toFixed(2)}`);
       walk('offices', [[7, -9], [-4.8, -9], [-4.8, -3.5], [-12.5, -3.5], [-12.5, 9.2], [-11.1, 9.2]]);
       expect(Math.abs(local.pos.y - 4) < 0.15, `the gallery and balcony are on the upper floor: y ${local.pos.y.toFixed(2)}`);

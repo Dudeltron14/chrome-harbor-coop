@@ -42,8 +42,9 @@ const building: BuildingDef = {
 const solid = (id: string, kind: PropDef['kind'], lx: number, lz: number, width: number, depth: number, height: number,
   color: number, baseY = 0): PropDef => ({ id: `gem_${id}`, kind, ...at(lx, lz), baseY, width, depth, height, yaw: 0, color, solid: true });
 const WALL = 0xb9b0a0;
-const UNDER_DECK = UPPER - 0.3;
-const TO_ROOF = H - 0.4 - UPPER;
+/** Partitions reach 1 cm into the slab above, so no light leaks along their tops */
+const UNDER_DECK = UPPER - 0.24;
+const TO_ROOF = H - 0.34 - UPPER;
 const props: PropDef[] = [
   // ground floor: showroom | staff corridor (keycard door behind the counter), corridor | strongroom (blast door)
   solid('wall_showroom_west', 'partition', -13.3, -6.5, 1.4, 0.3, UNDER_DECK, WALL),
@@ -51,14 +52,14 @@ const props: PropDef[] = [
   solid('wall_vault_north_west', 'partition', 6.5, -6.5, 3, 0.45, UNDER_DECK, 0x6d777a),
   solid('wall_vault_north_east', 'partition', 12.2, -6.5, 3.6, 0.45, UNDER_DECK, 0x6d777a),
   solid('wall_vault_west_low', 'partition', 5, -3.75, 0.45, 5.5, UNDER_DECK, 0x6d777a),
-  solid('wall_vault_west_high', 'partition', 5, 5, 0.45, 12, H - 0.4, 0x6d777a),
+  solid('wall_vault_west_high', 'partition', 5, 5, 0.45, 12, H - 0.34, 0x6d777a),
   // showroom: display cases (cover), the sales counter, and a solid block under the grand stair
   ...[-8.5, -3.5, 1].flatMap((lx) => [1.8, 5.2].map((lz) => solid(`case_${lx}_${lz}`, 'counter', lx, lz, 3, 1.2, 1.1, 0x2f3a3c))),
   solid('sales_counter', 'counter', -5, -4.2, 6, 1.1, 1.15, 0x5a3f2e),
   solid('under_stair', 'partition', -8, STAIR_Z, 6, 2.6, 1.9, 0x8c8275),
   // two full-height columns in the open half of the showroom (cover for a loud entry)
-  solid('column_sw', 'partition', -6, 7, 0.6, 0.6, H - 0.4, 0xd9cfbd),
-  solid('column_se', 'partition', -1, 7, 0.6, 0.6, H - 0.4, 0xd9cfbd),
+  solid('column_sw', 'partition', -6, 7, 0.6, 0.6, H - 0.34, 0xd9cfbd),
+  solid('column_se', 'partition', -1, 7, 0.6, 0.6, H - 0.34, 0xd9cfbd),
   // strongroom: deposit-box walls and a centre island to fight around
   solid('deposit_east', 'partition', 13.4, 3, 0.8, 14, 2.4, 0x8a9394),
   solid('deposit_west', 'partition', 6.4, 4.5, 0.8, 9, 2.4, 0x8a9394),
@@ -83,7 +84,7 @@ const props: PropDef[] = [
   // outside: the sills of the two bay display windows, and a dumpster in the alley (cover by the van spot)
   solid('window_sill_north', 'partition', -14.45, -5.2, 0.9, 6.2, 0.8, 0x2e2b2a),
   solid('window_sill_south', 'partition', -14.45, 5.2, 0.9, 6.2, 0.8, 0x2e2b2a),
-  solid('alley_dumpster', 'dumpster', 8, -15, 3.2, 1.6, 1.5, 0x2c5d46),
+  solid('alley_dumpster', 'dumpster', 8, -15, 3.2, 1.6, 1.5, 0x3d8f62),
   solid('rail_balcony', 'railing', -11.15, (STAIR_Z - 1.3 - 1) / 2, 0.15, STAIR_Z - 1.3 + 1, 1.1, 0xc9a55a, UPPER),
 ];
 
@@ -95,7 +96,6 @@ const decks: DeckSlabDef[] = [
   deck('upper_north', 'Gem Exchange upper floor', -14, 14, -11, -1, UPPER, 0.25, 0x6f655c),
   deck('upper_manager', 'Gem Exchange manager office', 5, 14, -1, 11, UPPER, 0.25, 0x6f655c),
   deck('upper_balcony', 'Gem Exchange balcony', -14, -11, -1, 11, UPPER, 0.25, 0x6f655c),
-  deck('hatch_landing', 'Gem Exchange hatch landing', 9, 11, -9.5, -7.5, 6.25, 0.2, 0x616e70),
   // the roof, with a hatch over the security room
   deck('roof_west', 'Gem Exchange roof', -14, 9, -11, 11, H, 0.35, 0x777e7a),
   deck('roof_east', 'Gem Exchange roof', 11, 14, -11, 11, H, 0.35, 0x777e7a),

@@ -103,13 +103,23 @@ export function dressJewelryExchange(group: THREE.Group): void {
       box(velvet, 2.8, 0.04, 1, lx, 1.13, lz);
       box(glass, 2.9, 0.5, 1.1, lx, 1.36, lz);
       box(brass, 3.02, 0.04, 1.22, lx, 1.62, lz);
-      for (let i = 0; i < 5; i++) box(gems[(i + Math.round(lx + lz)) % gems.length], 0.12, 0.08, 0.12, lx - 1.1 + i * 0.55, 1.19, lz + (i % 2 ? 0.2 : -0.2));
+      for (let i = 0; i < 10; i++) box(gems[(i + Math.round(lx + lz)) % gems.length], 0.13, 0.09, 0.13, lx - 1.2 + (i % 5) * 0.6, 1.19, lz + (i < 5 ? -0.25 : 0.25));
+      for (const dx of [-0.9, 0.9]) box(brass, 0.5, 0.25, 0.04, lx + dx, 1.27, lz + 0.42);
     }
   }
   for (const [x, z, w, d] of [[-13.6, -4.1, 0.05, 4.4], [-13.6, 6.4, 0.05, 9], [-4.5, 10.6, 18, 0.05], [4.55, 2.5, 0.05, 16]] as const) {
     box(walnut, w, 1.15, d, x, 0.6, z);
     box(brass, w === 0.05 ? 0.06 : w, 0.05, w === 0.05 ? d : 0.06, x, 1.2, z);
   }
+  for (const z of [-0.5, 3.5]) {
+    box(walnut, 0.5, 1.6, 2.8, 4.45, 1.7, z);
+    box(glass, 0.06, 1.3, 2.6, 4.18, 1.75, z);
+    for (let i = 0; i < 6; i++) box(gems[i % gems.length], 0.05, 0.1, 0.1, 4.2, 1.3 + Math.floor(i / 3) * 0.45, z - 0.8 + (i % 3) * 0.8);
+    box(opal, 0.04, 0.06, 2.6, 4.2, 2.45, z);
+  }
+  box(std(0xc7d7da, 0.05, 0.7), 0.05, 2.4, 3.2, 4.52, 5.2, 1.5);
+  box(brass, 0.08, 2.6, 3.4, 4.56, 5.2, 1.5);
+  box(std(0xf4ead2, 0.5), 0.06, 0.7, 0.7, 4.5, 3.2, 6.8);
   placard('DIAMONDS', 'CERTIFIED  ·  APPRAISED', 3.2, -9, 2.6, 10.58, Math.PI);
   placard('FINE GOLD', '14K  ·  18K  ·  24K', 3.2, 0, 2.6, 10.58, Math.PI);
   box(glass, 5.8, 0.45, 0.9, -5, 1.4, -4.2);
@@ -121,12 +131,18 @@ export function dressJewelryExchange(group: THREE.Group): void {
   const granite = std(0x2e2b2a, 0.45, 0.1);
   const stone = std(0xe6dfcf, 0.8);
   const shopGlass = new THREE.MeshStandardMaterial({ color: 0xa8d2dc, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.2, depthWrite: false });
-  const darkGlass = std(0x22313a, 0.12, 0.5);
+  const darkGlass = std(0x34505e, 0.1, 0.55);
+  const litWindow = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0x34505e), emissive: 0xffd9a0, roughness: 0.2 }), 'emissiveIntensity', 0, 0.9);
   const displayGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xf1e0bd), emissive: 0xffd49a, roughness: 0.9 }), 'emissiveIntensity', 0.3, 1.2);
   const neonGold = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffc457, roughness: 0.4 }), 'emissiveIntensity', 0.6, 2.6);
   for (const side of [-1, 1]) {
     const z = side * 5.2;
-    box(displayGlow, 0.06, 2.4, 5.8, -14.04, 2.0, z);
+    box(velvet, 0.05, 2.4, 5.8, -14.05, 2.0, z);
+    box(displayGlow, 0.04, 0.12, 5.8, -14.5, 3.1, z);
+    for (const dz of [-1.9, 0, 1.9]) {
+      box(std(0x2a2320, 0.7), 0.3, 0.55, 0.32, -14.5, 1.62, z + dz);
+      box(std(0xf2c24a, 0.3, 0.4), 0.05, 0.3, 0.26, -14.67, 1.62, z + dz);
+    }
     for (let i = 0; i < 3; i++) {
       const h = 0.35 + (i % 2) * 0.3;
       box(velvet, 0.5, h, 0.55, -14.45, 0.8 + h / 2, z - 1.9 + i * 1.9);
@@ -142,7 +158,11 @@ export function dressJewelryExchange(group: THREE.Group): void {
   for (const z of [-2.1, 2.1]) box(stone, 0.4, 3.55, 0.7, -14.2, 3.55 / 2, z);
   box(brass, 0.12, 0.18, 22.2, -14.1, 3.62, 0);
   for (const z of [-8.6, -4.2, 4.2, 8.6]) {
-    box(darkGlass, 0.06, 1.9, 2.2, -14.04, 6.0, z);
+    box(z > 0 ? litWindow : darkGlass, 0.06, 1.9, 2.2, -14.04, 6.0, z);
+    box(stone, 0.14, 0.1, 2.3, -14.1, 6.0, z);
+    box(stone, 0.14, 1.9, 0.1, -14.1, 6.0, z);
+    box(stone, 0.14, 2.0, 0.12, -14.1, 6.0, z - 1.12);
+    box(stone, 0.14, 2.0, 0.12, -14.1, 6.0, z + 1.12);
     box(stone, 0.3, 0.12, 2.5, -14.12, 4.98, z);
   }
   box(granite, 0.25, 0.7, 9.2, -14.12, 0.35, -6.4);
@@ -168,8 +188,12 @@ export function dressJewelryExchange(group: THREE.Group): void {
   for (const x of [-1.95, 1.95]) box(steel, 0.25, 3.1, 0.3, x, 1.55, -11.2);
   box(steel, 4.2, 0.3, 0.3, 0, 3.05, -11.2);
   box(std(0x8f9396, 0.5, 0.4), 3.6, 0.55, 0.12, 0, 2.7, -11.12);
+  box(std(0x5d6a70, 0.5, 0.4), 1.75, 2.85, 0.08, -2.95, 1.43, -11.24);
+  box(steel, 1.2, 0.08, 0.1, -2.95, 1.05, -11.32);
   for (const x of [-9, -4.5, 4.5, 9]) {
-    box(darkGlass, 2.2, 1.9, 0.06, x, 6.0, -11.04);
+    box(x < 0 ? litWindow : darkGlass, 2.2, 1.9, 0.06, x, 6.0, -11.04);
+    box(stone, 0.1, 1.9, 0.14, x, 6.0, -11.1);
+    box(stone, 2.3, 0.1, 0.14, x, 6.0, -11.1);
     box(stone, 2.5, 0.12, 0.3, x, 4.98, -11.12);
   }
   box(steel, 0.16, 8.2, 0.16, -12.6, 4.1, -11.15);
@@ -177,6 +201,11 @@ export function dressJewelryExchange(group: THREE.Group): void {
   box(dumpster, 3.25, 0.12, 1.65, 8, 1.56, -15);
   box(std(0x1f5a3d, 0.6), 3.3, 0.08, 1.7, 8, 1.66, -15.05);
   for (const dx of [-1.3, 1.3]) box(std(0x1a1a1a, 0.8), 0.25, 0.25, 0.25, 8 + dx, 0.12, -14.3);
+  for (const [x, z, top] of [[14.6, -7.8, 4], [22.0, -4.2, 4], [14.4, 11.2, 8.15], [21.8, 8.6, 8.15]] as const) box(steel, 0.18, top, 0.18, x, top / 2, z);
+  for (const z of [-7.8, -4.2]) box(steel, 8, 0.2, 0.15, 18.1, 3.9, z);
+  for (const z of [8.6, 11.2]) box(steel, 8, 0.2, 0.15, 18, 8.05, z);
+  for (const z of [-7, 9.8]) box(steel, 0.15, 0.2, 1.6, 14.2, z < 0 ? 3.9 : 8.05, z);
+  placard('FIRE ESCAPE', 'ROOF ACCESS', 2.8, 14.12, 2.4, 6, Math.PI / 2, '#20282a');
   // lamps on the fire escape so the climb reads after dark
   box(steel, 0.4, 0.2, 0.3, 21.6, 6.6, -7.6);
   light(0xffe6b0, 5, 9, 20, 6.3, -6);
@@ -209,7 +238,7 @@ export function dressJewelryExchange(group: THREE.Group): void {
     box(opal, 1.4, 0.03, 0.16, x, 3.64, -8.75);
   }
   box(steel, 27, 0.14, 0.14, 0, 3.35, -10.75);
-  placard('STRONGROOM  >', 'AUTHORIZED STAFF', 3, 2.2, 2.7, -10.78, 0, '#20282a');
+  placard('STRONGROOM  >', 'AUTHORIZED STAFF', 3, 5, 2.7, -10.78, 0, '#20282a');
   // Strongroom: the round door stands open against the wall; deposit-box faces, gold on the island.
   const disk = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.4, 32), steel);
   disk.rotation.z = Math.PI / 2;
@@ -218,6 +247,8 @@ export function dressJewelryExchange(group: THREE.Group): void {
   const rim = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.07, 8, 32), brass);
   rim.position.set(11.6, 1.6, -5.15);
   group.add(disk, rim);
+  for (const dy of [-0.8, 0.8]) box(steel, 1.3, 0.22, 0.22, 10.9, 1.6 + dy, -5.75);
+  box(steel, 0.35, 2.4, 0.35, 10.45, 1.6, -6.15);
   box(steel, 2.8, 0.35, 0.6, 9.2, 3.2, -6.5); // door frame header
   placard('STRONGROOM', 'TIME LOCK 0800-1800', 3, 9.2, 3.2, -6.85, Math.PI, '#20282a');
   for (const [x, z0, len, face] of [[13.0, -4, 14, -1], [6.8, 0, 9, 1]] as const) {
@@ -256,9 +287,16 @@ export function dressJewelryExchange(group: THREE.Group): void {
   box(std(0x2a2a2a, 0.7), 0.6, 0.5, 0.6, 11.8, 4.25, -9);
   box(std(0x2a2a2a, 0.7), 0.1, 0.6, 0.6, 11.5, 4.8, -9);
   box(locker, 0.6, 1.4, 1.2, 6.2, 4.7, -10.3);
+  box(steel, 0.6, 1.6, 0.6, 13.3, 4.8, -6.95);
+  for (let i = 0; i < 4; i++) box(led, 0.05, 0.05, 0.02, 13.0, 4.4 + i * 0.35, -6.95);
+  box(std(0xe8e2cf, 0.8), 0.03, 1.2, 1.8, 5.2, 6.1, -8.8);
+  for (const [dy, dz] of [[0.3, -0.4], [-0.1, 0.3], [-0.3, -0.5]]) box(std(0x3a5a8a, 0.8), 0.02, 0.08, 0.7, 5.22, 6.1 + dy, -8.8 + dz);
+  box(std(0x6e5b3a, 0.6), 0.3, 0.6, 0.4, 13.1, 5.15, -7.3);
+  box(brass, 0.08, 0.4, 0.08, 12.9, 5.05, -10.4);
   for (const x of [9.4, 10.6]) box(steel, 0.06, 4.5, 0.06, x, 6.25, -9.55);
   for (let y = 4.3; y < 8.5; y += 0.35) box(steel, 1.2, 0.04, 0.05, 10, y, -9.55);
-  for (const [x, z] of [[9.1, -7.6], [10.9, -7.6]]) box(steel, 0.08, 2.05, 0.08, x, 5.02, z);
+
+  placard('ROOF HATCH', 'MAINTENANCE ACCESS', 2.2, 10, 7.1, -9.6, 0, '#20282a');
   box(walnut, 2.6, 0.8, 1.3, 10.5, 4.4, 3);
   box(steel, 0.9, 1.1, 0.9, 13.2, 4.55, 9.5);
   box(carpet, 7.6, 0.02, 9, 9.5, 4.03, 4);
@@ -307,9 +345,11 @@ export function dressJewelryExchange(group: THREE.Group): void {
   for (const [x, z] of [[-8, 3], [-1, 3]]) {
     box(brass, 1.6, 0.1, 1.6, x, 7.6, z);
     box(opal, 1.2, 0.35, 1.2, x, 7.35, z);
-    light(0xffe2b0, 26, 14, x, 7, z);
+    light(0xffe2b0, 34, 16, x, 7, z);
   }
-  light(0xffe2b0, 10, 9, -12.5, 2.6, 0);
+  light(0xffe2b0, 12, 10, -12.5, 2.6, 0);
+  light(0xffe8c4, 14, 10, 2.5, 3, 1.5);
+  light(0xffe8c4, 10, 9, -6, 3, 8);
   light(0xd8ecff, 9, 12, 0, 3.2, -8.8);
   light(0xd8ecff, 12, 12, 9.5, 3.2, 2.5);
   light(0x9cffc2, 5, 4, 12, 6.2, -9);
