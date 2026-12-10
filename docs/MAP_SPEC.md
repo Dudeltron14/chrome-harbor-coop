@@ -15,6 +15,12 @@ Run `npm run dev` and open `/?district=north-exchange`. This loads the current t
 
 Start at the Exchange Garage apron. Take the ramp to the garage deck, cross the connector to Harbor Lookout and descend to Exchange Cross Street. The stunt ramp drops into a lower recovery lane. Sunrise Diner, Flip Side Records and Rewind Video each have street and stockroom doors. Press `M` to expand the corner GPS.
 
+Take Exchange Link west to Alder Point. Turn north onto Alder Court to reach the turnaround. On foot, look for Wren Passage and the west footway. The loading lane behind Exchange Link has two aprons.
+
+For Tideline Boardwalk, follow Waterfront Boulevard west past Neon Pier. The parking ramp leads across the service bridge to the motor hotel roof. The back-lane ramp descends to the service lane, and the shorter stunt drop leads into the recovery yard.
+
+The expanded preview spans 1.6 ? 1.2 km including sea. For Lighthouse Island, take East Coast Road from the east side of North Exchange and follow the causeway. From Waterfront Boulevard, continue east into the container yard for the crane catwalk and buyer berth. The public airstrip is off the Outskirts Highway. Its hangars and the three island hideout areas are shells. Aircraft access and ownership are future work.
+
 ## World layout
 
 Target roughly 1 × 0.75 km of land within a roughly 1.6 × 1.2 km world including sea. Share one terrain heightfield across rendering, physics and spatial validation. Keep downtown, boardwalk and docks flat and shape the residential hills, marsh channels and coastal cliffs.

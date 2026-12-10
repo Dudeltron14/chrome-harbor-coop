@@ -1,3 +1,5 @@
+import { findStreetLampPositions, isInsideRoad } from '../data/streetLamps';
+import { findConnectedRoadPath } from '../sim/pathfinding';
 import { CameraRig } from '../render/cameraRig';
 import { createCameraCollisionWorld, sightBlockedByCity } from '../render/cameraCollision';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
@@ -53,6 +55,124 @@ interface Scenario {
 }
 
 const scenarios: Scenario[] = [
+  {
+    name: 'alder point: the Wren Passage is walkable through the backyard and gate',
+    run: (h) => {
+      const city = createNorthExchange(h.sim.city);
+      const pavement = (id: string) => city.decks.find((deck) => deck.id === id)!;
+      const upper = pavement('alder_cut_through_upper');
+      const turn = pavement('alder_cut_through_turn');
+      const lower = pavement('alder_cut_through_lower');
+      const colliders = buildSolidColliders(city);
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: upper.x - upper.width / 2 - 1, y: 0, z: upper.z };
+      const input = { ...createEmptyPlayerInput(), throttle: 0.55 };
+      const walk = (yaw: number, reached: () => boolean) => {
+        foot.yaw = yaw;
+        foot.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 900 && !reached(); i++) stepAgentOnFoot(foot, input, city, colliders, 1 / 60);
+        expect(reached(), `pedestrian hit a shortcut obstruction at ${JSON.stringify(foot.pos)}`);
+      };
+      walk(Math.PI / 2, () => foot.pos.x >= turn.x);
+      walk(Math.PI, () => foot.pos.z <= lower.z);
+      walk(-Math.PI / 2, () => foot.pos.x <= lower.x - lower.width / 2);
+
+      const footway = pavement('alder_court_footway');
+      const courtGate = pavement('alder_court_side_gate');
+      foot.pos = { x: footway.x, y: 0, z: footway.z + footway.depth / 2 + 1 };
+      walk(Math.PI, () => foot.pos.z <= courtGate.z);
+      walk(Math.PI / 2, () => foot.pos.x >= courtGate.x + courtGate.width / 2);
+    },
+  },
+  {
+    name: 'tideline boardwalk: cross the hotel roof and recover a short jump to the service lane',
+    run: (h) => {
+      const city = createNorthExchange(h.sim.city);
+      const colliders = buildSolidColliders(city);
+      const ramp = (id: string) => city.ramps.find((item) => item.id === id)!;
+      const entrance = ramp('tideline_garage_ramp');
+      const descent = ramp('tideline_roof_return');
+      const jump = ramp('tideline_lower_yard_jump');
+      const serviceRoad = city.roads.find(({ id }) => id === 'tideline_service_lane')!;
+      const car = h.sim.getLocalVehicle()!;
+      const input = { ...createEmptyPlayerInput(), throttle: 0.4 };
+      const drive = (yaw: number, reached: () => boolean) => {
+        car.yaw = yaw;
+        car.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 900 && !reached(); i++) stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+        expect(reached(), `car stalled at ${JSON.stringify(car.pos)}`);
+      };
+      car.pos = { x: entrance.x + entrance.length / 2 + 4, y: entrance.baseY, z: entrance.z };
+      drive(-Math.PI / 2, () => car.pos.x <= descent.x);
+      expect(Math.abs(car.pos.y - entrance.topY) < 0.1, 'car should drive across the service bridge and onto the hotel');
+      drive(Math.PI, () => car.pos.z <= serviceRoad.z + 1);
+      expect(car.pos.y < 0.1, 'hotel descent should lead onto the service lane');
+
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: entrance.x + entrance.length / 2 + 2, y: entrance.baseY, z: entrance.z };
+      foot.yaw = -Math.PI / 2;
+      const walkInput = { ...input, throttle: 1 };
+      for (let i = 0; i < 1200 && foot.pos.x > descent.x; i++) stepAgentOnFoot(foot, walkInput, city, colliders, 1 / 60);
+      expect(foot.pos.x <= descent.x && Math.abs(foot.pos.y - descent.topY) < 0.1, 'bridge should also be walkable');
+      foot.yaw = Math.PI;
+      foot.vel = { x: 0, y: 0, z: 0 };
+      for (let i = 0; i < 1200 && foot.pos.z > serviceRoad.z + 1; i++) stepAgentOnFoot(foot, walkInput, city, colliders, 1 / 60);
+      expect(foot.pos.z <= serviceRoad.z + 1 && foot.pos.y < 0.1, 'pedestrians should walk down to the service lane');
+
+      car.pos = { x: jump.x, y: jump.baseY, z: jump.z + jump.length / 2 + 2 };
+      let airborne = false;
+      drive(Math.PI, () => {
+        airborne ||= !car.grounded;
+        return airborne && car.grounded;
+      });
+      expect(car.pos.z < jump.z - jump.length / 2 && car.pos.y < 0.1, 'short jump should land in the lower yard');
+      drive(Math.PI, () => car.pos.z <= serviceRoad.z + 1);
+    },
+  },
+  {
+    name: 'alder point: the cul-de-sac is connected and street lamps clear all roads',
+    run: (h) => {
+      const exchange = createNorthExchange(h.sim.city);
+      const arrival = exchange.roadGraph.find(({ id }) => id === 'exchange_0_0')!;
+      const court = exchange.roadGraph.find(({ id }) => id === 'alder_court')!;
+      const route = findConnectedRoadPath(exchange, { ...arrival, y: 0 }, { ...court, y: 0 });
+      expect(route?.at(-1)?.id === court.id, 'Alder Court should be routable from North Exchange');
+      for (let i = 1; i < route.length; i++) {
+        const start = route[i - 1];
+        const end = route[i];
+        for (let sample = 0; sample <= 10; sample++) {
+          const t = sample / 10;
+          const x = start.x + (end.x - start.x) * t;
+          const z = start.z + (end.z - start.z) * t;
+          expect(exchange.roads.some((road) => isInsideRoad(road, x, z)), `route leaves the pavement between ${start.id} and ${end.id}`);
+        }
+      }
+      for (const city of [h.sim.city, exchange]) {
+        const lamps = findStreetLampPositions(city);
+        expect(lamps.length > 30, 'the city should retain working street lighting');
+        for (const lamp of lamps) {
+          expect(!city.roads.some((road) => isInsideRoad(road, lamp.x, lamp.z, 0.55)), 'a generated street lamp overlaps a road');
+        }
+      }
+      const lamps = findStreetLampPositions(exchange);
+      expect(lamps.some((lamp) => Math.hypot(lamp.x - court.x, lamp.z - court.z) < 25), 'Alder Court should have curbside lighting');
+      const apron = exchange.decks.find(({ id }) => id === 'exchange_print_loading')!;
+      expect(lamps.every((lamp) =>
+        Math.abs(lamp.x - apron.x) > apron.width / 2 + 0.55 || Math.abs(lamp.z - apron.z) > apron.depth / 2 + 0.55
+      ), 'Union Press needs a clear loading apron');
+      const obstructed = validateCitySpatialInvariants({
+        ...exchange,
+        props: [...exchange.props, {
+          id: 'apron_test_lamp', kind: 'lamp', x: apron.x, z: apron.z, baseY: apron.topY,
+          width: 0.4, depth: 0.4, height: 6.5, yaw: 0, color: 0, solid: false,
+        }],
+      });
+      expect(obstructed.issues.some(({ code, entityId }) => code === 'LAMP_BLOCKS_ROAD' && entityId === 'apron_test_lamp'),
+        'spatial validation should reject authored lamps on a loading apron');
+    },
+  },
   {
     name: 'north exchange: patrons can enter quick stops and leave through the stockroom',
     run: (h) => {
@@ -173,6 +293,52 @@ const scenarios: Scenario[] = [
       expect(detour.some((node) => node.bridgeId === exits[alternate].id), 'GPS should route over the open bridge');
       expect(detour.every((node) => !node.bridgeId || !sim.career.blockedBridgeIds.includes(node.bridgeId)), 'the detour should avoid all locked bridges');
       expect(detour[3]?.id === 'exchange_terrace_road', 'rerouting should keep the rooftop exit');
+    },
+  },
+  {
+    name: 'expanded harbor: the lighthouse causeway stays dry and shore recovery stays on that island',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const shore = city.roadGraph.find((node) => node.id === 'lighthouse_shore')!;
+      const island = city.roadGraph.find((node) => node.id === 'lighthouse_strip_junction')!;
+      const route = gpsRoute(city, { ...shore, y: 0 }, island, []);
+      expect(route.length === 2 && route[1].id === island.id, 'GPS should connect the causeway to the island');
+      for (let x = shore.x; x <= island.x; x++) {
+        expect(!querySupportSurface(city, x, shore.z, 0).isWater, 'the causeway should have continuous support');
+      }
+      expect(city.landingStrips?.length === 4, 'expect the public airstrip and three island strips');
+      const dry = { ...island, y: 0 };
+      const car = h.sim.getLocalVehicle()!;
+      car.lastSafePos = dry;
+      car.lastSafeYaw = Math.PI;
+      const strip = city.landingStrips.find((item) => item.id === 'lighthouse_strip')!;
+      car.pos = { x: strip.x, y: city.waterY, z: strip.z + strip.depth };
+      expect(querySupportSurface(city, car.pos.x, car.pos.z, car.pos.y).isWater, 'fixture should be offshore');
+      stepVehiclePhysics(car, createEmptyPlayerInput(), city, buildSolidColliders(city), 1 / 60);
+      expect(car.pos.x === dry.x && car.pos.z === dry.z && car.yaw === Math.PI, 'a splash should recover to the last safe point on the island');
+    },
+  },
+  {
+    name: 'expanded harbor: drive the port catwalk and descend to the yard',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const car = h.sim.getLocalVehicle()!;
+      const entrance = city.ramps.find((ramp) => ramp.id === 'port_crane_entry')!;
+      const exit = city.ramps.find((ramp) => ramp.id === 'port_crane_return')!;
+      const input = { ...createEmptyPlayerInput(), throttle: 0.4 };
+      const colliders = buildSolidColliders(city);
+      car.pos = { x: entrance.x - entrance.length / 2 - 3, y: entrance.baseY, z: entrance.z };
+      car.yaw = Math.PI / 2;
+      for (let i = 0; i < 900 && car.pos.x < (entrance.x + exit.x) / 2; i++) {
+        stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+      }
+      expect(Math.abs(car.pos.y - entrance.topY) < 0.1, 'car should reach the elevated catwalk');
+      for (let i = 0; i < 900 && car.pos.x < exit.x + exit.length / 2 + 1; i++) {
+        stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+      }
+      expect(car.pos.x >= exit.x + exit.length / 2 + 1 && car.pos.y < 0.15, 'car should return to the yard');
     },
   },
   {

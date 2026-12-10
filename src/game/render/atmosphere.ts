@@ -4,6 +4,7 @@ import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { findStreetLampPositions } from '../data/streetLamps';
 import type { CityConfig } from '../data/types';
 
 /**
@@ -329,6 +330,7 @@ export function createDistantSkyline(city: CityConfig): THREE.Group {
   const n = 90;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + hash(i) * 0.05;
+    if (city.northSkyline && Math.sin(a) < -0.22) continue;
     const rx = city.worldHalfX + 70 + hash(i + 50) * 110;
     const rz = city.worldHalfZ + 70 + hash(i + 90) * 110;
     const w = 18 + hash(i + 3) * 26;
@@ -340,6 +342,24 @@ export function createDistantSkyline(city: CityConfig): THREE.Group {
     m.position.set(Math.cos(a) * rx, h * 0.5 - 4, Math.sin(a) * rz);
     m.rotation.y = hash(i + 23) * 3;
     g.add(m);
+  }
+  for (const tower of city.northSkyline ?? []) {
+    const geometry = new THREE.BoxGeometry(tower.width, tower.height, tower.depth);
+    if (!tower.windowless) applyWindowUVs(geometry, tower.width, tower.height, tower.depth);
+    const material = tower.windowless
+      ? new THREE.MeshStandardMaterial({ color: eraGrade(tower.color), roughness: 0.9 })
+      : createWindowMaterial(tower.color, 1.1);
+    const body = new THREE.Mesh(geometry, material);
+    body.position.set(tower.x, tower.height / 2 - 0.35, tower.z);
+    g.add(body);
+    if (tower.capHeight) {
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(tower.width * 0.67, tower.capHeight, tower.depth * 0.72),
+        new THREE.MeshStandardMaterial({ color: eraGrade(tower.color), roughness: 0.82 }),
+      );
+      cap.position.set(tower.x, tower.height + tower.capHeight / 2 - 0.35, tower.z);
+      g.add(cap);
+    }
   }
   // Ground apron under the ring: the play area's ground slabs end ~20 m past the world edge, so without it the
   // skyline floated on bare sky from any raised viewpoint (rooftops, garage deck, ramp jumps). Four slabs frame
@@ -389,7 +409,8 @@ export function createStreetLighting(city: CityConfig): THREE.Group {
       }
     }
   });
-  const n = lamps.length;
+  const positions = city.roads.some((road) => road.shape === 'circle') ? findStreetLampPositions(city) : lamps;
+  const n = positions.length;
   const poleGeo = new THREE.CylinderGeometry(0.1, 0.14, 7, 6);
   poleGeo.translate(0, 3.5, 0);
   const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshStandardMaterial({ color: 0x5a5d63, roughness: 0.55, metalness: 0.6 }), n);
@@ -409,7 +430,7 @@ export function createStreetLighting(city: CityConfig): THREE.Group {
   const cones = createLampCones(n);
   const mtx = new THREE.Matrix4();
   const col = new THREE.Color(PALETTE.sodium);
-  lamps.forEach((l, i) => {
+  positions.forEach((l, i) => {
     mtx.makeTranslation(l.x, 0, l.z);
     poles.setMatrixAt(i, mtx);
     mtx.makeTranslation(l.x, 7.1, l.z);

@@ -48,6 +48,8 @@ export interface BuildingDef {
   accentColor?: number;
   roofDriveable?: boolean;
   hasRoofDetails?: boolean;
+  houseRoof?: { color: number; rise: number; axis: 'x' | 'z'; front: DoorSide };
+  shopfront?: { trim: number; awning: number };
   hasHelipad?: boolean;
   crownHeight?: number;
   crownInset?: number;
@@ -56,6 +58,7 @@ export interface BuildingDef {
 }
 
 export interface DeckSlabDef {
+  vehicleApron?: boolean;
   id: string;
   label: string;
   x: number;
@@ -222,11 +225,13 @@ export interface RoadDef {
   width: number;
   depth: number;
   orientation: 'ns' | 'ew';
+  shape?: 'circle';
+  surface?: 'dirt';
 }
 
 export interface PropDef {
   id: string;
-  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter';
+  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter' | 'tree' | 'parasol';
   x: number;
   baseY: number;
   z: number;
@@ -264,7 +269,11 @@ export interface CityConfig {
   gpsExits?: Record<string, { roadNodeId: string; via: Vec3[] }>;
   wayfindingSigns?: { label: string; sublabel: string; pos: Vec3; baseY: number; yaw: number; width: number; color: string }[];
   initialDrivePlacementId?: string;
+  groundDressingHalfX?: number;
+  groundDressingHalfZ?: number;
+  northSkyline?: { x: number; z: number; width: number; depth: number; height: number; color: number; capHeight?: number; windowless?: boolean }[];
   terrain?: import('./terrain').Heightfield;
+  landingStrips?: RoadDef[];
   sites: import('./sites').Site[];
   placements: Record<string, import('./placements').Placement>;
   name: string;

@@ -1,3 +1,4 @@
+import { sampleHeightfield } from '../data/terrain';
 import type { CityConfig, RoadGraphNode, Vec3 } from '../data/types';
 import { resolveCityPlacementVec3 } from '../data/sites';
 import { querySupportSurface } from '../sim/math';
@@ -103,7 +104,27 @@ const PLACE_STYLE: Record<GpsPlaceKind, { color: string; shape: 'circle' | 'squa
 const CORNER_SIZE = { w: 256, h: 216 };
 const FULL_SIZE = { w: 960, h: 620 };
 
+function drawTerrainMask(city: CityConfig): HTMLCanvasElement | undefined {
+  const field = city.terrain;
+  if (!field) return;
+  const mask = document.createElement('canvas');
+  mask.width = field.columns - 1;
+  mask.height = field.rows - 1;
+  const ctx = mask.getContext('2d')!;
+  ctx.fillStyle = '#343631';
+  for (let row = 0; row < mask.height; row++) {
+    const z = field.minZ + (row + 0.5) * field.cellSize;
+    for (let column = 0; column < mask.width; column++) {
+      const x = field.minX + (column + 0.5) * field.cellSize;
+      const ground = sampleHeightfield(field, x, z);
+      if (ground && ground.y >= city.waterY) ctx.fillRect(column, row, 1, 1);
+    }
+  }
+  return mask;
+}
+
 export class GpsMinimap {
+  private readonly terrainMask?: HTMLCanvasElement;
   readonly canvas = document.createElement('canvas');
   private readonly overlay = document.createElement('dialog');
   private readonly context: CanvasRenderingContext2D;
@@ -124,6 +145,7 @@ export class GpsMinimap {
   public wide = false;
 
   constructor(container: HTMLElement, private readonly city: CityConfig, setWaypoint: (point: Waypoint | null) => void) {
+    this.terrainMask = drawTerrainMask(city);
     this.places = gpsPlaces(city);
     const canvas = this.canvas;
     canvas.width = CORNER_SIZE.w;
@@ -307,14 +329,27 @@ export class GpsMinimap {
     const mapZ = (z: number) => height / 2 + (z - this.centerZ) * scale;
     const box = (x: number, z: number, w: number, d: number) => ctx.fillRect(mapX(x - w / 2), mapZ(z - d / 2), w * scale, d * scale);
 
-    // water everywhere, then the two shores either side of the canal
     ctx.fillStyle = '#1d4f78';
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#343631';
-    box(0, (city.canalMinZ - city.worldHalfZ) / 2, city.worldHalfX * 2, city.canalMinZ + city.worldHalfZ);
-    box(0, (city.canalMaxZ + city.worldHalfZ) / 2, city.worldHalfX * 2, city.worldHalfZ - city.canalMaxZ);
+    if (city.terrain && this.terrainMask) {
+      const field = city.terrain;
+      ctx.drawImage(this.terrainMask, mapX(field.minX), mapZ(field.minZ),
+        this.terrainMask.width * field.cellSize * scale, this.terrainMask.height * field.cellSize * scale);
+    } else {
+      ctx.fillStyle = '#343631';
+      box(0, (city.canalMinZ - city.worldHalfZ) / 2, city.worldHalfX * 2, city.canalMinZ + city.worldHalfZ);
+      box(0, (city.canalMaxZ + city.worldHalfZ) / 2, city.worldHalfX * 2, city.worldHalfZ - city.canalMaxZ);
+    }
     ctx.fillStyle = '#a09e8c';
-    for (const road of city.roads) box(road.x, road.z, road.width, road.depth);
+    for (const road of city.roads) {
+      if (road.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(mapX(road.x), mapZ(road.z), road.width * scale / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        box(road.x, road.z, road.width, road.depth);
+      }
+    }
     ctx.fillStyle = '#626057';
     for (const building of city.buildings) box(building.x, building.z, building.width, building.depth);
     for (const bridge of city.bridges) {

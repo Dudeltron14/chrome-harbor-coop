@@ -1,3 +1,4 @@
+import { overlapsVehicleSpace } from '../data/streetLamps';
 import type { CityConfig, SpatialIssue, SpatialValidationReport } from '../data/types';
 import { findPlacement } from '../data/sites';
 import { sampleHeightfield } from '../data/terrain';
@@ -142,6 +143,26 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
 
   // 4. Ramps
   const colliders = buildSolidColliders(city);
+  for (const strip of city.landingStrips ?? []) {
+    const runwayGround = querySupportSurface(city, strip.x, strip.z, 0);
+    const along = (strip.orientation === 'ns' ? strip.depth : strip.width) / 2 + 8;
+    const across = (strip.orientation === 'ns' ? strip.width : strip.depth) / 2;
+    let clear = true;
+    for (let length = -along; length <= along && clear; length += 1) {
+      for (const width of [-across, 0, across]) {
+        const x = strip.x + (strip.orientation === 'ns' ? width : length);
+        const z = strip.z + (strip.orientation === 'ns' ? length : width);
+        const ground = querySupportSurface(city, x, z, runwayGround.y);
+        if (ground.isWater || Math.abs(ground.y - runwayGround.y) > 0.35 ||
+          colliders.some((box) => box.maxY > runwayGround.y + 0.25 && box.minY < runwayGround.y + 5 &&
+            x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ)) {
+          clear = false;
+          break;
+        }
+      }
+    }
+    if (!clear) issues.push({ severity: 'error', code: 'RUNWAY_OBSTRUCTED', entityId: strip.id, message: 'Landing strip or its runout lacks level support or clearance' });
+  }
   const roadOrigin = city.roadGraph[0];
   for (const site of city.sites) {
     for (const [nodeId, node] of Object.entries(site.nodes)) {
@@ -246,8 +267,17 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
 
   // 7. Props
   for (const prop of city.props) {
+    if (prop.kind === 'lamp' && overlapsVehicleSpace(city, prop.x, prop.z, Math.max(prop.width, prop.depth) / 2)) {
+      issues.push({ severity: 'error', code: 'LAMP_BLOCKS_ROAD', entityId: prop.id, message: 'Street lamp overlaps a roadway, bridge, or vehicle apron' });
+    }
     const surf = querySupportSurface(city, prop.x, prop.z, prop.baseY + 0.2);
-    if (Math.abs(surf.y - prop.baseY) > TOLERANCE) {
+    const stacked = prop.kind === 'container' && city.props.some((base) =>
+      base !== prop && base.solid && base.kind === 'container' && base.yaw === prop.yaw &&
+      Math.abs(base.baseY + base.height - prop.baseY) <= TOLERANCE &&
+      Math.abs(prop.x - base.x) <= (base.width - prop.width) / 2 + TOLERANCE &&
+      Math.abs(prop.z - base.z) <= (base.depth - prop.depth) / 2 + TOLERANCE
+    );
+    if (!stacked && Math.abs(surf.y - prop.baseY) > TOLERANCE) {
       issues.push({ severity: 'error', code: 'PROP_FLOATING', entityId: prop.id, message: `Prop ${prop.id} baseY=${prop.baseY} != surface y=${surf.y}` });
     }
   }

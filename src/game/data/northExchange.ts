@@ -1,3 +1,6 @@
+import { addExchangeTerrain } from './exchangeTerrain';
+import { addAlderPoint } from './alderPoint';
+import { addTidelineBoardwalk } from './tidelineBoardwalk';
 import { CITY_CONFIG } from './cityConfig';
 import type { Site } from './sites';
 import type { BuildingDef, CityConfig, DeckSlabDef, InteriorDef, PropDef, RampDef, RoadGraphNode } from './types';
@@ -41,7 +44,7 @@ const lots: Lot[] = [
   { id: 'exchange_annex', name: 'Telegraph Annex', archetype: 'officeAnnex', x: 145, z: SOUTH - 63 },
   { id: 'exchange_courtyard', name: 'Exchange Court', archetype: 'tenement', x: 124, z: SOUTH - 133 },
   { id: 'exchange_video', name: 'Rewind Video', archetype: 'videoShop', x: 147, z: SOUTH - 148, quickStop: true },
-  { id: 'exchange_garage_office', name: 'Exchange Parking Office', archetype: 'garageOffice', x: 20, z: SOUTH - 126 },
+  { id: 'exchange_garage_office', name: 'EXCHANGE GARAGE', archetype: 'garageOffice', x: 20, z: SOUTH - 126 },
   { id: 'exchange_maintenance', name: 'Exchange Maintenance', archetype: 'officeAnnex', x: 107, z: SOUTH - 102 },
   { id: 'exchange_roof', name: 'Exchange Roof Terrace', archetype: 'rooftop', x: 65, z: SOUTH - 134 },
 ];
@@ -160,10 +163,22 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
   roadGraph.push({ id: terraceExit, x: 65, z: SOUTH - PITCH, zone: 'city', neighbors: ['exchange_0_1', 'exchange_1_1'] });
   roads.push({ id: 'exchange_connector', name: 'North Exchange Approach', x: 0, z: -152, width: 18, depth: 40, orientation: 'ns' });
 
-  return {
+  return addExchangeTerrain(addTidelineBoardwalk(addAlderPoint({
     ...city,
     name: 'HARBOR CITY - NORTH EXCHANGE',
-    worldHalfZ: 370,
+    groundDressingHalfX: city.groundDressingHalfX ?? city.worldHalfX,
+    groundDressingHalfZ: city.groundDressingHalfZ ?? city.worldHalfZ,
+    northSkyline: [
+      { x: -226, z: -435, width: 78, depth: 30, height: 17, color: 0x969086, windowless: true },
+      { x: -174, z: -466, width: 40, depth: 31, height: 42, color: 0x9b8276, capHeight: 7 },
+      { x: -108, z: -486, width: 37, depth: 39, height: 65, color: 0x8f9998, capHeight: 16 },
+      { x: -52, z: -467, width: 55, depth: 27, height: 28, color: 0xb1a091 },
+      { x: 18, z: -461, width: 74, depth: 29, height: 16, color: 0x908578, capHeight: 5, windowless: true },
+      { x: 92, z: -494, width: 26, depth: 31, height: 76, color: 0xa9a397, capHeight: 10 },
+      { x: 136, z: -483, width: 46, depth: 30, height: 40, color: 0x918e8b },
+      { x: 193, z: -453, width: 33, depth: 24, height: 23, color: 0xa2927b, capHeight: 5 },
+      { x: 246, z: -428, width: 52, depth: 24, height: 12, color: 0x8f9894, windowless: true },
+    ],
     initialDrivePlacementId: 'exchange_playtest_start',
     districts: [...city.districts, { id: 'dist_north_exchange', name: DISTRICT, zone: 'city', minX: -10, maxX: 178, minZ: SOUTH - 2 * PITCH - STREET / 2, maxZ: SOUTH + STREET / 2, color: '#e1b580' }],
     roads,
@@ -177,7 +192,8 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
     },
     wayfindingSigns: [
       ...(city.wayfindingSigns ?? []),
-      { label: 'TERRACE  →', sublabel: 'STREET EXIT VIA ROOF', pos: { x: 48.5, y: 6.05, z: SOUTH - 139 }, baseY: 4, yaw: 0, width: 4.8, color: '#20434b' },
+      { label: 'LOOKOUT  →', sublabel: 'TURN RIGHT AT THE CREST', pos: { x: 51, y: 6.3, z: SOUTH - 141 }, baseY: 4, yaw: 0, width: 4.8, color: '#20434b' },
+      { label: 'HARBOR LOOKOUT', sublabel: 'ROOFTOP TERRACE', pos: { x: 59.5, y: 6.4, z: SOUTH - 141 }, baseY: 4, yaw: -Math.PI / 2, width: 5.2, color: '#20434b' },
       { label: 'STUNT DROP', sublabel: 'RECOVERY LANE BELOW', pos: { x: 36, y: 5.65, z: SOUTH - 144 }, baseY: 4, yaw: 0, width: 3.25, color: '#664121' },
       { label: '↓  STREET EXIT', sublabel: 'EXCHANGE CROSS STREET', pos: { x: 68.9, y: 5.8, z: SOUTH - 124.7 }, baseY: 4, yaw: Math.PI, width: 4.2, color: '#20434b' },
       { label: 'HARBOR LOOKOUT', sublabel: 'EXCHANGE ROOF TERRACE', pos: { x: 65, y: 5.65, z: SOUTH - 143.1 }, baseY: 4, yaw: 0, width: 4.4, color: '#5f462a' },
@@ -189,6 +205,16 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
       exchange_playtest_start: { siteId: arrivalSite.id, nodeId: 'arrival' },
     },
     props: [...city.props, ...shopFixtures, ...storefrontProps,
+      { id: 'exchange_cinema_court_seat', kind: 'table', x: 57, z: SOUTH - 46.7, baseY: 0.06, width: 3, depth: 0.7, height: 0.68, yaw: 0, color: 0x976454, solid: true },
+      { id: 'exchange_cinema_court_planter', kind: 'planter', x: 49.3, z: SOUTH - 47, baseY: 0.06, width: 2, depth: 5, height: 1.15, yaw: 0, color: 0xa37e69, solid: true },
+      { id: 'exchange_telegraph_court_seat', kind: 'table', x: 146, z: SOUTH - 33, baseY: 0.06, width: 2.8, depth: 0.65, height: 0.58, yaw: Math.PI / 2, color: 0x776452, solid: true },
+      { id: 'exchange_telegraph_court_planter', kind: 'planter', x: 151, z: SOUTH - 29, baseY: 0.06, width: 2.2, depth: 4, height: 1.3, yaw: 0, color: 0x979385, solid: true },
+      { id: 'exchange_green_north_bed', kind: 'planter', x: 207, z: SOUTH - 115, baseY: 0, width: 14, depth: 2.8, height: 1.6, yaw: 0, color: 0xaaa18c, solid: true },
+      { id: 'exchange_green_south_bed', kind: 'planter', x: 207, z: SOUTH - 87, baseY: 0, width: 14, depth: 2.8, height: 1.6, yaw: 0, color: 0xaaa18c, solid: true },
+      { id: 'exchange_green_west_bench', kind: 'table', x: 200, z: SOUTH - 102, baseY: 0.06, width: 2.8, depth: 0.65, height: 0.58, yaw: Math.PI / 2, color: 0x9d6541, solid: true },
+      { id: 'exchange_green_east_bench', kind: 'table', x: 214, z: SOUTH - 102, baseY: 0.06, width: 2.8, depth: 0.65, height: 0.58, yaw: Math.PI / 2, color: 0x9d6541, solid: true },
+      { id: 'exchange_connector_north_edge', kind: 'partition', x: 56, z: SOUTH - 137.3, baseY: 4, width: 4, depth: 0.14, height: 0.025, yaw: 0, color: 0xe7b849, solid: false },
+      { id: 'exchange_connector_south_edge', kind: 'partition', x: 56, z: SOUTH - 130.7, baseY: 4, width: 4, depth: 0.14, height: 0.025, yaw: 0, color: 0xe7b849, solid: false },
       { id: 'exchange_cinema_planter', kind: 'planter', x: 66, z: SOUTH - 51.6, baseY: 0, width: 4.8, depth: 1.2, height: 1.1, yaw: 0, color: 0x9b695b, solid: true },
       { id: 'exchange_diner_planter', kind: 'planter', x: 20.5, z: SOUTH - 25, baseY: 0, width: 3.6, depth: 1.4, height: 1.05, yaw: 0, color: 0xa98563, solid: true },
       { id: 'exchange_roof_planter_west', kind: 'planter', x: 60.7, z: SOUTH - 141.5, baseY: 4, width: 4.2, depth: 1.2, height: 1.05, yaw: 0, color: 0x957965, solid: true },
@@ -203,6 +229,11 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
       { id: 'exchange_deck_ne', x: 50, z: SOUTH - 145.75, baseY: 4, height: 0.85, width: 8, depth: 0.5, color: 0x8a8883 },
     ],
     decks: [...city.decks, ...sidewalks,
+      { id: 'exchange_cinema_court', label: 'Marquee Court', x: 58, z: SOUTH - 45, topY: 0.06, thickness: 0.06, width: 23, depth: 12, color: 0xb48c79 },
+      { id: 'exchange_telegraph_court', label: 'Telegraph Courtyard', x: 148, z: SOUTH - 34, topY: 0.06, thickness: 0.06, width: 12, depth: 21, color: 0xaca598 },
+      { id: 'exchange_green_inner_walk', label: 'Telegraph Green Path', x: 207, z: SOUTH - 101, topY: 0.06, thickness: 0.02, width: 25, depth: 3, color: 0xc3b7a3 },
+      { id: 'exchange_green', label: 'Telegraph Green', x: 207, z: SOUTH - 101, topY: 0.04, thickness: 0.04, width: 24, depth: 24, color: 0x939d79 },
+      { id: 'exchange_green_walk', label: 'Telegraph Green Walk', x: 186.5, z: SOUTH - 101, topY: 0.04, thickness: 0.04, width: 17, depth: 3, color: 0xc3b7a3 },
       { id: 'exchange_garage_deck', label: 'Exchange Garage', x: 42, z: SOUTH - 134, topY: 4, thickness: 0.45, width: 24, depth: 24, color: 0x9c968c },
       { id: 'exchange_walkover', label: 'Exchange Roof Connector', x: 56, z: SOUTH - 134, topY: 4, thickness: 0.45, width: 4, depth: 7, color: 0x858981 },
     ],
@@ -212,5 +243,5 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
       { id: 'exchange_garage_sw', x: 31, z: SOUTH - 123, baseY: 0, topY: 3.55, width: 1, depth: 1, color: 0x89847d },
       { id: 'exchange_garage_se', x: 53, z: SOUTH - 123, baseY: 0, topY: 3.55, width: 1, depth: 1, color: 0x89847d },
     ],
-  };
+  })));
 }

@@ -316,18 +316,20 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
 
   const bodyGeo = new THREE.BoxGeometry(b.width, b.height, b.depth);
   applyWindowUVs(bodyGeo, b.width, b.height, b.depth);
-  const bodyMat = createWindowMaterial(b.color, 1.25);
+  const bodyMat = b.houseRoof ? flatMat(b.color, 0.91) : createWindowMaterial(b.color, 1.25);
   const body = new THREE.Mesh(bodyGeo, bodyMat);
   body.position.y = b.height * 0.5;
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
 
-  const lobbyH = Math.min(3.2, b.height * 0.45);
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.14, lobbyH, b.depth + 0.14), flatMat(0x3a3e45, 0.88, 0.1));
-  plinth.position.y = lobbyH * 0.5;
-  plinth.receiveShadow = true;
-  group.add(plinth);
+  if (!b.houseRoof) {
+    const lobbyH = Math.min(3.2, b.height * 0.45);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.14, lobbyH, b.depth + 0.14), flatMat(0x3a3e45, 0.88, 0.1));
+    plinth.position.y = lobbyH * 0.5;
+    plinth.receiveShadow = true;
+    group.add(plinth);
+  }
 
   if (b.accentColor) {
     const bandH = b.roofDriveable ? 0.55 : 1.1;
@@ -356,7 +358,75 @@ function createBuildingMesh(b: BuildingDef): THREE.Group {
     }
   }
 
-  addNeonDressing(group, b);
+  if (b.houseRoof) {
+    const { axis, color, rise, front } = b.houseRoof;
+    const halfSpan = (axis === 'x' ? b.depth : b.width) / 2 + 0.55;
+    const length = (axis === 'x' ? b.width : b.depth) + 1.1;
+    const profile = new THREE.Shape();
+    profile.moveTo(-halfSpan, 0);
+    profile.lineTo(0, rise);
+    profile.lineTo(halfSpan, 0);
+    profile.closePath();
+    const roofGeo = new THREE.ExtrudeGeometry(profile, { depth: length, bevelEnabled: false });
+    roofGeo.translate(0, 0, -length / 2);
+    const houseRoof = new THREE.Mesh(roofGeo, flatMat(color, 0.9));
+    houseRoof.position.y = b.height - 0.02;
+    houseRoof.rotation.y = axis === 'x' ? Math.PI / 2 : 0;
+    houseRoof.castShadow = true;
+    houseRoof.receiveShadow = true;
+    group.add(houseRoof);
+    const entry = new THREE.Group();
+    const frontYaw = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 }[front];
+    const frontage = front === 'south' || front === 'north' ? b.depth : b.width;
+    entry.rotation.y = frontYaw;
+    entry.position.set(Math.sin(frontYaw) * frontage / 2, 0, Math.cos(frontYaw) * frontage / 2);
+    const stoop = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.21, 1.25), flatMat(0xa49d8e, 0.94));
+    stoop.position.set(0, 0.105, 0.68);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.22, 0.13), flatMat(0x5d4d40, 0.88));
+    door.position.set(0, 1.31, 0.13);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(1.27, 2.39, 0.08), flatMat(0xd8cdae, 0.86));
+    trim.position.set(0, 1.31, 0.092);
+    entry.add(stoop, trim, door);
+    const porchLight = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.38, 0.2), neonMaterial(0xffc67e, 1.1));
+    porchLight.position.set(0.95, 2.3, 0.18);
+    entry.add(porchLight);
+    const glass = flatMat(0x46535c, 0.45);
+    for (const side of [-1, 1]) {
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.32, 0.13), glass);
+      pane.position.set(side * 2.65, 1.75, 0.1);
+      entry.add(pane);
+    }
+    group.add(entry);
+  } else if (b.shopfront) {
+    const { trim, awning } = b.shopfront;
+    const front = b.depth / 2;
+    const frame = flatMat(trim, 0.76);
+    const glass = flatMat(0x293d47, 0.38, 0.3);
+    const displayWidth = (b.width - 3.8) / 2;
+    for (const side of [-1, 1]) {
+      const surround = new THREE.Mesh(new THREE.BoxGeometry(displayWidth + 0.23, 2.15, 0.15), frame);
+      surround.position.set(side * (1.15 + displayWidth / 2), 1.44, front + 0.11);
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(displayWidth - 0.15, 1.75, 0.09), glass);
+      pane.position.set(surround.position.x, 1.44, front + 0.21);
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.8, 0.1), frame);
+      mullion.position.copy(pane.position);
+      mullion.position.z += 0.06;
+      group.add(surround, pane, mullion);
+    }
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.55, 0.18), frame);
+    door.position.set(0, 1.275, front + 0.13);
+    const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.53, 0.07), glass);
+    doorGlass.position.set(0, 1.63, front + 0.25);
+    const shade = new THREE.Mesh(new THREE.BoxGeometry(b.width - 0.8, 0.17, 1.05), flatMat(awning, 0.85));
+    shade.position.set(0, 2.75, front + 0.57);
+    shade.castShadow = true;
+    const signWidth = Math.min(9.2, b.width - 1.1);
+    const sign = createNeonSign(b.name, b.accentColor ?? trim, signWidth);
+    sign.position.set(0, shade.position.y + 0.26 + signWidth / 8, front + 0.16);
+    group.add(door, doorGlass, shade, sign);
+  } else {
+    addNeonDressing(group, b);
+  }
 
   if (b.roofDriveable) {
     const pad = new THREE.Mesh(new THREE.BoxGeometry(b.width - 0.8, 0.04, b.depth - 0.8), overlay(flatMat(0x52575e, 0.9, 0.05), 1));
@@ -646,7 +716,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   const wallMat = flatMat(0x6d7075, 0.88, 0.06);
   const bx = city.worldHalfX;
   const bz = city.worldHalfZ;
-  for (const pw of [
+  for (const pw of city.terrain ? [] : [
     { x: 0, z: -bz, w: bx * 2, d: 2.0 },
     { x: 0, z: bz, w: bx * 2, d: 2.0 },
     { x: -bx, z: 0, w: 2.0, d: bz * 2 },
@@ -660,11 +730,16 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   // 2. Asphalt road network + center dashed markings
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3e, roughness: 0.88, metalness: 0.02 });
   const lineMat = overlay(flatMat(0xd9be6c, 0.7, 0.05), 1);
+  const dirtMat = flatMat(0x8e785c, 0.94);
   for (const road of city.roads) {
-    const rMesh = new THREE.Mesh(new THREE.BoxGeometry(road.width, 0.025, road.depth), roadMat);
+    const geometry = road.shape === 'circle'
+      ? new THREE.CylinderGeometry(road.width / 2, road.width / 2, 0.025, 40)
+      : new THREE.BoxGeometry(road.width, 0.025, road.depth);
+    const rMesh = new THREE.Mesh(geometry, road.surface === 'dirt' ? dirtMat : roadMat);
     rMesh.position.set(road.x, 0.0125, road.z);
     rMesh.receiveShadow = true;
     root.add(rMesh);
+    if (road.shape === 'circle' || road.surface === 'dirt') continue;
 
     if (road.orientation === 'ns') {
       for (let z = road.z - road.depth * 0.47; z < road.z + road.depth * 0.47; z += 11) {
@@ -734,10 +809,13 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     group.rotation.y = sign.yaw;
     const board = new THREE.Mesh(
       new THREE.PlaneGeometry(sign.width, faceHeight),
-      new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ map: texture }),
     );
     board.position.y = sign.pos.y - sign.baseY;
-    group.add(board);
+    const backing = new THREE.Mesh(new THREE.PlaneGeometry(sign.width, faceHeight), flatMat(0x465056, 0.7));
+    backing.position.set(0, board.position.y, -0.025);
+    backing.rotation.y = Math.PI;
+    group.add(board, backing);
     const postHeight = board.position.y - faceHeight * 0.25;
     const steel = flatMat(0x465056, 0.7);
     for (const side of [-1, 1]) {
@@ -869,6 +947,21 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
           root.add(leg);
         }
       }
+    } else if (prop.kind === 'parasol') {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, prop.height, 8), flatMat(0x807869, 0.6));
+      pole.position.set(prop.x, prop.baseY + prop.height / 2, prop.z);
+      const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.48, 0.65, 8), flatMat(prop.color, 0.83));
+      canopy.position.set(prop.x, prop.baseY + prop.height + 0.16, prop.z);
+      pole.castShadow = canopy.castShadow = true;
+      root.add(pole, canopy);
+    } else if (prop.kind === 'tree') {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(prop.width * 0.37, prop.width / 2, prop.height, 7), flatMat(0x66584b, 0.92));
+      trunk.position.set(prop.x, prop.baseY + prop.height / 2, prop.z);
+      const canopy = new THREE.Mesh(new THREE.IcosahedronGeometry(prop.height * 0.55, 0), flatMat(prop.color, 0.94));
+      canopy.position.set(prop.x + 0.25, prop.baseY + prop.height, prop.z);
+      canopy.scale.set(1.08, 0.91, 1.12);
+      trunk.castShadow = canopy.castShadow = true;
+      root.add(trunk, canopy);
     } else if (prop.kind === 'planter') {
       const frameHeight = prop.height * 0.5;
       const frame = new THREE.Mesh(new THREE.BoxGeometry(prop.width, frameHeight, prop.depth), flatMat(prop.color, 0.9));

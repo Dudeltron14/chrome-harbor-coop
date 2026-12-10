@@ -1,3 +1,4 @@
+import { isInsideRoad } from '../data/streetLamps';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BuildingDef, CityConfig, RoadDef } from '../data/types';
@@ -134,8 +135,9 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
 
   /* ---------------- what to keep clear of ---------------- */
   const roads = city.roads;
+  const runwayIds = new Set(city.landingStrips?.map((strip) => strip.id));
   const roadRects = roads.map((r) => rectOf(r.x, r.z, r.width, r.depth));
-  const inRoad = (x: number, z: number, pad = 0, skip = -1) => roads.some((r, i) => i !== skip && Math.abs(x - r.x) < r.width / 2 + pad && Math.abs(z - r.z) < r.depth / 2 + pad);
+  const inRoad = (x: number, z: number, pad = 0, skip = -1) => roads.some((r, i) => i !== skip && isInsideRoad(r, x, z, pad));
   const buildingRects = city.buildings.map((bd) => rectOf(bd.x, bd.z, bd.width, bd.depth));
   const interiorRects = city.buildings.filter((bd) => bd.interior).map((bd) => rectOf(bd.x, bd.z, bd.width, bd.depth, 1.5));
   const blockers: Rect[] = [
@@ -172,6 +174,7 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
   // a garage deck or a walk-in interior. Runs are sampled every metre and merged into strips.
   const sidewalkRuns: { road: RoadDef; side: number; a: number; b: number }[] = [];
   roads.forEach((r, ri) => {
+    if (r.shape === 'circle' || runwayIds.has(r.id)) return;
     const ns = r.orientation === 'ns';
     const half = (ns ? r.depth : r.width) / 2;
     const off = (ns ? r.width : r.depth) / 2 + SIDEWALK_W / 2;
@@ -217,6 +220,7 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
   }
   // solid white edge lines, 0.5 m inside each road edge, broken at junctions (same width everywhere)
   roads.forEach((r, ri) => {
+    if (r.shape === 'circle' || runwayIds.has(r.id)) return;
     const ns = r.orientation === 'ns';
     const half = (ns ? r.depth : r.width) / 2;
     const off = (ns ? r.width : r.depth) / 2 - 0.5;
@@ -331,7 +335,7 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
   const distToRoad = (x: number, z: number) =>
     Math.min(...roadRects.map((rc) => Math.hypot(Math.max(rc.x0 - x, 0, x - rc.x1), Math.max(rc.z0 - z, 0, z - rc.z1))));
   city.buildings.forEach((bd: BuildingDef, i) => {
-    if (bd.interior || bd.baseY > 0.5 || bd.width < 5 || bd.depth < 5) return;
+    if (bd.interior || bd.houseRoof || bd.shopfront || bd.baseY > 0.5 || bd.width < 5 || bd.depth < 5) return;
     // the face nearest a road gets the entrance
     const faces = [
       { nx: 0, nz: 1, w: bd.width },
@@ -395,10 +399,15 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
   const CELL = 6;
   const kinds = [M.grass, M.dirt, M.gravel, M.lotTar, M.grass];
   const cellKinds = new Map<string, THREE.Material>();
+  const groundHalfX = city.groundDressingHalfX ?? city.worldHalfX;
+  const groundHalfZ = city.groundDressingHalfZ ?? city.worldHalfZ;
   for (let x = -city.worldHalfX + CELL; x < city.worldHalfX - CELL; x += CELL)
     for (let z = -city.worldHalfZ + CELL; z < city.worldHalfZ - CELL; z += CELL) {
       const cx = x + CELL / 2;
       const cz = z + CELL / 2;
+      if ((Math.abs(cx) > groundHalfX || Math.abs(cz) > groundHalfZ) && !city.districts.some((district) =>
+        x >= district.minX && x + CELL <= district.maxX && z >= district.minZ && z + CELL <= district.maxZ
+      )) continue;
       const corners = [[x, z], [x + CELL, z], [x, z + CELL], [x + CELL, z + CELL], [cx, cz]];
       const free = corners.every(([px, pz]) =>
         !inRoad(px, pz, SIDEWALK_W + 0.6) &&
