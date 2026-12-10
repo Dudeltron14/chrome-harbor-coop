@@ -971,7 +971,7 @@ export class GameHUD {
       .sr-slot-active { flex: 1.8; border-color: var(--hh-gold); background: rgba(255,210,63,0.14); color: #ffe9a8; font-weight: 700; }
       .sr-slot-num { flex: 0 0 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.12); color: var(--hh-ink); font: 700 12px/1 var(--hh-label); }
       .sr-slot-active .sr-slot-num { background: var(--hh-gold); color: var(--hh-void); }
-      .sr-speed-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+      .sr-speed-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
       .sr-speed { color: #ff6a3d; }
       .sr-unit { font: 700 12.5px/1 var(--hh-label); color: #ddd2ea; letter-spacing: 0.12em; align-self: flex-end; margin-bottom: 2px; }
       .sr-gear { margin-left: auto; display: flex; flex-direction: column; align-items: center; min-width: 34px; padding: 2px 5px 3px; background: var(--hh-void); border: 1px solid rgba(69,214,255,0.5); color: var(--hh-cyan); font: 700 17px/1 var(--hh-label); }
@@ -979,7 +979,7 @@ export class GameHUD {
       .sr-tag-gold { font: 700 10.5px/1 var(--hh-label); padding: 3px 5px; background: var(--hh-gold); color: #1c1030; letter-spacing: 0.08em; }
       .sr-tag-red { font: 700 11px/1 var(--hh-label); padding: 3px 6px; background: #e11d48; color: #fff; letter-spacing: 0.1em; box-shadow: 3px 3px 0 rgba(5,2,10,0.5); }
       .sr-bar-row { display: flex; align-items: center; gap: 8px; font: 700 12.5px/1 var(--hh-label); letter-spacing: 0.1em; color: #ddd2ea; margin-top: 4px; }
-      .sr-bar-row span { width: 56px; }
+      .sr-bar-row span { width: 50px; letter-spacing: 0.04em; }
       .sr-bar { position: relative; flex: 1; height: 8px; background: rgba(255,255,255,0.08); overflow: hidden; }
       .sr-bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 7px, rgba(17,10,31,0.95) 7px 9px); }
       .sr-bar-fill { height: 100%; transition: width 0.08s; }
