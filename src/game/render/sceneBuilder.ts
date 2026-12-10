@@ -1,3 +1,4 @@
+import { dressHarborBank } from './bankInterior';
 import * as THREE from 'three';
 import { sampleHeightfield, type Heightfield } from '../data/terrain';
 import { buildStreetDressing } from './streetDressing';
@@ -46,7 +47,7 @@ function overlay<T extends THREE.Material>(mat: T, layer: number): T {
   return mat;
 }
 
-function createSignTexture(title: string, subtitle?: string, bgHex = '#1e3a5f'): THREE.CanvasTexture | null {
+function createSignTexture(title: string, subtitle?: string, bgHex = '#1e3a5f', titleSize = 32): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -62,8 +63,8 @@ function createSignTexture(title: string, subtitle?: string, bgHex = '#1e3a5f'):
 
   ctx.fillStyle = '#f8fafc';
   ctx.textAlign = 'center';
-  ctx.font = 'bold 32px monospace';
-  ctx.fillText(title, 256, subtitle ? 58 : 76);
+  ctx.font = `bold ${titleSize}px monospace`;
+  ctx.fillText(title, 256, subtitle ? 58 : 76, 472);
 
   if (subtitle) {
     ctx.fillStyle = '#fcd34d';
@@ -74,6 +75,41 @@ function createSignTexture(title: string, subtitle?: string, bgHex = '#1e3a5f'):
   const tex = new THREE.CanvasTexture(canvas);
   tex.needsUpdate = true;
   return tex;
+}
+
+function createServiceStairMesh(ramp: RampDef): THREE.Group {
+  const group = new THREE.Group();
+  const height = ramp.topY - ramp.baseY;
+  const count = Math.ceil(height / 0.24);
+  const run = ramp.length / count;
+  const rise = height / count;
+  const steps = flatMat(ramp.color, 0.81, 0.18);
+  const handrail = flatMat(0x424f49, 0.58, 0.48);
+  const edges = flatMat(ramp.stripeColor, 0.65, 0.12);
+  for (let i = 0; i < count; i++) {
+    const z = -ramp.length / 2 + (i + 0.5) * run;
+    const y = (i + 0.5) * rise;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(ramp.width, rise + 0.13, run), steps);
+    step.position.set(0, y - (rise + 0.13) / 2, z);
+    step.receiveShadow = true;
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(ramp.width, 0.032, 0.07), edges);
+    edge.position.set(0, y + 0.012, z - run * 0.44);
+    group.add(step, edge);
+    if (i % 4 === 0) for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.95, 0.12), handrail);
+      post.position.set(side * (ramp.width / 2 - 0.1), y + 0.47, z);
+      group.add(post);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, Math.hypot(ramp.length, height)), handrail);
+    rail.position.set(side * (ramp.width / 2 - 0.1), 0.95 + height / 2, 0);
+    rail.rotation.x = -Math.atan2(height, ramp.length);
+    group.add(rail);
+  }
+  group.position.set(ramp.x, ramp.baseY, ramp.z);
+  group.rotation.y = Math.atan2(ramp.dirX, ramp.dirZ);
+  return group;
 }
 
 function createSolidRampMesh(ramp: RampDef): THREE.Group {
@@ -150,7 +186,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   const hd = b.depth * 0.5;
   const h = b.height;
   const wallMat = flatMat(b.color, 0.84, 0.06);
-  const accentMat = neonMaterial(b.accentColor ?? 0xe6b43c, 2.6);
+  const accentMat = neonMaterial(b.accentColor ?? 0xe6b43c, b.paintedShopSign ? 0.9 : 2.6);
 
   // Interior floor slab flush at y = 0.03
   const floor = new THREE.Mesh(new THREE.BoxGeometry(b.width - t, 0.06, b.depth - t), flatMat(intr.floorColor, 0.9, 0.05));
@@ -158,17 +194,17 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   floor.receiveShadow = true;
   group.add(floor);
 
-  // Roof slab
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(b.width, 0.55, b.depth), wallMat);
-  roof.position.y = h - 0.275;
-  roof.castShadow = true;
-  roof.receiveShadow = true;
-  group.add(roof);
+  if (!intr.detailedBank) {
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(b.width, 0.55, b.depth), wallMat);
+    roof.position.y = h - 0.275;
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    group.add(roof);
 
-  // Neon accent band along roofline
-  const band = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.2, 0.7, b.depth + 0.2), accentMat);
-  band.position.y = h - 0.4;
-  group.add(band);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(b.width + 0.2, 0.7, b.depth + 0.2), accentMat);
+    band.position.y = h - 0.4;
+    group.add(band);
+  }
 
   const addWall = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), wallMat);
@@ -187,7 +223,7 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     // Glowing doorway header strip
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(intr.doorWidth + 0.4, 0.26, t + 0.15),
-      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 2.6, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: intr.detailedBank ? 1.15 : 2.6, flatShading: true })
     );
     glow.position.set(0, intr.doorHeight + 0.16, zPos);
     group.add(glow);
@@ -201,13 +237,13 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     if (lintelH > 0.1) addWall(xPos, intr.doorHeight + lintelH * 0.5, 0, t, lintelH, intr.doorWidth);
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(t + 0.15, 0.26, intr.doorWidth + 0.4),
-      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: 2.6, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: intr.detailedBank ? 1.15 : 2.6, flatShading: true })
     );
     glow.position.set(xPos, intr.doorHeight + 0.16, 0);
     group.add(glow);
   };
 
-  const openings = [intr.doorSide, intr.secondaryDoorSide];
+  const openings = [intr.doorSide, intr.secondaryDoorSide, ...(intr.additionalDoorSides ?? [])];
   if (openings.includes('north')) addDoorWallNS(-hd + t * 0.5);
   else addWall(0, h * 0.5, -hd + t * 0.5, b.width, h, t);
 
@@ -221,7 +257,16 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
   else addWall(hw - t * 0.5, h * 0.5, 0, t, h, b.depth);
 
   if (intr.role !== 'quick_stop') addNeonDressing(group, b);
-  const interiorLight = new THREE.PointLight(b.accentColor ?? 0xffc878, 18, 26, 1.6);
+  if (b.garageBayNumber !== undefined) {
+    const texture = createSignTexture(`BAY ${b.garageBayNumber}`, undefined, '#302e29', 58);
+    if (texture) {
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: texture }));
+      plate.position.set(0, intr.doorHeight + 0.9, -hd - 0.15);
+      plate.rotation.y = Math.PI;
+      group.add(plate);
+    }
+  }
+  const interiorLight = new THREE.PointLight(b.accentColor ?? 0xffc878, intr.detailedBank ? 4 : 18, 26, 1.6);
   interiorLight.position.set(0, Math.min(h - 0.8, 3.6), 0);
   group.add(interiorLight);
 
@@ -232,7 +277,10 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     canopy.castShadow = true;
     group.add(canopy);
     const signWidth = Math.min(7.2, b.width - 2);
-    const sign = createNeonSign(b.name, b.accentColor ?? b.color, signWidth);
+    const paintedTexture = b.paintedShopSign ? createSignTexture(b.name.toUpperCase(), undefined, '#39312a', 54) : null;
+    const sign = paintedTexture
+      ? new THREE.Mesh(new THREE.PlaneGeometry(signWidth, signWidth / 4), new THREE.MeshBasicMaterial({ map: paintedTexture }))
+      : createNeonSign(b.name, b.accentColor ?? b.color, signWidth);
     sign.position.set(0, canopy.position.y + 0.15 + signWidth / 8, hd + 0.15);
     group.add(sign);
     const windowWidth = (b.width - intr.doorWidth) * 0.5 - 1.1;
@@ -242,6 +290,8 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
       window.position.set(side * (intr.doorWidth / 2 + (windowWidth + 1.1) / 2), 1.7, hd + 0.02);
       group.add(window);
     }
+  } else if (intr.detailedBank) {
+    dressHarborBank(group);
   } else if (intr.role === 'bank_vault') {
     const vaultDoor = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 0.6), flatMat(0x475569, 0.35, 0.75));
     vaultDoor.position.set(0, 1.7, -hd + 2.2);
@@ -901,7 +951,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
 
   // 6. Ramps
   for (const r of city.ramps) {
-    root.add(createSolidRampMesh(r));
+    root.add(r.stairs ? createServiceStairMesh(r) : createSolidRampMesh(r));
   }
 
   // 7. Bridges (Service Bridge + 3 City Exit Bridges)
@@ -1048,7 +1098,8 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   root.add(createStreetLighting(city));
   root.add(createDistantSkyline(city));
 
-  // 12. Dynamic 3D Modular Racks inside Hideout Bay 1 (x=-54, z=152)
+  // 12. Dynamic production racks inside the local hideout.
+  const hideout = city.buildings.find((building) => building.id === city.placements.hideout?.siteId);
   const rackGroup = new THREE.Group();
   root.add(rackGroup);
   let lastRackSig = '';
@@ -1058,11 +1109,12 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
     lastRackSig = sig;
     while (rackGroup.children.length > 0) rackGroup.remove(rackGroup.children[0]);
 
+    if (!hideout) return;
     for (const r of racks) {
       const col = r.slotIndex % 3;
       const row = Math.floor(r.slotIndex / 3);
-      const rx = -60 + col * 6.0;
-      const rz = 156 - row * 4.5;
+      const rx = hideout.x - 6 + col * 6;
+      const rz = hideout.z + 4 - row * 4.5;
       const color = r.kind === 'money_printer' ? 0x16a34a : r.kind === 'cyber_bench' ? 0x0ea5e9 : 0xf59e0b;
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.0, 1.1), flatMat(0x272b33, 0.6, 0.4));
       frame.position.set(rx, 1.0, rz);

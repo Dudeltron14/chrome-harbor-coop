@@ -1,4 +1,5 @@
 import { findPlacement, resolveCityPlacementVec3 } from '../data/sites';
+import { starterBayPlacementIds } from '../data/starterGarages';
 import { CITY_CONFIG } from '../data/cityConfig';
 import { LITTER_PLACEMENTS } from '../data/placements';
 import { GANGS, ITEM_TEMPLATES, PLAYER_CREW_COLORS, RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
@@ -163,8 +164,28 @@ export class GameSimulation {
   private replaceContractUntil = 0;
   private freightJobIdx = 0;
 
-  constructor(roomId = 'harbor-heat-01', wsUrl?: string, city = CITY_CONFIG, private readonly careerProfile?: string) {
-    this.city = city;
+  private readonly starterBayIndex?: number;
+
+  constructor(
+    roomId = 'harbor-heat-01',
+    wsUrl?: string,
+    city = CITY_CONFIG,
+    private readonly careerProfile?: string,
+    preferredBay?: number,
+  ) {
+    const selectedBay = city.garageBays.find((bay) => bay.bayIndex === preferredBay)?.bayIndex ?? 1;
+    const ids = starterBayPlacementIds(selectedBay);
+    this.starterBayIndex = city.placements[ids.entry] ? selectedBay : undefined;
+    this.city = this.starterBayIndex ? {
+      ...city,
+      initialDrivePlacementId: preferredBay === selectedBay ? undefined : city.initialDrivePlacementId,
+      placements: {
+        ...city.placements,
+        hideout: city.placements[ids.entry],
+        hideout_vehicle_return: city.placements[ids.parking],
+        hideout_agent_return: city.placements[ids.returnWalkway],
+      },
+    } : city;
     this.staticColliders = buildSolidColliders(this.city);
     this.shotColliders = [...this.staticColliders, ...buildShotFloorBoxes(this.city)];
     this.spatialReport = validateCitySpatialInvariants(this.city);
@@ -180,7 +201,7 @@ export class GameSimulation {
       wsUrl
     );
 
-    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex, this.careerProfile);
+    this.career = loadCareerFromStorage(this.starterBayIndex ?? this.roomSync.assignedBayIndex, this.careerProfile);
     this.resetWorld();
   }
 
@@ -220,7 +241,11 @@ export class GameSimulation {
     this.sandbox.reset();
     this.triggeredSecrets.clear();
     this.activeHeist = null;
-    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex, this.careerProfile);
+    this.career = loadCareerFromStorage(this.starterBayIndex ?? this.roomSync.assignedBayIndex, this.careerProfile);
+    if (this.starterBayIndex && this.career.pinnedWaypoint?.label === 'Your Hideout') {
+      const { x, z } = resolveCityPlacementVec3(this.city, 'hideout');
+      this.career.pinnedWaypoint = { label: 'Your Hideout', x, z };
+    }
     this.spawnWorldEntities();
   }
 
@@ -640,6 +665,7 @@ export class GameSimulation {
       playerCar.pos = { x: bay.x, y: 0, z: bay.z };
       playerCar.yaw = bay.yaw;
       playerCar.lastSafePos = { ...playerCar.pos };
+      playerCar.lastSafeYaw = playerCar.yaw;
     }
 
     const localAgent: AgentState = {
@@ -1024,6 +1050,7 @@ export class GameSimulation {
     this.roomSync.broadcastState(
       {
         name: local.name,
+        bayIndex: this.career.bayIndex,
         archetype: lv?.archetype ?? 'sedan',
         inVehicle: lv !== null,
         pos: { ...local.pos },
@@ -1312,7 +1339,7 @@ export class GameSimulation {
     // 5. Start Tiered Heist / Street Hustle Node (Lockpick / Extort / Keycard / Timed Bank Drill)
     if (!local.vehicleId && !this.activeHeist) {
       for (const hn of this.city.heistNodes) {
-        if (distXZ(local.pos, { x: hn.x, y: hn.baseY, z: hn.z }) < 4.5) {
+        if (Math.abs(local.pos.y - hn.baseY) < 2 && distXZ(local.pos, { x: hn.x, y: hn.baseY, z: hn.z }) < 4.5) {
           const cd = this.heistCooldowns.get(hn.id);
           if (cd && cd > 0) {
             this.sandbox.pushEvent(`${hn.name} recently hit—security lockdown (${Math.ceil(cd)}s remaining).`, 'info');
@@ -1402,7 +1429,7 @@ export class GameSimulation {
   private stepActiveHeist(local: AgentState, dt: number): void {
     if (!this.activeHeist) return;
     const node = this.city.heistNodes.find((n) => n.id === this.activeHeist!.nodeId);
-    if (!node || local.vehicleId || distXZ(local.pos, { x: node.x, y: node.baseY, z: node.z }) > 6.0) {
+    if (!node || local.vehicleId || Math.abs(local.pos.y - node.baseY) >= 2 || distXZ(local.pos, { x: node.x, y: node.baseY, z: node.z }) > 6.0) {
       this.sandbox.pushEvent('Heist interrupted—moved too far from target!', 'alert');
       this.activeHeist = null;
       return;
@@ -1762,7 +1789,8 @@ export class GameSimulation {
   /** On foot at the Clearing House Bank's front door */
   private atBankCounter(local: AgentState): boolean {
     if (local.vehicleId || !this.city.placements.bank_counter) return false;
-    return distXZ(local.pos, resolveCityPlacementVec3(this.city, 'bank_counter')) < 3.5;
+    const counter = resolveCityPlacementVec3(this.city, 'bank_counter');
+    return Math.abs(local.pos.y - counter.y) < 2 && distXZ(local.pos, counter) < 3.5;
   }
 
   private computeContextPrompt(local: AgentState): string | null {
@@ -1847,7 +1875,7 @@ export class GameSimulation {
         return `[E] ${action} (${trunkCar.trunkSlots.length}/${spec.trunkCapacity})`;
       }
       for (const hn of this.city.heistNodes) {
-        if (distXZ(local.pos, { x: hn.x, y: hn.baseY, z: hn.z }) < 4.5) {
+        if (Math.abs(local.pos.y - hn.baseY) < 2 && distXZ(local.pos, { x: hn.x, y: hn.baseY, z: hn.z }) < 4.5) {
           return `[E] Start ${hn.name} (Tier ${hn.tier}${hn.requiredTool ? ` · Needs ${hn.requiredTool}` : ''})`;
         }
       }

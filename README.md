@@ -95,7 +95,7 @@ If you (or your AI coding agent) are jumping in to contribute, start here:
 | `F` | Enter / Exit vehicle |
 | `E` | Interact: rear trunk load/unload, pick up, heists, chop shop, recycling, racks, hideout cash drop, fence |
 | `G` | Drop / toss held item |
-| `M` | Open the full-city GPS map (click a place or road to pin a route, right-click to clear). Driving fast: hold to widen the corner map |
+| `M` | Toggle the full-city GPS map (scroll to zoom at the pointer, click to pin, right-click to clear) |
 | `P` | Open Burner-Deck Phone (jobs, orders, cab, deliveries) |
 | `U` | Open Hideout Terminal (inside Outskirts bays) |
 | `C` | Cycle camera (Chase / Driver / FPS Interior) |

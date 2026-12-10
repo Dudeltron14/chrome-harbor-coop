@@ -205,7 +205,7 @@ function pushHollowBuildingWalls(b: BuildingDef, boxes: SolidBox[]): void {
   const minY = b.baseY;
   const maxY = b.baseY + b.height;
   const halfDoor = intr.doorWidth * 0.5;
-  const openings = [intr.doorSide, intr.secondaryDoorSide];
+  const openings = [intr.doorSide, intr.secondaryDoorSide, ...(intr.additionalDoorSides ?? [])];
 
   // North wall (z = minZ..minZ+t)
   if (openings.includes('north')) {

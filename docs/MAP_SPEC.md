@@ -25,6 +25,18 @@ The expanded preview spans 1.6 ? 1.2 km including sea. For Lighthouse Island, ta
 
 The South Marsh dirt track starts at two signed turnoffs on County Airstrip Road, east of the Outskirts. The western entrance runs south around the pools and rises toward the eastern turnoff near the public airstrip. Both ends return to the highway. The GPS shows the dirt legs in tan.
 
+The preview has eight drive-in starter bays along the Outskirts Highway. Add `&bay=1` through `&bay=8` to the preview URL to start at a selected garage. Its interior, racks, stash, recovery point and **Your Hideout** pin follow the selected bay. This is a local playtest selector and reuses the preview career. Persistent crew assignments and shared save handling remain separate.
+
+Foundry Pawn, Shift Change Cafe, and Iron Gate Market have a street entrance, counter, stockroom, and rear door on Foundry Street. The pawn counter is a Site for the later cash-out system.
+
+The expanded GPS zooms under the mouse pointer when you scroll. The toolbar buttons zoom around the center of the current view.
+
+The cash-out layout reserves van parking at Foundry Street, the Telegraph block in North Exchange, and Tideline. The port berth has Site nodes for a guard post, a searchlight mount, and an open-water patrol lane. The van schedule and dockside buyer gameplay are separate.
+
+Harbor Credit Bank has a public lobby and teller counter, a security corridor and vault, and west-side and rear service doors. The exterior service stair on the east side reaches the roof. Use the marked maintenance hatch and alternate between its landings to enter the security corridor. Use the west or rear door to leave the bank from there. The existing drill interaction and vault reward are in use.
+
+Press `M` to open or close the expanded GPS at any driving speed.
+
 ## World layout
 
 Target roughly 1 × 0.75 km of land within a roughly 1.6 × 1.2 km world including sea. Share one terrain heightfield across rendering, physics and spatial validation. Keep downtown, boardwalk and docks flat and shape the residential hills, marsh channels and coastal cliffs.

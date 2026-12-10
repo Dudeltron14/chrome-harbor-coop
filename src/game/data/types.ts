@@ -26,6 +26,8 @@ export type DoorSide = 'north' | 'south' | 'east' | 'west';
 export interface InteriorDef {
   doorSide: DoorSide;
   secondaryDoorSide?: DoorSide;
+  additionalDoorSides?: DoorSide[];
+  detailedBank?: boolean;
   doorWidth: number;
   doorHeight: number;
   wallThickness: number;
@@ -50,6 +52,8 @@ export interface BuildingDef {
   hasRoofDetails?: boolean;
   houseRoof?: { color: number; rise: number; axis: 'x' | 'z'; front: DoorSide };
   shopfront?: { trim: number; awning: number };
+  paintedShopSign?: boolean;
+  garageBayNumber?: number;
   hasHelipad?: boolean;
   crownHeight?: number;
   crownInset?: number;
@@ -110,6 +114,7 @@ export interface RampDef {
   /** Launch multiplier tuning the arc vector off the ramp lip */
   launchImpulse: number;
   solidBase: boolean;
+  stairs?: boolean;
   color: number;
   stripeColor: number;
   landingTargetId?: string;

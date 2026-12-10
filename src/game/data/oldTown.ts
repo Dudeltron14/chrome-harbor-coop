@@ -1,4 +1,4 @@
-import type { BuildingDef, CityConfig, DeckSlabDef, RampDef, RoadGraphNode } from './types';
+import type { BuildingDef, CityConfig, DeckSlabDef, InteriorDef, PropDef, RampDef, RoadGraphNode } from './types';
 import type { Site } from './sites';
 
 const DISTRICT = 'Old Town';
@@ -58,6 +58,46 @@ const foundrySite: Site = {
   },
 };
 
+const shopInterior: InteriorDef = {
+  doorSide: 'south', secondaryDoorSide: 'north', doorWidth: 3.6, doorHeight: 3, wallThickness: 0.36,
+  role: 'quick_stop', label: 'SHOP & STOCKROOM', floorColor: 0x786b5c,
+};
+const shops: BuildingDef[] = [
+  { id: 'old_town_pawn', name: 'Foundry Pawn', district: DISTRICT, x: -316, z: -60, baseY: 0,
+    width: 16, depth: 12, height: 5.5, color: 0xb69f84, accentColor: 0x82a784, interior: shopInterior, paintedShopSign: true },
+  { id: 'old_town_lunch_counter', name: 'Shift Change Cafe', district: DISTRICT, x: -278, z: -61, baseY: 0,
+    width: 17, depth: 12, height: 5.3, color: 0xc6a48f, accentColor: 0xc6735d, interior: shopInterior, paintedShopSign: true },
+  { id: 'old_town_corner_market', name: 'Iron Gate Market', district: DISTRICT, x: -361, z: -60, baseY: 0,
+    width: 14, depth: 12, height: 5.4, color: 0xaba687, accentColor: 0x679ca1, interior: shopInterior, paintedShopSign: true },
+];
+const shopSites: Site[] = shops.map(({ id, x, z, width, depth }) => {
+  const rearZ = z - depth / 2;
+  const outsideX = x + width / 2 + 1.5;
+  return {
+    id, district: DISTRICT, tierHint: 'quick_stop',
+    nodes: {
+      front_entry: { x, z: z + depth / 2, baseY: 0, yaw: Math.PI,
+        approach: { roadNodeId: exitRoadNode, via: [{ x, y: 0, z: returnRoad }] } },
+      back_entry: { x, z: rearZ, baseY: 0, yaw: 0,
+        approach: { roadNodeId: exitRoadNode, via: [
+          { x: outsideX, y: 0, z: returnRoad }, { x: outsideX, y: 0, z: rearZ - 1.5 }, { x, y: 0, z: rearZ - 1.5 },
+        ] } },
+      counter: { x: x + 2, z: z + 1.2, baseY: 0, yaw: Math.PI / 2 },
+      back_room: { x, z: z - 4, baseY: 0, yaw: Math.PI },
+    },
+  };
+});
+const shopFixtures = shops.flatMap(({ id, x, z, width }): PropDef[] => [
+  { id: `${id}_counter`, kind: 'counter', x: x + 3.6, z: z + 1.2, baseY: 0, width: 1.3, depth: 3.4,
+    height: 1.08, yaw: 0, color: 0x927053, solid: true },
+  { id: `${id}_shelf`, kind: 'crate', x: x - width / 2 + 1.2, z: z - 3.7, baseY: 0, width: 1, depth: 2.4,
+    height: 1.6, yaw: 0, color: 0x796650, solid: true },
+  ...[-1, 1].map((side): PropDef => ({
+    id: `${id}_stockroom_wall_${side}`, kind: 'partition', x: x + side * (width / 4 + 1),
+    z: z - 2.6, baseY: 0, width: width / 2 - 2, depth: 0.24, height: 2.5, yaw: 0, color: 0xb2a18b, solid: true,
+  })),
+]);
+
 export function addOldTown(city: CityConfig): CityConfig {
   const descent = { x: foundry.x, y: roofY, z: -71 };
   const terrace = { x: foundry.x, y: roofY, z: deckZ };
@@ -78,9 +118,13 @@ export function addOldTown(city: CityConfig): CityConfig {
         : node.id === 'n_mw' ? { ...node, neighbors: [...node.neighbors, 'old_town_crossing'] } : node),
       ...roadNodes,
     ],
-    buildings: [...city.buildings, ...buildings],
-    sites: [...city.sites, foundrySite, ...buildings.filter((building) => building !== foundry)
+    buildings: [...city.buildings, ...buildings, ...shops],
+    sites: [...city.sites, foundrySite, ...shopSites, ...buildings.filter((building) => building !== foundry)
       .map(({ id, district }): Site => ({ id, district, tierHint: 'exterior', nodes: {} }))],
+    placements: {
+      ...city.placements,
+      pawn_shop: { siteId: 'old_town_pawn', nodeId: 'counter' },
+    },
     ramps: [...city.ramps, ...ramps],
     decks: [...city.decks, garage, connector,
       { id: 'old_town_recovery_yard', label: 'Foundry Recovery Yard', x: -303, z: -106, width: 17, depth: 22,
@@ -90,7 +134,7 @@ export function addOldTown(city: CityConfig): CityConfig {
       id: `old_town_garage_pier_${x}_${z}`, x, z, baseY: 0, topY: roofY - garage.thickness,
       width: 1.1, depth: 1.1, color: 0x827669,
     })))],
-    props: [...city.props,
+    props: [...city.props, ...shopFixtures,
       { id: 'old_town_foundry_west_rail', kind: 'partition', yaw: 0, solid: true, x: -352.7, z: deckZ, baseY: roofY, height: 0.9, width: 0.45, depth: 24, color: 0x7d776a },
       { id: 'old_town_foundry_north_rail', kind: 'partition', yaw: 0, solid: true, x: foundry.x, z: -94.75, baseY: roofY, height: 0.9, width: 30, depth: 0.45, color: 0x7d776a },
     ],

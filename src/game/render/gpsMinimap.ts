@@ -6,8 +6,7 @@ import { findConnectedRoadPath, findNearestRoadNode } from '../sim/pathfinding';
 
 /**
  * Corner GPS minimap (ADR-011). North-up, centred on the player, with the road route to the pinned waypoint.
- * [M] expands it into a full-city map (pan, zoom, click to pin, right-click to clear); holding [M] while
- * driving fast only widens the corner map, so steering is never taken away.
+ * [M] expands it into a full-city map (pan, zoom, click to pin, right-click to clear).
  *
  * The routing and place-picking helpers below touch no DOM, so headless scenarios can test them.
  */
@@ -90,6 +89,12 @@ export function pickGpsPin(city: CityConfig, places: GpsPlace[], x: number, z: n
   return { label: district ? `GPS PIN · ${district.name}` : 'GPS PIN', x: node.x, z: node.z };
 }
 
+/** Moves the map center so a point's screen offset survives a zoom change. */
+export function gpsZoomCenter(center: { x: number; z: number }, offset: { x: number; z: number }, oldScale: number, newScale: number) {
+  const worldShift = 1 / oldScale - 1 / newScale;
+  return { x: center.x + offset.x * worldShift, z: center.z + offset.z * worldShift };
+}
+
 type Rect = { left: number; right: number; top: number; bottom: number };
 const overlaps = (taken: Rect[], r: Rect) => taken.some((t) => r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top);
 
@@ -137,12 +142,8 @@ export class GpsMinimap {
   private scale = 1;
   private panX = 0;
   private panZ = 0;
-  private player?: Vec3;
-  private waypoint: Waypoint | null = null;
   private drag?: { id: number; x: number; y: number; panX: number; panZ: number };
   private dragged = false;
-  /** Hold-[M] glance while driving: the corner map shows the whole city instead of the streets around you. */
-  public wide = false;
 
   constructor(container: HTMLElement, private readonly city: CityConfig, setWaypoint: (point: Waypoint | null) => void) {
     this.terrainMask = drawTerrainMask(city);
@@ -239,7 +240,13 @@ export class GpsMinimap {
     });
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
-      this.zoomBy(event.deltaY < 0 ? 1 : -1);
+      if (event.deltaY === 0) return;
+      const bounds = canvas.getBoundingClientRect();
+      const cursor = {
+        x: (event.clientX - bounds.left) * canvas.width / bounds.width - canvas.width / 2,
+        z: (event.clientY - bounds.top) * canvas.height / bounds.height - canvas.height / 2,
+      };
+      this.zoomBy(event.deltaY < 0 ? 1 : -1, cursor);
     }, { passive: false });
     canvas.addEventListener('pointerdown', (event) => {
       this.dragged = false;
@@ -274,7 +281,6 @@ export class GpsMinimap {
     this.panZ = 0;
     this.drag = undefined;
     this.dragged = false;
-    this.wide = false;
     const { canvas } = this;
     if (open) {
       canvas.width = FULL_SIZE.w;
@@ -291,40 +297,27 @@ export class GpsMinimap {
     }
   }
 
-  private zoomBy(direction: number): void {
-    if (this.open && this.zoom === 1 && direction > 0 && this.player) {
-      // first zoom step frames you and your destination together
-      const focus = this.waypoint ?? this.player;
-      this.panX = (this.player.x + focus.x) / 2;
-      this.panZ = (this.player.z + focus.z) / 2;
-      const { width, height } = this.canvas;
-      const fit = Math.min(width / (2 * this.city.worldHalfX), height / (2 * this.city.worldHalfZ));
-      const maxScale = Math.min(
-        (width - 48) / Math.max(1, Math.abs(this.player.x - focus.x)),
-        (height - 48) / Math.max(1, Math.abs(this.player.z - focus.z)),
-      );
-      this.zoom = Math.max(1, Math.min(2, maxScale / fit));
-      return;
-    }
-    this.zoom = Math.max(1, Math.min(this.open ? 5 : 3, this.zoom + direction));
-    if (this.zoom === 1) {
-      this.panX = 0;
-      this.panZ = 0;
-    }
+  private zoomBy(direction: number, cursor?: { x: number; z: number }): void {
+    const previous = this.zoom;
+    this.zoom = Math.max(1, Math.min(this.open ? 5 : 3, previous + direction));
+    if (!this.open || !cursor || this.zoom === previous) return;
+
+    const { width, height } = this.canvas;
+    const fit = Math.min(width / (2 * this.city.worldHalfX), height / (2 * this.city.worldHalfZ));
+    const center = gpsZoomCenter({ x: this.panX, z: this.panZ }, cursor, fit * previous, fit * this.zoom);
+    this.panX = center.x;
+    this.panZ = center.z;
   }
 
   draw(player: Vec3, yaw: number, waypoint: Waypoint | null, closedBridges: string[]): void {
-    this.player = player;
-    this.waypoint = waypoint;
     const { canvas, context: ctx, city } = this;
     const width = canvas.width;
     const height = canvas.height;
-    const overview = this.open || this.wide;
     const overviewScale = Math.min(width / (2 * city.worldHalfX), height / (2 * city.worldHalfZ));
-    const scale = (overview ? overviewScale : 0.85) * (this.wide && !this.open ? 1 : this.zoom);
+    const scale = (this.open ? overviewScale : 0.85) * this.zoom;
     this.scale = scale;
-    this.centerX = this.open ? this.panX : this.wide ? 0 : player.x;
-    this.centerZ = this.open ? this.panZ : this.wide ? 0 : player.z;
+    this.centerX = this.open ? this.panX : player.x;
+    this.centerZ = this.open ? this.panZ : player.z;
     const mapX = (x: number) => width / 2 + (x - this.centerX) * scale;
     const mapZ = (z: number) => height / 2 + (z - this.centerZ) * scale;
     const box = (x: number, z: number, w: number, d: number) => ctx.fillRect(mapX(x - w / 2), mapZ(z - d / 2), w * scale, d * scale);
