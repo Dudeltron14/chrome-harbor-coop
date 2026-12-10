@@ -1,0 +1,15 @@
+{
+  "project": {
+    "owner": "Dudeltron14",
+    "number": 1,
+    "field": "Stage"
+  },
+  "reviewers": {
+    "Dudeltron14": [
+      "a1ex-w"
+    ],
+    "a1ex-w": [
+      "Dudeltron14"
+    ]
+  }
+}

@@ -14,7 +14,11 @@
     "agent": "tsx src/game/harness/client.ts",
     "test:scenarios": "tsx src/game/harness/scenarios.ts",
     "look": "tsx src/game/harness/look/look.ts",
-    "record": "tsx src/game/harness/look/record.ts"
+    "record": "tsx src/game/harness/look/record.ts",
+    "work:next": "node scripts/work.mjs next",
+    "work:start": "node scripts/work.mjs start",
+    "work:ready": "node scripts/work.mjs ready",
+    "work:release": "node scripts/work.mjs release"
   },
   "dependencies": {
     "three": "^0.174.0"

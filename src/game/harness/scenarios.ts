@@ -3,6 +3,9 @@ import { stepAgentOnFoot } from '../sim/agentPhysics';
 import { stepVehiclePhysics } from '../sim/vehiclePhysics';
 import { buildSolidColliders, querySupportSurface } from '../sim/math';
 import { CameraRig } from '../render/cameraRig';
+import { PROP_ASSETS, propColliderBox } from '../data/propLibrary';
+import { streetLayout } from '../data/streetLayout';
+import { PROP_PARTS } from '../render/propMeshes';
 import { createCameraCollisionWorld, sightBlockedByCity } from '../render/cameraCollision';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
 import { createEmptyPlayerInput } from '../sim/botAI';
@@ -1434,6 +1437,37 @@ const scenarios: Scenario[] = [
       expect(foot.pos.x < 1 && !querySupportSurface(city, foot.pos.x, foot.pos.z, foot.pos.y).isWater,
         'a pedestrian reaching water should stop on the shore they approached');
 
+    },
+  },
+  {
+    name: 'prop library: the street layout is deterministic, every solid prop can be drawn, none stands in a road or building',
+    run: (h) => {
+      const city = h.sim.city;
+      const props = streetLayout(city).props;
+      expect(props.length > 100, `expected a dressed town, got ${props.length} props`);
+      // a fresh copy of the city lays out the same props (same ids, same spots) for every player
+      const again = streetLayout({ ...city });
+      expect(again.props.length === props.length && again.props.every((p, i) => p.id === props[i].id && p.x === props[i].x && p.z === props[i].z), 'the street layout should be identical on every build');
+      for (const p of props) {
+        const asset = PROP_ASSETS[p.asset];
+        const drawn = p.asset === 'street_lamp' || p.asset === 'litter' || Boolean(PROP_PARTS[p.asset]?.length);
+        expect(drawn, `${p.id}: asset ${p.asset} has no parts to draw it`);
+        const box = propColliderBox(p);
+        expect(Boolean(box) === Boolean(asset.collider), `${p.id}: collider box should exist exactly when the asset has a collider`);
+        if (!box || p.asset === 'street_lamp') continue; // lamps stand at the kerb edge by design
+        const cx = (box.minX + box.maxX) / 2;
+        const cz = (box.minZ + box.maxZ) / 2;
+        const inRoad = city.roads.some((r) => Math.abs(cx - r.x) < r.width / 2 && Math.abs(cz - r.z) < r.depth / 2);
+        const inBuilding = city.buildings.some((b) => Math.abs(cx - b.x) < b.width / 2 && Math.abs(cz - b.z) < b.depth / 2);
+        expect(!inRoad && !inBuilding, `${p.id} (${p.asset}) stands in a ${inRoad ? 'road' : 'building'} at ${cx.toFixed(1)},${cz.toFixed(1)}`);
+      }
+      // no solid prop in front of a door: once props collide, that would block the entrance
+      const doorways = streetLayout(city).doorways;
+      expect(doorways.some((d) => city.buildings.find((b) => b.id === d.buildingId)?.interior), 'walk-in buildings should have doorways too');
+      for (const d of doorways) {
+        const blocking = props.find((p) => p.asset !== 'street_lamp' && PROP_ASSETS[p.asset].collider && Math.hypot(p.x - d.x, p.z - d.z) < d.r);
+        expect(!blocking, `${blocking?.id} (${blocking?.asset}) stands in front of the door of ${d.buildingId}`);
+      }
     },
   },
 ];

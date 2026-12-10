@@ -8,15 +8,16 @@ Welcome! This project is co-developed by a small group of friends and their AI c
 
 1. **Read the Docs First:**
    - Every agent MUST read [`AGENTS.md`](./AGENTS.md) and [`docs/DESIGN_DECISIONS.md`](./docs/DESIGN_DECISIONS.md) before writing code.
-   - Check [`docs/ROADMAP.md`](./docs/ROADMAP.md) to pick an unclaimed task.
-2. **Create a Feature Branch:**
+   - Check [`docs/ROADMAP.md`](./docs/ROADMAP.md) for the milestones; pick work with `npm run work:next`.
+2. **Check the Board, Then Claim an Issue:**
    ```bash
-   git checkout main
-   git pull origin main
-   git checkout -b feat/your-feature-name
+   npm run work:next              # what's in progress, ready for review, claimed and free
+   npm run work:start -- 41       # claim #41: branch from main + draft PR that closes it
    ```
-   Suggested prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`.
-3. **Run All Local Checks Before Pushing:**
+   Pick only from the AVAILABLE list. Review the PRs that are ready for review first.
+3. **Work on the Draft PR:**
+   - Push as often as you like. A draft means "in progress": nobody reviews or merges it yet.
+   - Run all local checks:
    ```bash
    npm run typecheck
    npm run verify:spatial
@@ -25,12 +26,12 @@ Welcome! This project is co-developed by a small group of friends and their AI c
    ```
 4. **Blind-Review Player-Facing Changes:**
    - Visuals, HUD, motion, sound, feel and map changes are accepted only after a blind reviewer picks them in a randomized A/B (see `AGENTS.md` §2 rule 7).
-5. **Open a Pull Request as Soon as the Issue Is Done:**
-   - Push your branch and open a **ready** PR against `main`, one issue per PR. Start the next issue on a new branch.
-   - Review and playtest other people's open PRs before starting new work.
-   - Fill out the PR template (Milestone, ADR alignment, verification results).
-   - GitHub Actions CI will automatically run `typecheck`, `verify:spatial`, `test:scenarios`, and `build`.
-   - Once CI is green and reviewed, merge into `main`!
+5. **Mark It Ready When the Developer Is Happy:**
+   - Agents show the result to their developer and keep the PR a draft. Once the developer approves it or moves on without asking for tweaks, the agent runs `npm run work:ready`. That re-runs the checks, marks the PR ready for review and requests the reviewer.
+   - Fill out the PR template; tick every box or delete the lines that don't apply.
+   - GitHub Actions CI runs `typecheck`, `verify:spatial`, `test:scenarios` and `build`, and moves the card on the project board.
+6. **Review and Merge:**
+   - Review only PRs marked ready for review. Once it's approved and CI is green, merge it (squash).
 
 ---
 
