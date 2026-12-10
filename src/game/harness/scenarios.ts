@@ -1,7 +1,10 @@
 import { findStreetLampPositions, isInsideRoad } from '../data/streetLamps';
 import { findConnectedRoadPath } from '../sim/pathfinding';
 import { CameraRig } from '../render/cameraRig';
-import { PROP_ASSETS, propColliderBox } from '../data/propLibrary';
+import { PROP_ASSETS, propColliderBox, type PropAssetId, type PropInstance } from '../data/propLibrary';
+import { RESPAWN_SEC } from '../sim/propCollision';
+import { corners } from '../sim/propPhysics';
+import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import { streetLayout } from '../data/streetLayout';
 import { PROP_PARTS } from '../render/propMeshes';
 import { createCameraCollisionWorld, sightBlockedByCity } from '../render/cameraCollision';
@@ -45,6 +48,21 @@ function expect(cond: unknown, msg: string): asserts cond {
 function arrived(h: AgentHarness, target: string, opts: Parameters<AgentHarness['goto']>[1] = {}): void {
   const r = h.goto(target, { timeoutSec: 150, ...opts });
   expect(r.status === 'arrived', `goto ${target} -> ${r.status} (${r.distanceRemaining}m left${r.note ? `, ${r.note}` : ''})`);
+}
+
+/** A placed prop of this asset on the kerb of a north-south road, and the x direction from it toward the road */
+function kerbProp(h: AgentHarness, asset: PropAssetId): { prop: PropInstance; dir: number } {
+  for (const prop of streetLayout(h.sim.city).props) {
+    if (prop.asset !== asset) continue;
+    const road = h.sim.city.roads.find((r) => r.orientation === 'ns' && Math.abs(prop.x - r.x) > r.width / 2 && Math.abs(prop.x - r.x) < r.width / 2 + 3.5 && Math.abs(prop.z - r.z) < r.depth / 2 - 10);
+    if (!road) continue;
+    const dir = Math.sign(road.x - prop.x);
+    // a clear run-up: nothing else solid in the 8 m of road and sidewalk in front of the prop
+    const blocked = [...h.sim.staticColliders, ...h.sim.props.solid()].some((b) => b.id !== prop.id && b.maxZ > prop.z - 3 && b.minZ < prop.z + 3 && b.maxX > Math.min(prop.x, prop.x + dir * 8) && b.minX < Math.max(prop.x, prop.x + dir * 8));
+    // and no traffic about (a passing patrol car would knock it over mid-test)
+    if (!blocked && !h.sim.vehicles.some((c) => c.driverId !== h.sim.getLocalAgent().id && Math.hypot(c.pos.x - prop.x, c.pos.z - prop.z) < 30)) return { prop, dir };
+  }
+  throw new Error(`no ${asset} with a clear run-up on a north-south kerb`);
 }
 
 const nearestItem = (o: Obs, kind: string) => o.nearby.items.find((i) => i.kind === kind);
@@ -1098,7 +1116,12 @@ const scenarios: Scenario[] = [
       let o = h.observe();
       expect(o.player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
       expect(o.events.some((e) => e.includes('PALLET IN HAND')) && !o.events.some((e) => e.includes('PALLET LOADED')), `pickup should not claim the pallet is loaded: ${o.events}`);
-      arrived(h, sedanId, { radius: 2.5 });
+      // Step back to the driver's door: the spot you land on when you get out (agentPhysics, 2.2 m to the side).
+      // This scenario is about the cabin refusing the pallet, not the walk. Walking there depends on where the
+      // knocked-over street debris came to rest, which can box the autopilot in on some machines (#116 review).
+      const sedan = h.sim.vehicles.find((v) => v.id === sedanId)!;
+      h.cheatTeleport(sedan.pos.x - Math.cos(sedan.yaw) * 2.2, sedan.pos.z + Math.sin(sedan.yaw) * 2.2, sedan.pos.y);
+      expect(Math.hypot(h.observe().player.pos.x - sedan.pos.x, h.observe().player.pos.z - sedan.pos.z) < 2.5, 'player should stand at the sedan door');
       h.press('enter_exit');
       o = h.observe();
       expect(o.player.mode === 'on_foot', 'should stay on foot while holding the pallet');
@@ -2064,6 +2087,48 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'prop library (#121, #128): no street prop stands on a validated route, no lamp blocks a door or leaves its kerb',
+    run: (h) => {
+      for (const city of [h.sim.city, createNorthExchange(h.sim.city)]) {
+        const layout = streetLayout(city);
+        const boxes = layout.props.map(propColliderBox).filter((box) => box !== null);
+        for (const site of city.sites) {
+          for (const [nodeId, node] of Object.entries(site.nodes)) {
+            if (!node.approach) continue;
+            const road = city.roadGraph.find(({ id }) => id === node.approach!.roadNodeId);
+            if (!road) continue;
+            const pts = [{ x: road.x, y: 0, z: road.z }, ...node.approach.via, { x: node.x, y: node.baseY, z: node.z }];
+            for (let i = 1; i < pts.length; i++) {
+              const a = pts[i - 1];
+              const b = pts[i];
+              const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25));
+              for (let s = 0; s <= steps; s++) {
+                const t = s / steps;
+                const x = a.x + (b.x - a.x) * t;
+                const y = a.y + (b.y - a.y) * t;
+                const z = a.z + (b.z - a.z) * t;
+                const hit = boxes.find((bx) => y + 1.8 > bx.minY && y + 0.05 < bx.maxY &&
+                  x >= bx.minX - 0.3 && x <= bx.maxX + 0.3 && z >= bx.minZ - 0.3 && z <= bx.maxZ + 0.3);
+                expect(!hit, `${city.name}: ${hit?.id} stands on the validated route to ${site.id}.${nodeId}`);
+              }
+            }
+          }
+        }
+        const lampAtDoor = layout.props.find((p) => p.asset === 'street_lamp' && layout.doorways.some((d) => Math.hypot(p.x - d.x, p.z - d.z) < d.r));
+        expect(!lampAtDoor, `${city.name}: ${lampAtDoor?.id} stands in front of a door`);
+        // every lamp stays on a kerb line (0.7 m off a road edge, or 1.25 m where lamps come from streetLamps.ts) and along
+        // that road's run, which the lamp rows overhang by up to half their 26 m spacing; ring lamps stay on their ring (#128)
+        const onLine = (d: number, half: number) => [0.7, 1.25].some((o) => Math.abs(d - (half + o)) < 0.01);
+        const offKerb = layout.props.find((p) => p.asset === 'street_lamp' && !city.roads.some((r) => r.shape === 'circle'
+          ? Math.abs(Math.hypot(p.x - r.x, p.z - r.z) - (r.width / 2 + 1.25)) < 0.01
+          : r.orientation === 'ns'
+            ? onLine(Math.abs(p.x - r.x), r.width / 2) && Math.abs(p.z - r.z) <= r.depth / 2 + 13
+            : onLine(Math.abs(p.z - r.z), r.depth / 2) && Math.abs(p.x - r.x) <= r.width / 2 + 13));
+        expect(!offKerb, `${city.name}: ${offKerb?.id} at ${offKerb?.x},${offKerb?.z} has left its kerb`);
+      }
+    },
+  },
+  {
     name: 'prop library: the street layout is deterministic, every solid prop can be drawn, none stands in a road or building',
     run: (h) => {
       const city = h.sim.city;
@@ -2094,6 +2159,72 @@ const scenarios: Scenario[] = [
       }
     },
   },
+  {
+    name: 'prop physics: a car breaks a street lamp loose, it topples and comes to rest lying on the ground, and stands back up later',
+    run: (h) => {
+      const { prop, dir } = kerbProp(h, 'street_lamp');
+      const body = h.sim.props.bodies.find((b) => b.id === prop.id)!;
+      const v = h.sim.getLocalVehicle()!;
+      v.pos = { x: prop.x + dir * 7, y: 0, z: prop.z };
+      v.yaw = Math.atan2(-dir, 0);
+      v.vel = { x: -dir * 12, y: 0, z: 0 };
+      let before = 12;
+      let after = 0;
+      for (let t = 0; t < 60 && !body.knockedUntil; t++) {
+        before = Math.hypot(v.vel.x, v.vel.z);
+        h.wait(1 / 60);
+        after = Math.hypot(v.vel.x, v.vel.z);
+      }
+      expect(body.knockedUntil > 0, `the car should knock ${prop.id} over`);
+      expect(after >= before * 0.88, `knocking a lamp should cost little speed (${before.toFixed(1)} -> ${after.toFixed(1)} m/s)`);
+      expect(!h.sim.props.solid().includes(body.box), 'a knocked-over lamp should not block anything');
+      // it flies as a rigid body: topples, lands and settles lying down, never through the ground
+      let deepest = 0;
+      for (let t = 0; t < 8 * 60 && !body.rigid!.asleep; t++) {
+        h.wait(1 / 60);
+        for (const c of corners(body.rigid!)) deepest = Math.max(deepest, querySupportSurface(h.sim.city, c.x, c.z, c.y).y - c.y);
+      }
+      const lamp = body.rigid!;
+      expect(lamp.asleep, 'the lamp should come to rest within 8 s');
+      expect(lamp.pos.y < 1, `the lamp should end up lying down (its middle is ${lamp.pos.y.toFixed(2)} m up)`);
+      expect(deepest < 0.05, `the lamp sank ${deepest.toFixed(2)} m into the ground`);
+      const away = h.sim.city.spawns[0];
+      h.cheatTeleport(away.x, away.z, away.baseY);
+      h.wait(RESPAWN_SEC + 1);
+      expect(body.knockedUntil === 0 && h.sim.props.solid().includes(body.box), 'the lamp should stand back up once its time is up');
+    },
+  },
+  {
+    name: 'prop collision: a phone booth stops a car (rigid props are never knocked over)',
+    run: (h) => {
+      const { prop, dir } = kerbProp(h, 'phone_booth');
+      const body = h.sim.props.bodies.find((b) => b.id === prop.id)!;
+      const v = h.sim.getLocalVehicle()!;
+      const spec = VEHICLE_ARCHETYPES[v.archetype];
+      v.pos = { x: prop.x + dir * 6, y: 0, z: prop.z };
+      v.yaw = Math.atan2(-dir, 0);
+      v.vel = { x: -dir * 5, y: 0, z: 0 };
+      h.hold({ throttle: 0.4 }, 3);
+      const gap = Math.abs(v.pos.x - prop.x) - (spec.length / 2 + (body.box.maxX - body.box.minX) / 2);
+      expect(body.knockedUntil === 0, 'a phone booth should never be knocked over');
+      expect(gap > -0.1, `the car should stop at the booth, not drive into it (overlap ${(-gap).toFixed(2)} m)`);
+    },
+  },
+  {
+    name: 'prop collision: a bench blocks the player on foot',
+    run: (h) => {
+      h.press('enter_exit');
+      const { prop, dir } = kerbProp(h, 'bench');
+      const body = h.sim.props.bodies.find((b) => b.id === prop.id)!;
+      // walk along the sidewalk (out of the traffic) into the end of the bench
+      h.cheatTeleport(prop.x, body.box.minZ - 3, prop.y);
+      const me = h.sim.getLocalAgent();
+      me.yaw = 0;
+      h.hold({ throttle: 1 }, 2);
+      const into = me.pos.z - body.box.minZ;
+      expect(into < 0, `the player should stop at the bench, not walk through it (${into.toFixed(2)} m in)`);
+    },
+  },
 ];
 
 function checkFreightDelivery(h: AgentHarness, archetype: 'van' | 'truck'): void {
@@ -2104,6 +2235,14 @@ function checkFreightDelivery(h: AgentHarness, archetype: 'van' | 'truck'): void
   h.press('enter_exit');
   expect(h.observe().vehicle?.id === vehicleId, 'did not get into the freight vehicle');
   h.sim.career.exposure = 3;
+  // Exposure any crime on the way adds (the autopilot can clip a police cruiser in traffic), so the check below
+  // isolates what the delivery itself does
+  let crimeExposure = 0;
+  const addCrimeHeat = h.sim.addCrimeHeat.bind(h.sim);
+  h.sim.addCrimeHeat = (amount: number, reason: string) => {
+    if (!h.sim.getLocalAgent().masked) crimeExposure += amount;
+    addCrimeHeat(amount, reason);
+  };
   h.menu('accept_freight');
   let o = h.observe();
   expect(o.job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(o.job)}`);
@@ -2137,7 +2276,8 @@ function checkFreightDelivery(h: AgentHarness, archetype: 'van' | 'truck'): void
   expect(h.sim.career.cleanCash > before, 'no freight payout');
   expect(h.sim.career.bankCash === 0, 'a job pays into the Wallet, not the Bank');
   expect(h.sim.career.activeFreightJob === null, 'job should be complete');
-  expect(h.sim.career.exposure === 2, `legit work should lower Exposure by 1: ${h.sim.career.exposure}`);
+  const expected = Math.min(EXPOSURE_MAX, 3 + crimeExposure) - 1;
+  expect(h.sim.career.exposure === expected, `legit work should lower Exposure by 1: ${h.sim.career.exposure} (expected ${expected})`);
 }
 
 function checkImpound(h: AgentHarness): void {

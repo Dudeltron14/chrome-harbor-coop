@@ -459,7 +459,8 @@ export class AgentHarness {
 
       const inp = createEmptyPlayerInput();
       // On foot, walk around parked cars instead of into them (they are solid bodies).
-      const steerPt = v ? wp : this.footDetour(pos, wp);
+      // Driving, steer around the rigid props that stop a car (phone booths, planters, dumpsters).
+      const steerPt = v ? this.footDetour(pos, wp, VEHICLE_ARCHETYPES[v.archetype].width / 2 + 0.4) : this.footDetour(pos, wp);
       const targetYaw = Math.atan2(steerPt.x - pos.x, steerPt.z - pos.z);
 
       if (v) {
@@ -505,7 +506,8 @@ export class AgentHarness {
    * When a car body sits between an on-foot agent and its waypoint, returns the car corner to walk to first
    * (the shorter way round); otherwise the waypoint itself.
    */
-  private footDetour(pos: Vec3, wp: { x: number; z: number }): { x: number; z: number } {
+  /** Steer around obstacles in the way: parked cars and solid props on foot; with `pad` (driving), only rigid props, padded by it */
+  private footDetour(pos: Vec3, wp: { x: number; z: number }, pad = 0): { x: number; z: number } {
     const segHits = (ax: number, az: number, bx: number, bz: number, ex: number, ez: number): boolean => {
       // Slab test of segment A->B against the box |x|<ex, |z|<ez (local coordinates)
       let t0 = 0;
@@ -527,32 +529,45 @@ export class AgentHarness {
       }
       return true;
     };
+    // Obstacles to walk around: parked cars, and solid street props (benches, drums, bollards, ...)
+    const obstacles: { x: number; z: number; yaw: number; w: number; l: number }[] = [];
+    for (const car of pad ? [] : this.sim.vehicles) {
+      const spec = VEHICLE_ARCHETYPES[car.archetype];
+      if (spec && !car.driverId) obstacles.push({ x: car.pos.x, z: car.pos.z, yaw: car.yaw, w: spec.width, l: spec.length });
+    }
+    for (const box of pad ? this.sim.props.rigid() : this.sim.props.solid()) {
+      const x = (box.minX + box.maxX) / 2;
+      const z = (box.minZ + box.maxZ) / 2;
+      if (box.maxY - box.minY > 0.5 && Math.hypot(x - pos.x, z - pos.z) < 12 + pad * 4) obstacles.push({ x, z, yaw: 0, w: box.maxX - box.minX + pad * 2, l: box.maxZ - box.minZ + pad * 2 });
+    }
     let best: { x: number; z: number } | null = null;
     let bestBlockDist = Infinity;
-    for (const car of this.sim.vehicles) {
-      const spec = VEHICLE_ARCHETYPES[car.archetype];
-      if (!spec || car.driverId) continue;
-      const cd = Math.hypot(car.pos.x - pos.x, car.pos.z - pos.z);
-      if (cd > 12 || cd > bestBlockDist) continue;
-      const fx = Math.sin(car.yaw);
-      const fz = Math.cos(car.yaw);
-      const rx = Math.cos(car.yaw);
-      const rz = -Math.sin(car.yaw);
-      const toLocal = (x: number, z: number) => [(x - car.pos.x) * rx + (z - car.pos.z) * rz, (x - car.pos.x) * fx + (z - car.pos.z) * fz];
+    for (const ob of obstacles) {
+      const cd = Math.hypot(ob.x - pos.x, ob.z - pos.z);
+      if (cd > 12 + pad * 4 || cd > bestBlockDist) continue;
+      const fx = Math.sin(ob.yaw);
+      const fz = Math.cos(ob.yaw);
+      const rx = Math.cos(ob.yaw);
+      const rz = -Math.sin(ob.yaw);
+      const toLocal = (x: number, z: number) => [(x - ob.x) * rx + (z - ob.z) * rz, (x - ob.x) * fx + (z - ob.z) * fz];
       const [px, pz] = toLocal(pos.x, pos.z);
       const [wx, wz] = toLocal(wp.x, wp.z);
-      const ex = spec.width * 0.5 + 0.3;
-      const ez = spec.length * 0.5 + 0.3;
-      if (Math.abs(wx) < ex && Math.abs(wz) < ez) continue; // walking to the car itself
+      const ex = ob.w * 0.5 + 0.3;
+      const ez = ob.l * 0.5 + 0.3;
+      if (Math.abs(wx) < ex && Math.abs(wz) < ez) continue; // walking to the obstacle itself (e.g. the car)
       if (!segHits(px, pz, wx, wz, ex, ez)) continue;
-      const cx = spec.width * 0.5 + 0.95;
-      const cz = spec.length * 0.5 + 0.95;
+      const cx = ob.w * 0.5 + 0.95;
+      const cz = ob.l * 0.5 + 0.95;
       let pick: number[] | null = null;
       let pickLen = Infinity;
       for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         const kx = sx * cx;
         const kz = sz * cz;
         if (Math.hypot(kx - px, kz - pz) < 0.6 || segHits(px, pz, kx, kz, ex, ez)) continue;
+        // never detour via a corner that is inside a wall (a car parked against a building)
+        const cwx = ob.x + rx * kx + fx * kz;
+        const cwz = ob.z + rz * kx + fz * kz;
+        if (this.sim.staticColliders.some((w) => w.maxY - w.minY > 0.5 && w.minY < pos.y + 1.5 && w.maxY > pos.y + 0.3 && cwx > w.minX - 0.4 && cwx < w.maxX + 0.4 && cwz > w.minZ - 0.4 && cwz < w.maxZ + 0.4)) continue;
         const len = Math.hypot(kx - px, kz - pz) + Math.hypot(wx - kx, wz - kz) + (segHits(kx, kz, wx, wz, ex, ez) ? 4 : 0);
         if (len < pickLen) {
           pickLen = len;
@@ -561,7 +576,7 @@ export class AgentHarness {
       }
       if (!pick) continue;
       bestBlockDist = cd;
-      best = { x: car.pos.x + rx * pick[0] + fx * pick[1], z: car.pos.z + rz * pick[0] + fz * pick[1] };
+      best = { x: ob.x + rx * pick[0] + fx * pick[1], z: ob.z + rz * pick[0] + fz * pick[1] };
     }
     return best ?? wp;
   }

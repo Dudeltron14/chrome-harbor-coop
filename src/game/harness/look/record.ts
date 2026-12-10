@@ -8,6 +8,7 @@ import type { CommandResponse, HarnessCommand } from '../commands';
 import type { VehicleArchetypeId } from '../../data/types';
 import { CITY_CONFIG } from '../../data/cityConfig';
 import { resolveCityPlacementVec3 } from '../../data/sites';
+import { streetLayout } from '../../data/streetLayout';
 
 /**
  * Record a video of the AI agent playing a gameplay loop in the real, rendered game.
@@ -121,6 +122,16 @@ class Driver {
       if (opts.onSlice && res.obs) await opts.onSlice(elapsed, res.obs);
     }
     return 'timeout';
+  }
+
+  /** Hold driving/walking input in short slices so every slice gets rendered into the video. */
+  async hold(input: Extract<HarnessCommand, { cmd: 'hold' }>['input'], seconds: number): Promise<void> {
+    for (let t = 0; t < seconds; ) {
+      const step = this.slice;
+      await this.run({ cmd: 'hold', input, seconds: step });
+      await this.frame();
+      t += step;
+    }
   }
 
   async wait(seconds: number): Promise<void> {
@@ -349,7 +360,28 @@ async function garage(d: Driver): Promise<string[]> {
   return log;
 }
 
-const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets, garage };
+/** Chase camera driving along a kerb through the street lamps and furniture: light props get knocked flat (prop library). */
+async function props(d: Driver): Promise<string[]> {
+  const log: string[] = [];
+  d.rec(false);
+  // the first lamp on a long north-south road: drive north to south along its kerb line, over the lamps
+  const lamp = streetLayout(CITY_CONFIG).props.find(
+    (p) => p.asset === 'street_lamp' && CITY_CONFIG.roads.some((r) => r.orientation === 'ns' && Math.abs(Math.abs(p.x - r.x) - (r.width / 2 + 0.7)) < 0.01 && Math.abs(p.z - r.z) < r.depth / 2 - 25)
+  )!;
+  const road = CITY_CONFIG.roads.find((r) => r.orientation === 'ns' && Math.abs(Math.abs(lamp.x - r.x) - (r.width / 2 + 0.7)) < 0.01)!;
+  await d.run({ cmd: 'cheat', teleport: { x: lamp.x + Math.sign(road.x - lamp.x) * 0.9, z: lamp.z + 16 } });
+  await d.wait(0.6);
+  d.rec(true);
+  await d.caption('Driving along the kerb: lamps and street furniture get knocked flat');
+  await d.hold({ throttle: 1 }, 4.5);
+  await d.still('props_after');
+  await d.hold({ throttle: 0, handbrake: true }, 1.2);
+  d.rec(false);
+  log.push(`started at ${lamp.id}`);
+  return log;
+}
+
+const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets, garage, props };
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
