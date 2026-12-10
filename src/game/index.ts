@@ -49,6 +49,8 @@ declare global {
       toggleMap: (open: boolean) => void;
       teleportLocalCar: (x: number, y: number, z: number, yaw?: number) => void;
       getSpatialReport: () => unknown;
+      /** Test hook: the render camera's world position and look direction [x,y,z,dx,dy,dz] */
+      getCameraPose: () => number[];
       getStateSummary: () => unknown;
       renderNow: () => void;
       /** Freeze real-time sim stepping (rendering continues) — for deterministic captures */
@@ -183,9 +185,48 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   /** Right mouse held: aim on foot (only while the mouse is captured; otherwise right-drag looks around) */
   let aimHeld = false;
   const pointerLocked = () => document.pointerLockElement === renderer.domElement;
+  /** Keys typed into a form field belong to the field, not the game. */
+  const typingInto = (t: EventTarget | null) =>
+    t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+  /** Game keys never reach the browser (no scrolling, focus moves, menu or quick-find); reload and dev tools still work (#138). */
+  const keepFromBrowser = (e: KeyboardEvent) => {
+    if (e.code === 'F5' || e.code === 'F12' || (e.ctrlKey && e.shiftKey)) return;
+    e.preventDefault();
+  };
+  /** F11: our own full screen, so Keyboard Lock can hand Ctrl+W, Alt, Tab and friends to the game (Chrome/Edge, #138). */
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+      return;
+    }
+    void document.documentElement.requestFullscreen?.().then(() => {
+      const kb = (navigator as Navigator & { keyboard?: { lock?: () => Promise<void> } }).keyboard;
+      void kb?.lock?.().catch(() => {});
+      renderer.domElement.requestPointerLock?.();
+    }).catch(() => {});
+  };
+  const onFullscreenChange = () => {
+    if (!document.fullscreenElement) (navigator as Navigator & { keyboard?: { unlock?: () => void } }).keyboard?.unlock?.();
+  };
+  // Without a captured mouse there is no mouse-look: say how to get it (hidden in automated captures).
+  const captureHint = document.createElement('div');
+  captureHint.textContent = 'CLICK TO PLAY  \u00b7  F11 FULL SCREEN';
+  captureHint.style.cssText = 'position:absolute;left:50%;top:58%;transform:translateX(-50%);padding:7px 14px;background:rgba(17,10,31,0.88);color:#fdf3e7;font:700 13px/1 sans-serif;letter-spacing:0.14em;border-left:5px solid #ffd23f;pointer-events:none;z-index:5;display:none';
+  container.appendChild(captureHint);
+  const showCaptureHint = !navigator.webdriver;
+  const updateCaptureHint = () => {
+    const show = showCaptureHint && !pointerLocked() && !gps.open && !hud.isAnyModalBlockingPointer();
+    captureHint.style.display = show ? 'block' : 'none';
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (typingInto(e.target)) return;
     const code = e.code;
+    keepFromBrowser(e);
+    if (code === 'F11') {
+      if (!e.repeat) toggleFullscreen();
+      return;
+    }
     if (code === 'KeyM') {
       e.preventDefault();
       if (e.repeat) return;
@@ -218,11 +259,19 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
         hud.togglePhone(false);
         hud.toggleHideout(false);
       }
+      // A menu needs the cursor: release the mouse while one is open; the next click into the game recaptures it.
+      if (hud.isAnyModalBlockingPointer()) document.exitPointerLock?.();
     }
     keys.add(code);
   };
   const onKeyUp = (e: KeyboardEvent) => {
     keys.delete(e.code);
+    if (!typingInto(e.target)) keepFromBrowser(e); // e.g. a lone Alt release would focus the browser menu
+  };
+  // Alt-tab or a browser popup: drop held keys so nothing stays pressed (a stuck W drives off on its own).
+  const onBlur = () => {
+    keys.clear();
+    aimHeld = false;
   };
   const onMouseMove = (e: MouseEvent) => {
     if (pointerLocked() || (e.buttons & 2) !== 0) {
@@ -233,14 +282,10 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   const onMouseDown = (e: MouseEvent) => {
     if (e.target !== renderer.domElement || hud.isAnyModalBlockingPointer()) return;
     if (e.button === 0) {
-      if (!sim.getLocalVehicle()) {
-        // First click captures the mouse (mouse-look); after that left-click fires.
-        if (!pointerLocked()) {
-          renderer.domElement.requestPointerLock?.();
-        } else {
-          fireRequested = true;
-        }
-      }
+      // One click captures the mouse, on foot or driving, and it stays captured in and out of cars until Esc (#138).
+      // Once captured, left-click fires on foot.
+      if (!pointerLocked()) renderer.domElement.requestPointerLock?.();
+      else if (!sim.getLocalVehicle()) fireRequested = true;
     } else if (e.button === 2 && pointerLocked()) {
       aimHeld = true;
     }
@@ -252,6 +297,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
   const onPointerLockChange = () => {
     if (!pointerLocked()) aimHeld = false;
+    updateCaptureHint();
   };
 
   window.addEventListener('keydown', onKeyDown);
@@ -261,6 +307,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   window.addEventListener('mouseup', onMouseUp);
   renderer.domElement.addEventListener('contextmenu', onContextMenu);
   document.addEventListener('pointerlockchange', onPointerLockChange);
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  window.addEventListener('blur', onBlur);
 
   const onResize = () => {
     const w = container.clientWidth || window.innerWidth;
@@ -286,6 +334,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       inp.strafe = inp.steer;
       inp.lookDeltaX = mouseLookX;
       inp.lookDeltaY = mouseLookY;
+      // Driving, the mouse swings the chase camera around the car (#138)
+      if (sim.getLocalVehicle()) cameraRig.addVehicleLook(mouseLookX, mouseLookY);
       inp.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
       inp.sprint = inp.boost;
       inp.shiftUp = edgePress.has('KeyQ');
@@ -316,6 +366,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     mouseLookX = 0;
     mouseLookY = 0;
     fireRequested = false;
+    updateCaptureHint();
     edgePress.clear();
     return inp;
   };
@@ -537,6 +588,11 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       }
     },
     getSpatialReport: () => sim.spatialReport,
+    getCameraPose: () => {
+      const cam = cameraRig.camera;
+      const d = cam.getWorldDirection(new THREE.Vector3());
+      return [cam.position.x, cam.position.y, cam.position.z, d.x, d.y, d.z];
+    },
     getStateSummary: () => {
       const s = sim.getSnapshot();
       return {
@@ -638,6 +694,9 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     window.removeEventListener('mouseup', onMouseUp);
     renderer.domElement.removeEventListener('contextmenu', onContextMenu);
     document.removeEventListener('pointerlockchange', onPointerLockChange);
+    document.removeEventListener('fullscreenchange', onFullscreenChange);
+    window.removeEventListener('blur', onBlur);
+    captureHint.remove();
     window.removeEventListener('resize', onResize);
     sim.dispose();
     renderer.dispose();
