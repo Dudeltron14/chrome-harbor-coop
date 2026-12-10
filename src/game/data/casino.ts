@@ -63,7 +63,6 @@ const props: PropDef[] = [
   solid('wall_vault_n_w', 'partition', -16.25, 1, 1.5, 0.45, UNDER_DECK, STEEL),
   solid('wall_vault_n_e', 'partition', -9.75, 1, 7.5, 0.45, UNDER_DECK, STEEL),
   // upstairs: balcony | staff floor (a keycard door off the mezzanine), security hub | hotel suite
-  solid('up_staff_n', 'partition', -6, -10.8, 0.3, 0.4, TO_ROOF, WALL, UPPER),
   solid('up_staff_s', 'partition', -6, 1.3, 0.3, 19.4, TO_ROOF, WALL, UPPER),
   solid('up_hub_s_w', 'partition', -13, 1, 8, 0.3, TO_ROOF, WALL, UPPER),
   solid('up_hub_s_e', 'partition', -6.5, 1, 1, 0.3, TO_ROOF, WALL, UPPER),
@@ -74,6 +73,8 @@ const props: PropDef[] = [
   solid('roulette_2', 'counter', -3, -5.5, 1.6, 1.6, 0.95, 0x2a1a14),
   ...[-1.8, 1.8].map((lz) => solid(`poker_${lz}`, 'counter', 11.5, lz, 2.6, 1.3, 0.9, 0x1f5a3c)),
   solid('slots_stair', 'partition', 1, 6.5, 4, 0.9, 1.9, 0x6b2a4e),
+  solid('slots_pit', 'partition', 5.5, -7.2, 4, 0.9, 1.9, 0x6b2a4e),
+  solid('slots_craps', 'partition', 6.2, 6.5, 3, 0.9, 1.9, 0x6b2a4e),
   ...[-5.5, 5.5].map((lz) => solid(`slots_${lz}`, 'partition', 11.5, lz, 4, 0.9, 1.9, 0x6b2a4e)),
   solid('hotel_desk', 'counter', 14.5, -9.6, 3.6, 1, 1.1, 0x5a3f2e),
   solid('under_stair', 'partition', 0.3, STAIR_Z, 5.6, 2.4, 1.9, 0x7a5266),
@@ -113,9 +114,10 @@ const deck = (id: string, label: string, lx0: number, lx1: number, lz0: number, 
   id: `cas_${id}`, label, ...at((lx0 + lx1) / 2, (lz0 + lz1) / 2), width: lx1 - lx0, depth: lz1 - lz0, topY, thickness, color,
 });
 const decks: DeckSlabDef[] = [
-  deck('mezzanine', 'Casino high-limit mezzanine', -6, 17, -11, -7.5, UPPER, 0.25, 0x5a2f3c),
-  deck('gallery_west', 'Casino west gallery', -6, -2.5, -7.5, 11, UPPER, 0.25, 0x5a2f3c),
-  deck('upper_staff', 'Casino staff floor', -17, -6, -11, 11, UPPER, 0.25, 0x6f655c),
+  // the upper floors stop at the walls' inner faces (0.36 m in), so their edges don't fight the facade
+  deck('mezzanine', 'Casino high-limit mezzanine', -6, 16.64, -10.64, -7.5, UPPER, 0.25, 0x5a2f3c),
+  deck('gallery_west', 'Casino west gallery', -6, -2.5, -7.5, 10.64, UPPER, 0.25, 0x5a2f3c),
+  deck('upper_staff', 'Casino staff floor', -16.64, -6, -10.64, 10.64, UPPER, 0.25, 0x6f655c),
   // the roof, with a 2.5 m hatch over the security hub
   deck('roof_west', 'Casino roof', -17, -11, -11, 11, H, 0.35, 0x777e7a),
   deck('roof_east', 'Casino roof', -8.5, 17, -11, 11, H, 0.35, 0x777e7a),
@@ -180,7 +182,7 @@ const site: Site = {
     camera_count: node(-16.4, -10.4, Math.PI * 0.25, 3.2),
     camera_vault_door: node(-12.6, 0.5, -Math.PI * 0.5, 3.4),
     camera_vault: node(-16.4, 10.4, Math.PI * 0.75, 3.2),
-    camera_side_door: node(16.4, 10.4, Math.PI * 0.75, 3.6),
+    camera_side_door: node(12.3, 11.35, Math.PI * 0.25, 3.6),
     camera_front: node(17.3, -4.6, Math.PI * 0.25, 3.9),
     camera_service: node(-11.6, -11.3, -Math.PI * 0.75, 3.4),
   },
