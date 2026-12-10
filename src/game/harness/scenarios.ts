@@ -1440,7 +1440,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'prop library (#121): no street prop stands on a validated route, and no lamp blocks a door',
+    name: 'prop library (#121, #128): no street prop stands on a validated route, no lamp blocks a door or leaves its kerb',
     run: (h) => {
       for (const city of [h.sim.city, createNorthExchange(h.sim.city)]) {
         const layout = streetLayout(city);
@@ -1469,6 +1469,11 @@ const scenarios: Scenario[] = [
         }
         const lampAtDoor = layout.props.find((p) => p.asset === 'street_lamp' && layout.doorways.some((d) => Math.hypot(p.x - d.x, p.z - d.z) < d.r));
         expect(!lampAtDoor, `${city.name}: ${lampAtDoor?.id} stands in front of a door`);
+        // every lamp stays on a kerb line (0.7 m off a road edge) and along that road's run, which the lamp rows overhang by up to half their 26 m spacing (#128)
+        const offKerb = layout.props.find((p) => p.asset === 'street_lamp' && !city.roads.some((r) => r.orientation === 'ns'
+          ? Math.abs(Math.abs(p.x - r.x) - (r.width / 2 + 0.7)) < 0.01 && Math.abs(p.z - r.z) <= r.depth / 2 + 13
+          : Math.abs(Math.abs(p.z - r.z) - (r.depth / 2 + 0.7)) < 0.01 && Math.abs(p.x - r.x) <= r.width / 2 + 13));
+        expect(!offKerb, `${city.name}: ${offKerb?.id} at ${offKerb?.x},${offKerb?.z} has left its kerb`);
       }
     },
   },
