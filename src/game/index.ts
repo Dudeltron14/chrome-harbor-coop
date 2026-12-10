@@ -189,12 +189,12 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   const typingInto = (t: EventTarget | null) =>
     t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
   /**
-   * Every key belongs to the game except Esc (releases the mouse, leaves full screen); F11 is handled below as the
+   * Every key belongs to the game except Esc (releases the mouse, leaves full screen) and F5 (reload); F11 is handled below as the
    * game's own full screen. Browser-reserved combos (Ctrl+W/T/N) only reach the game in that full screen, through
    * Keyboard Lock; OS shortcuts (Alt+Tab, Win) never do (#138).
    */
   const keepFromBrowser = (e: KeyboardEvent) => {
-    if (e.code === 'Escape') return;
+    if (e.code === 'Escape' || e.code === 'F5') return;
     e.preventDefault();
   };
   /** F11: our own full screen, so Keyboard Lock can hand Ctrl+W, Alt, Tab and friends to the game (Chrome/Edge, #138). */
