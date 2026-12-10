@@ -260,6 +260,10 @@ export interface RoadGraphNode {
 }
 
 export interface CityConfig {
+  initialDrivePlacementId?: string;
+  gpsExits?: Record<string, { roadNodeId: string; via: Vec3[] }>;
+  wayfindingSigns?: { label: string; sublabel: string; pos: Vec3; baseY: number; yaw: number; width: number; color: string }[];
+  terrain?: import('./terrain').Heightfield;
   sites: import('./sites').Site[];
   placements: Record<string, import('./placements').Placement>;
   name: string;
@@ -480,6 +484,8 @@ export interface CareerEconomyState {
   exposureRaisedToday: boolean;
   /** Illicit items in the hideout's Hidden Storage (#45); saved, since world items aren't */
   hiddenItems: { kind: ItemKind; value: number }[];
+  /** A tipped-off Hideout Raid lands when the day clock reaches this (#45); null when none is coming */
+  hideoutRaidAtSec: number | null;
   heatClearTimer: number;
   bustedTimer: number;
   blockedBridgeIds: string[];

@@ -1,5 +1,6 @@
 import type { CityConfig, SpatialIssue, SpatialValidationReport } from '../data/types';
 import { findPlacement } from '../data/sites';
+import { sampleHeightfield } from '../data/terrain';
 import { findConnectedRoadPath } from './pathfinding';
 import { buildSolidColliders, querySupportSurface, sampleRampSurface } from './math';
 
@@ -35,6 +36,29 @@ function boxesOverlapXZ(
 export function validateCitySpatialInvariants(city: CityConfig): SpatialValidationReport {
   const issues: SpatialIssue[] = [];
   let checkedInteriors = 0;
+  const terrain = city.terrain;
+  if (terrain && (
+    !Number.isInteger(terrain.rows) || !Number.isInteger(terrain.columns) ||
+    terrain.rows < 2 || terrain.columns < 2 ||
+    !Number.isFinite(terrain.cellSize) || terrain.cellSize <= 0 ||
+    !Number.isFinite(terrain.minX) || !Number.isFinite(terrain.minZ) ||
+    terrain.heights.length !== terrain.rows * terrain.columns ||
+    Array.from(terrain.heights).some((height) => !Number.isFinite(height))
+  )) {
+    issues.push({ severity: 'error', code: 'INVALID_HEIGHTFIELD', entityId: city.name, message: 'Terrain needs a complete grid of finite heights and a positive cell size' });
+    return {
+      passed: false,
+      issues,
+      checkedBuildings: 0,
+      checkedInteriors: 0,
+      checkedRamps: 0,
+      checkedBridges: 0,
+      checkedDecks: 0,
+      checkedPillars: 0,
+      checkedGantries: 0,
+      checkedSpawns: 0,
+    };
+  }
 
   for (const [feature, placement] of Object.entries(city.placements)) {
     if (!findPlacement(city.sites, placement)) {
@@ -47,16 +71,17 @@ export function validateCitySpatialInvariants(city: CityConfig): SpatialValidati
     }
   }
 
-  // 1. Buildings flush at baseY=0, non-overlapping, clear of roads & canal
+  // 1. Buildings flush with dry ground, non-overlapping and clear of roads
   for (let i = 0; i < city.buildings.length; i++) {
     const b = city.buildings[i];
-    if (Math.abs(b.baseY) > TOLERANCE) {
-      issues.push({ severity: 'error', code: 'BUILDING_NOT_GROUNDED', entityId: b.id, message: `Building ${b.id} baseY=${b.baseY} != 0` });
+    const groundY = terrain ? sampleHeightfield(terrain, b.x, b.z)?.y : 0;
+    if (groundY === undefined || (terrain && groundY < city.waterY) || Math.abs(b.baseY - groundY) > TOLERANCE) {
+      issues.push({ severity: 'error', code: 'BUILDING_NOT_GROUNDED', entityId: b.id, message: `Building ${b.id} baseY=${b.baseY} does not meet dry ground at ${groundY}` });
     }
     // Must not intrude into harbor canal
     const bMinZ = b.z - b.depth * 0.5;
     const bMaxZ = b.z + b.depth * 0.5;
-    if (bMaxZ > city.canalMinZ + 0.1 && bMinZ < city.canalMaxZ - 0.1) {
+    if (!terrain && bMaxZ > city.canalMinZ + 0.1 && bMinZ < city.canalMaxZ - 0.1) {
       issues.push({ severity: 'error', code: 'BUILDING_IN_CANAL', entityId: b.id, message: `Building ${b.id} overlaps harbor canal z=[${city.canalMinZ}, ${city.canalMaxZ}]` });
     }
     for (let j = i + 1; j < city.buildings.length; j++) {
