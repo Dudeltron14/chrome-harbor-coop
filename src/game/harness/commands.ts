@@ -16,7 +16,7 @@ export type HarnessCommand =
   | ({ cmd: 'goto'; target: string } & GotoOptions)
   | { cmd: 'menu'; action: MenuAction }
   | { cmd: 'reset'; seed?: number }
-  | { cmd: 'cheat'; teleport?: { x: number; z: number; y?: number }; clean?: number; dirty?: number; heat?: number; giveItem?: ItemKind; giveTool?: UtilityToolId; giveVehicle?: VehicleArchetypeId };
+  | { cmd: 'cheat'; teleport?: { x: number; z: number; y?: number }; clean?: number; dirty?: number; heat?: number; exposure?: number; giveItem?: ItemKind; giveTool?: UtilityToolId; giveVehicle?: VehicleArchetypeId };
 
 export interface CommandResponse {
   ok: boolean;
@@ -37,7 +37,7 @@ export const HELP = {
     wait: '{cmd:"wait", seconds} — let time pass (heists progress while you stay close, heat cools in Outskirts)',
     menu: '{cmd:"menu", action} — HUD buttons: accept_freight buy_sidearm pay_debt take_stash end_day repair_respray ram_bumper upgrade_estate hire_ai_fleet toggle_smuggling buy_tool:<mask|lockpick|keycard|jammer|drill> buy_rack:<money_printer|cyber_bench|power_cooler> buy_front:<front_id>',
     reset: '{cmd:"reset", seed?} — fresh career & world',
-    cheat: '{cmd:"cheat", teleport?:{x,z}, clean?, dirty?, heat?, giveItem?, giveTool?, giveVehicle?:coupe|sedan|van|truck} — test setup only; do not use when judging normal play',
+    cheat: '{cmd:"cheat", teleport?:{x,z}, clean?, dirty?, heat?, exposure?, giveItem?, giveTool?, giveVehicle?:coupe|sedan|van|truck} — test setup only; do not use when judging normal play',
   },
   tips: [
     'Bearings are compass degrees: 0 = North (toward the city core, -Z), 90 = East. dir = ahead/left/right/behind relative to you.',
@@ -91,6 +91,10 @@ export function runCommand(h: AgentHarness, c: HarnessCommand): CommandResponse 
         if (c.heat !== undefined) {
           h.cheatHeat(Number(c.heat));
           done.push('heat');
+        }
+        if (c.exposure !== undefined) {
+          h.sim.career.exposure = Number(c.exposure);
+          done.push('exposure');
         }
         if (c.giveItem) done.push(`item:${h.cheatGiveItem(c.giveItem) ?? 'hands full'}`);
         if (c.giveVehicle) done.push(`vehicle:${h.cheatGiveVehicle(c.giveVehicle)}`);
@@ -179,6 +183,7 @@ export function parseWords(words: string[]): HarnessCommand {
         clean: num(flags.clean),
         dirty: num(flags.dirty),
         heat: num(flags.heat),
+        exposure: num(flags.exposure),
         giveItem: typeof flags.give === 'string' ? (flags.give as ItemKind) : undefined,
         giveTool: typeof flags.tool === 'string' ? (flags.tool as UtilityToolId) : undefined,
         giveVehicle: typeof flags.vehicle === 'string' ? (flags.vehicle as VehicleArchetypeId) : undefined,

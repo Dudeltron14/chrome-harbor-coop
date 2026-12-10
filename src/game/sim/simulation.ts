@@ -29,6 +29,9 @@ import {
   IMPOUND_FEE,
   isIllicit,
   payImpoundFee,
+  raiseExposure,
+  lowerExposure,
+  EXPOSURE_MAX,
   hireAiFleetTruck,
   FRONT_DAILY_LAUNDER_CAP,
   FRONT_REFUSES_AT_HEAT,
@@ -255,8 +258,13 @@ export class GameSimulation {
       else this.sandbox.pushEvent(`${reason} Masked: no heat, nobody saw your face.`, 'info');
       return;
     }
-    this.career.exposure += amount;
+    raiseExposure(this.career, amount);
     this.addHeat(amount, reason);
+  }
+
+  /** A finished legit job (freight, cab fare) makes you look like a working stiff: Exposure -1 (#45). Returns event text. */
+  private legitWorkLowersExposure(): string {
+    return lowerExposure(this.career, 1) > 0 ? ` · Legit work: Exposure ${this.career.exposure}/${EXPOSURE_MAX}` : '';
   }
 
   // === BURNER-DECK & HIDEOUT TERMINAL ACTIONS ===
@@ -1620,8 +1628,9 @@ export class GameSimulation {
           this.career.cleanCash += pay;
           this.career.activeFreightJob = null;
           this.career.pinnedWaypoint = null;
+          const legit = this.legitWorkLowersExposure();
           saveCareerToStorage(this.career);
-          this.sandbox.pushEvent(`FREIGHT PALLET DELIVERED! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% cargo integrity)!`, 'success');
+          this.sandbox.pushEvent(`FREIGHT PALLET DELIVERED! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% cargo integrity)!${legit}`, 'success');
         }
       } else {
         // Night-Cab requires driving an actual vehicle (not on foot!)
@@ -1635,8 +1644,9 @@ export class GameSimulation {
           this.career.cleanCash += pay;
           this.career.activeFreightJob = null;
           this.career.pinnedWaypoint = null;
+          const legit = this.legitWorkLowersExposure();
           saveCareerToStorage(this.career);
-          this.sandbox.pushEvent(`NIGHT-CAB FARE COMPLETE! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% ride rating)!`, 'success');
+          this.sandbox.pushEvent(`NIGHT-CAB FARE COMPLETE! +$${pay.toLocaleString()} Clean Cash (${Math.round(integrity * 100)}% ride rating)!${legit}`, 'success');
         }
       }
     }
