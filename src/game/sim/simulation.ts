@@ -755,8 +755,8 @@ export class GameSimulation {
       local.masked = !local.masked;
       this.sandbox.pushEvent(
         local.masked
-          ? 'MASK ON · Crimes give half heat and nobody sees your face · Police who spot you masked in the City add heat'
-          : 'MASK OFF · Crimes now give full heat and police can tie them to you',
+          ? 'MASK ON · Your crimes give half heat and can\'t be traced to you · Risk: police who see you masked in the City give +1 heat'
+          : 'MASK OFF · Your crimes give full heat and can be traced to you',
         local.masked ? 'gold' : 'info'
       );
     }
