@@ -99,8 +99,8 @@ export function dressArtGallery(group: THREE.Group): void {
       ctx.fillRect(0, 0, 512, ctx.canvas.height);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#9ff7ee';
-      ctx.font = `bold ${Math.round(ctx.canvas.height * 0.46)}px Arial`;
-      ctx.fillText(title, 256, ctx.canvas.height * 0.56, 490);
+      ctx.font = `bold ${Math.round(ctx.canvas.height * 0.4)}px Arial`;
+      ctx.fillText(title, 256, ctx.canvas.height * 0.56, 440);
       ctx.fillStyle = '#e8e2cf';
       ctx.font = `bold ${Math.round(ctx.canvas.height * 0.18)}px Arial`;
       ctx.fillText(subtitle, 256, ctx.canvas.height * 0.86, 490);
@@ -137,6 +137,7 @@ export function dressArtGallery(group: THREE.Group): void {
   }
   box(granite, 34.4, 0.6, 0.3, 0, 0.3, -8.12);
   box(warmGlow, 33, 0.14, 0.08, 0, 7.75, -8.1);
+  box(glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xf3efe6), emissive: 0xfff6e8, roughness: 0.85 }), 'emissiveIntensity', 0.28, 0.04), 34, 4.0, 0.01, 0, 5.8, -8.012);
   for (const [w, d, x, z] of [[34.6, 0.6, 0, -8.2], [34.6, 0.6, 0, 8.2], [0.6, 16.6, -17.2, 0], [0.6, 16.6, 17.2, 0]] as const) box(stone, w, 0.45, d, x, 8.3, z);
 
   /* ---------------- outside: the harbor side, the west fire escape ---------------- */
@@ -227,8 +228,8 @@ export function dressArtGallery(group: THREE.Group): void {
   for (const x of [-12, -6, 0]) box(sky, 3.4, 0.04, 3.4, x, 7.62, 1.5);
   for (const z of [-3, 3]) box(steel, 20, 0.08, 0.12, -6, 7.5, z);
   for (const x of [-14, -10, -6, -2, 2]) for (const z of [-3, 3]) box(steel, 0.18, 0.25, 0.18, x, 7.34, z);
-  sign('NEW HARBOR', 'THROUGH JUNE', 4, 2.2, -6, 6.2, -5.3, 0);
-  sign('NEW HARBOR', 'THROUGH JUNE', 4, 2.2, -6, 6.2, -5.42, Math.PI);
+  sign('NEW HARBOR', 'THROUGH JUNE', 4.6, 2.2, -9.5, 6.2, -5.3, 0);
+  sign('NEW HARBOR', 'THROUGH JUNE', 4.6, 2.2, -9.5, 6.2, -5.42, Math.PI);
 
   /* ---------------- the staff wing ---------------- */
   // the framing workshop: a bench with frame pieces and tools, canvases stacked against the wall
@@ -236,9 +237,10 @@ export function dressArtGallery(group: THREE.Group): void {
   box(steel, 0.5, 0.2, 0.3, 11.4, 1.05, -6.2);
   for (let i = 0; i < 5; i++) box(std(paint[i], 0.9), 0.06, 1.4 - i * 0.1, 1.8, 16.4 - i * 0.12, 0.75, -5.2);
   placard('FRAMING', 'WORKSHOP', 2.4, 11, 2.9, -7.55, 0);
-  box(std(0xb89c74, 0.9), 3, 1.4, 0.04, 8, 1.9, -7.6);
-  for (let i = 0; i < 6; i++) box(steel, 0.06, 0.3 + (i % 3) * 0.15, 0.04, 6.9 + i * 0.42, 1.9, -7.55);
-  for (const [x, z] of [[15.5, 6], [16.2, 1.45]] as const) {
+  box(std(0x8a6a48, 0.9), 3.2, 1.5, 0.1, 8, 1.9, -7.56);
+  for (let i = 0; i < 5; i++) box(oak, 0.12, 2.4, 0.08, 12.6 + i * 0.25, 1.2, -7.5);
+  for (let i = 0; i < 6; i++) box(i % 2 ? steel : std(0xc8281e, 0.5), 0.08, 0.3 + (i % 3) * 0.15, 0.06, 6.9 + i * 0.42, 1.9, -7.48);
+  for (const [x, z] of [[15.5, 6], [12.4, -1.5]] as const) {
     for (const dy of [0.3, 0.9]) box(std(0x7a5a3c, 0.9), x === 15.5 ? 2.02 : 0.92, 0.08, x === 15.5 ? 1.62 : 0.72, x, dy, z);
   }
   // the corridor: yellow lines straight from the service door to the vault door, tube lights, signs
@@ -324,7 +326,22 @@ export function dressArtGallery(group: THREE.Group): void {
   for (const z of [-6.44, -4.06]) box(steel, 2.5, 0.4, 0.06, 14.25, 7.85, z);
   for (const x of [13.6, 14.9]) box(steel, 0.06, 4.0, 0.06, x, 6.0, -6.6);
   for (let y = 4.3; y < 8; y += 0.35) box(steel, 1.3, 0.04, 0.05, 14.25, y, -6.6);
-  placard('SECURITY', 'ROOF HATCH ABOVE', 2.4, 9, 6.6, -7.55, 0);
+  placard('SECURITY', 'ROOF HATCH ABOVE', 2.4, 11.5, 6.6, -7.55, 0);
+  canvasFace((ctx) => {
+    const w = 512; const h = ctx.canvas.height;
+    ctx.fillStyle = '#e8e2cf'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#2e4a6e'; ctx.lineWidth = 6;
+    ctx.strokeRect(20, 20, w - 40, h - 40);
+    ctx.strokeRect(20, 20, (w - 40) * 0.65, h - 40);
+    ctx.strokeRect(20 + (w - 40) * 0.65, 20 + (h - 40) * 0.5, (w - 40) * 0.35, (h - 40) * 0.5);
+    ctx.fillStyle = '#c8281e'; ctx.font = 'bold 28px Arial';
+    ctx.fillText('VAULT', 20 + (w - 40) * 0.7, 20 + (h - 40) * 0.8);
+    ctx.fillStyle = '#2e4a6e'; ctx.fillText('HALL', 60, h / 2);
+  }, 2, 1.1, 5.22, 6.0, -4.5, Math.PI / 2);
+  box(steel, 0.9, 1.9, 0.5, 6, 4.95, -7.6);
+  box(led, 0.05, 0.05, 0.02, 6.3, 5.4, -7.34);
+  box(std(0x2a2a2a, 0.6), 0.4, 0.5, 0.35, 11.3, 5.05, -2.1);
+  box(std(0x3b3b3b, 0.6), 0.6, 0.2, 0.45, 9.6, 4.9, -2.1);
   box(steel, 1.6, 0.06, 0.24, 9, 7.6, -4.5);
   box(opal, 1.5, 0.03, 0.18, 9, 7.56, -4.5);
   light(0xf4f8ff, 9, 9, 10, 7.0, -4.5);
@@ -369,7 +386,7 @@ export function dressArtGallery(group: THREE.Group): void {
   for (const z of [-6.6, -3.9]) box(curb, 2.9, 0.4, 0.18, 14.25, 8.2, z);
   box(std(0xb5bcbf, 0.5, 0.4), 2.5, 0.08, 2.4, 14.25, 8.05, -2.4);
   box(beacon, 0.24, 0.24, 0.24, 15.7, 8.55, -6.6);
-  placard('ROOF HATCH', 'SECURITY BELOW', 2.2, 14.25, 8.65, -3.75, 0);
+  placard('ROOF HATCH', 'SECURITY BELOW', 3, 14.25, 8.75, -3.75, 0);
   const unit = std(0xc4c9c6, 0.55, 0.25);
   const grille = std(0x3a3f42, 0.7);
   const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 16), std(0x6d5a48, 0.8));
@@ -381,9 +398,10 @@ export function dressArtGallery(group: THREE.Group): void {
     vent.position.set(x, 8.5, z);
     group.add(vent);
   }
+  void unit;
   for (const [x, z] of [[6, -5], [9, 5], [4, 5.5]]) {
-    box(unit, 2.4, 1.3, 1.8, x, 8.65, z);
     box(grille, 1.6, 0.04, 1.2, x, 9.32, z);
+    box(grille, 0.04, 0.8, 1.3, x - 1.22, 8.65, z);
   }
 
   /* ---------------- lighting ---------------- */

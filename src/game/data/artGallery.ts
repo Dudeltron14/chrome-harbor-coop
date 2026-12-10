@@ -73,7 +73,14 @@ const props: PropDef[] = [
   // the staff wing: workbenches and crates (cover), vault racks for the real pieces
   solid('workbench', 'table', 10, -6, 4, 1.4, 0.95, 0x7a5a3c),
   solid('crate_stack', 'crate', 15.5, 6, 2, 1.6, 1.8, 0x9a7448),
-  solid('corridor_crate', 'crate', 16.2, 1.45, 0.9, 0.7, 1.1, 0x9a7448),
+  solid('corridor_crate', 'crate', 12.4, -1.5, 0.9, 0.7, 1.1, 0x9a7448),
+  solid('workbench_2', 'table', 7.2, -3.4, 2.2, 1, 0.95, 0x7a5a3c),
+  solid('workshop_crates', 'crate', 15.8, -6.6, 1.4, 1.2, 1.5, 0x9a7448),
+  solid('security_files', 'partition', 9.5, -7.5, 3, 0.6, 1.4, 0x7d8a8c, UPPER),
+  solid('security_desk', 'table', 10, -2.1, 2.4, 0.9, 0.8, 0x5a4a3a, UPPER),
+  solid('roof_unit_a', 'crate', 6, -5, 2.4, 1.8, 1.3, 0xc4c9c6, H),
+  solid('roof_unit_b', 'crate', 9, 5, 2.4, 1.8, 1.3, 0xc4c9c6, H),
+  solid('roof_unit_c', 'crate', 4, 5.5, 2.4, 1.8, 1.3, 0xc4c9c6, H),
   solid('vault_table', 'table', 6.3, 0.6, 1.4, 0.9, 0.9, 0x5a5f62),
   ...[[6.4, 5.5], [9.6, 5.5]].map(([lx, lz]) => solid(`rack_${lx}`, 'partition', lx, lz, 0.8, 4, 2.6, 0x8a9394)),
   // upstairs: the security console, the curator's desk
@@ -180,9 +187,6 @@ export function addArtGallery(city: CityConfig): CityConfig {
     decks: [...city.decks, ...decks],
     ramps: [...city.ramps, ...ramps],
     pillars: [...city.pillars, ...pillars],
-    wayfindingSigns: [...(city.wayfindingSigns ?? []),
-      { label: 'FIRE ESCAPE', sublabel: 'ROOF ACCESS', pos: { ...at(-20, -9.5), y: 2.7 }, baseY: 0, width: 3.2, yaw: Math.PI, color: '#4b5153' },
-    ],
     gpsExits: {
       ...city.gpsExits,
       ...Object.fromEntries(decks.filter(({ topY }) => topY > UPPER).map(({ id }) => [id, { roadNodeId: ROAD, via: descend }])),
