@@ -191,7 +191,6 @@ No chases, no fleeing, no drivers getting out (non-goals).
 ## Calls made while writing (check these)
 
 - Right-hand traffic, as in a US-style 1980s harbour city.
-- Junctions use take-your-turn rules, with no traffic lights yet.
 - No parked cars along kerbs yet.
 - Wrecked traffic cars stay where they are until out of view, then are retired.
 - The near-tier radius is about 200 m, larger than for pedestrians because cars are fast.
@@ -200,6 +199,7 @@ No chases, no fleeing, no drivers getting out (non-goals).
 
 - **Ambient traffic now.** Carjacking later, as its own feature.
 - **Basic reactions only:** brake, honk, swerve, recover.
+- **Junctions: take turns, with no traffic lights** in the first version.
 - **About 25 cars,** persistent, so nothing pops in.
 - **Lanes generated from the roads** in the shared nav bake, with map overrides.
 - **Real physics near players,** gliding far away.
