@@ -211,7 +211,7 @@ export function tryToggleEnterExitVehicle(
   agent: AgentState,
   vehicles: VehicleState[],
   items: ItemEntity[] = []
-): { action: 'entered' | 'exited' | 'locked' | 'bulk' | 'none'; vehicle?: VehicleState; item?: ItemEntity } {
+): { action: 'entered' | 'exited' | 'locked' | 'impounded' | 'bulk' | 'none'; vehicle?: VehicleState; item?: ItemEntity } {
   if (agent.vehicleId) {
     const v = vehicles.find((c) => c.id === agent.vehicleId);
     if (v) {
@@ -243,6 +243,7 @@ export function tryToggleEnterExitVehicle(
   }
 
   if (!best) return { action: 'none' };
+  if (best.impounded) return { action: 'impounded', vehicle: best };
   if (best.locked && best.ownerId && best.ownerId !== agent.id) {
     return { action: 'locked', vehicle: best };
   }

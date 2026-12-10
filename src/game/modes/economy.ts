@@ -1,6 +1,6 @@
-import { RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
+import { ITEM_TEMPLATES, RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
 import { FREIGHT_JOBS, REAL_ESTATE_TIERS, WORK_WEEK_RENT } from '../data/economyConfig';
-import type { CareerEconomyState, CityConfig, UtilityToolId } from '../data/types';
+import type { CareerEconomyState, CityConfig, ItemKind, UtilityToolId } from '../data/types';
 
 const STORAGE_KEY = 'harbor_heat_save_v1';
 /** Saves written before the Harbor Heat '86 rename; read once so nobody loses progress. */
@@ -79,6 +79,36 @@ export function payClean(state: CareerEconomyState, cost: number): 'Bank' | 'Wal
   state.bankCash -= fromBank;
   state.cleanCash -= cost - fromBank;
   return fromBank === cost ? 'Bank' : fromBank === 0 ? 'Wallet' : 'Bank + Wallet';
+}
+
+/** Bust fine (#44, ADR-015): a base charge per heat level, plus a charge per illicit item seized */
+export const BUST_FINE_PER_HEAT = 250;
+
+export function isIllicit(kind: ItemKind): boolean {
+  return ITEM_TEMPLATES[kind]?.illicit === true;
+}
+
+export function bustFine(heat: number, seized: ItemKind[]): number {
+  return heat * BUST_FINE_PER_HEAT + seized.reduce((sum, k) => sum + (ITEM_TEMPLATES[k]?.bustFine ?? 0), 0);
+}
+
+/** Pay a fine from clean cash (Bank first, then Wallet); whatever you can't cover becomes Loan Shark Debt */
+export function chargeFine(state: CareerEconomyState, amount: number): { paid: number; toDebt: number } {
+  const paid = Math.min(amount, cleanFunds(state));
+  if (paid > 0) payClean(state, paid);
+  const toDebt = amount - paid;
+  state.loanSharkDebt += toDebt;
+  return { paid, toDebt };
+}
+
+/** Impound fee (#44): pay it in clean cash at the precinct counter to get a busted car back */
+export const IMPOUND_FEE = 500;
+
+export function payImpoundFee(state: CareerEconomyState, label: string): { ok: boolean; msg: string } {
+  const from = payClean(state, IMPOUND_FEE);
+  if (!from) return { ok: false, msg: `The impound fee is $${IMPOUND_FEE.toLocaleString()} Clean. Your Bank and Wallet can't cover it.` };
+  saveCareerToStorage(state);
+  return { ok: true, msg: `Paid the $${IMPOUND_FEE.toLocaleString()} impound fee (${from}). ${label} is released: it's in the lot beside the precinct.` };
 }
 
 export const BANK_WITHDRAWAL = 1000;

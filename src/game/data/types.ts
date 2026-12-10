@@ -336,6 +336,8 @@ export interface VehicleState {
   label: string;
   ownerId: string | null;
   isPersonalOwned: boolean;
+  /** Held at the precinct impound lot after a bust until the fee is paid (#44) */
+  impounded?: boolean;
   isStolen: boolean;
   hasRamBumper: boolean;
   locked: boolean;

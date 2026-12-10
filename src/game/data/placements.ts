@@ -39,6 +39,8 @@ export const PLACEMENTS = {
   heist_synchem_lab: { siteId: 'bldg_synchem_lab', nodeId: 'vault' },
   heist_bank_vault: { siteId: 'bldg_clearing_bank', nodeId: 'vault' },
   bank_counter: { siteId: 'bldg_clearing_bank', nodeId: 'front_entry' },
+  impound_counter: { siteId: 'bldg_police_hq', nodeId: 'impound_counter' },
+  impound_lot: { siteId: 'bldg_police_hq', nodeId: 'impound_lot' },
   front_laundromat: { siteId: 'bldg_front_laundromat', nodeId: 'counter' },
   front_respray: { siteId: 'bldg_front_respray', nodeId: 'service_bay' },
   spawn_police_1: { siteId: 'west_harbor_ave', nodeId: 'patrol_start' },

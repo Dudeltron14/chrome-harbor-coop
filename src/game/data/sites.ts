@@ -42,6 +42,16 @@ export const SITES: Site[] = [
     },
   },
   {
+    id: 'bldg_police_hq',
+    district: 'Chrome Alley',
+    tierHint: 'exterior',
+    nodes: {
+      // the front desk faces West Harbor Ave; the lot is the strip between the precinct and the road
+      impound_counter: { x: -145, baseY: 0, z: 2, yaw: Math.PI / 2 },
+      impound_lot: { x: -137, baseY: 0, z: -12, yaw: 0 },
+    },
+  },
+  {
     id: 'bldg_hideout_bay1',
     district: 'Outskirts Settlement',
     tierHint: 'full_interior',
