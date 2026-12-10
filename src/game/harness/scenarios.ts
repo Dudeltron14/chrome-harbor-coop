@@ -1,3 +1,6 @@
+import { stepAgentOnFoot } from '../sim/agentPhysics';
+import { stepVehiclePhysics } from '../sim/vehiclePhysics';
+import { querySupportSurface } from '../sim/math';
 import { CameraRig } from '../render/cameraRig';
 import { createCameraCollisionWorld, sightBlockedByCity } from '../render/cameraCollision';
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
@@ -1181,6 +1184,40 @@ const scenarios: Scenario[] = [
           expect(!sightBlockedByCity(world, lens, { x: car.pos.x, y: car.pos.y + 1, z: car.pos.z }), `the car should be in view (${at})`);
         }
       }
+    },
+  },
+  {
+    name: 'terrain: support follows both mesh triangles and treats water separately',
+    run: (h) => {
+      const terrain = { minX: 0, minZ: 0, cellSize: 4, columns: 2, rows: 2, heights: [0, 4, 4, 0] };
+      const city = { ...CITY_CONFIG, terrain, waterY: 0.5, bridges: [], decks: [], ramps: [], buildings: [] };
+      const lower = querySupportSurface(city, 1, 1, 5);
+      const upper = querySupportSurface(city, 3, 3, 5);
+      expect(lower.y === 2 && lower.normal.x < 0 && lower.normal.z < 0, 'first triangle supports at its own slope');
+      expect(upper.y === 2 && upper.normal.x > 0 && upper.normal.z > 0, 'second triangle supports at its own slope');
+      expect(querySupportSurface(city, 0, 0, 5).isWater, 'submerged terrain should return water');
+      expect(querySupportSurface(city, 5, 5, 5).isWater, 'outside the heightfield should return water');
+      const invalid = validateCitySpatialInvariants({ ...city, terrain: { ...terrain, heights: [0] } });
+      expect(invalid.issues.some((issue) => issue.code === 'INVALID_HEIGHTFIELD'), 'incomplete heightfield should fail spatial verification');
+
+      const car = h.sim.getLocalVehicle()!;
+      const dry = { x: 1, y: lower.y, z: 1 };
+      car.lastSafePos = dry;
+      car.lastSafeYaw = Math.PI / 2;
+      car.pos = { x: 0, y: city.waterY, z: 0 };
+      stepVehiclePhysics(car, createEmptyPlayerInput(), city, [], 1 / 60);
+      expect(car.pos.x === dry.x && car.pos.z === dry.z && car.yaw === car.lastSafeYaw, 'a splash should return to the last dry support');
+
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: 1, y: 1, z: 0 };
+      foot.yaw = -Math.PI / 2;
+      for (let tick = 0; tick < 120; tick++) {
+        stepAgentOnFoot(foot, { ...createEmptyPlayerInput(), throttle: 1 }, city, [], 1 / 60);
+      }
+      expect(foot.pos.x < 1 && !querySupportSurface(city, foot.pos.x, foot.pos.z, foot.pos.y).isWater,
+        'a pedestrian reaching water should stop on the shore they approached');
+
     },
   },
 ];

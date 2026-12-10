@@ -93,6 +93,8 @@ export function stepAgentOnFoot(
     agent.grounded = false;
   }
 
+  const previousX = agent.pos.x;
+  const previousZ = agent.pos.z;
   agent.pos.x += agent.vel.x * dt;
   agent.pos.z += agent.vel.z * dt;
 
@@ -101,10 +103,18 @@ export function stepAgentOnFoot(
 
   const surf = querySupportSurface(city, agent.pos.x, agent.pos.z, agent.pos.y);
   if (surf.isWater) {
-    // Prevent walking into deep harbor canal
-    const shoreZ = agent.pos.z < (city.canalMinZ + city.canalMaxZ) * 0.5 ? city.canalMinZ - 1.5 : city.canalMaxZ + 1.5;
-    agent.pos.z = shoreZ;
-    agent.pos.y = 0;
+    if (city.terrain) {
+      const previous = querySupportSurface(city, previousX, previousZ, agent.pos.y);
+      agent.pos.x = previousX;
+      agent.pos.z = previousZ;
+      if (!previous.isWater) agent.pos.y = previous.y;
+      agent.vel.x = 0;
+      agent.vel.z = 0;
+    } else {
+      const shoreZ = agent.pos.z < (city.canalMinZ + city.canalMaxZ) * 0.5 ? city.canalMinZ - 1.5 : city.canalMaxZ + 1.5;
+      agent.pos.z = shoreZ;
+      agent.pos.y = 0;
+    }
     agent.vel.y = 0;
     agent.grounded = true;
   } else {
