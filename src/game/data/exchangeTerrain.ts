@@ -26,7 +26,12 @@ function height(x: number, z: number, canalMinZ: number, canalMaxZ: number): num
     const hills = Math.max(0, 1 - Math.hypot((x + 365) / 116, (z + 225) / 135));
     const outland = Math.max(0, 1 - Math.hypot((x - 290) / 162, (z - 260) / 87));
     const airportClearance = Math.min(1, Math.max(0, (390 - x) / 20));
-    return hills * 28 + outland * 12 * airportClearance;
+    // Preserve a level apron for the Old Town streets and ramp feet before the hill rises.
+    const oldTownGrade = Math.min(1, Math.max(0, (-144 - z) / 32));
+    const highGround = hills * 28 * oldTownGrade + outland * 12 * airportClearance;
+    const pool = Math.min(Math.hypot((x - 316) / 39, (z - 254) / 26), Math.hypot((x - 320) / 31, (z - 327) / 17));
+    const bank = Math.min(1, Math.max(0, (pool - 0.55) / 0.45));
+    return -2.8 + (highGround + 2.8) * bank;
   }
   if (x >= MAINLAND.maxX && x <= ISLANDS[0].x && Math.abs(z - ISLANDS[0].z) <= 8) return 0;
   return WATER_BED;

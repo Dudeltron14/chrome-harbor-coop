@@ -340,8 +340,8 @@ export class GpsMinimap {
       box(0, (city.canalMinZ - city.worldHalfZ) / 2, city.worldHalfX * 2, city.canalMinZ + city.worldHalfZ);
       box(0, (city.canalMaxZ + city.worldHalfZ) / 2, city.worldHalfX * 2, city.worldHalfZ - city.canalMaxZ);
     }
-    ctx.fillStyle = '#a09e8c';
     for (const road of city.roads) {
+      ctx.fillStyle = road.surface === 'dirt' ? '#b59262' : '#a09e8c';
       if (road.shape === 'circle') {
         ctx.beginPath();
         ctx.arc(mapX(road.x), mapZ(road.z), road.width * scale / 2, 0, Math.PI * 2);

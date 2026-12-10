@@ -1,3 +1,5 @@
+import { addMarshTrack } from './marshTrack';
+import { addOldTown } from './oldTown';
 import { addExchangeTerrain } from './exchangeTerrain';
 import { addAlderPoint } from './alderPoint';
 import { addTidelineBoardwalk } from './tidelineBoardwalk';
@@ -163,7 +165,7 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
   roadGraph.push({ id: terraceExit, x: 65, z: SOUTH - PITCH, zone: 'city', neighbors: ['exchange_0_1', 'exchange_1_1'] });
   roads.push({ id: 'exchange_connector', name: 'North Exchange Approach', x: 0, z: -152, width: 18, depth: 40, orientation: 'ns' });
 
-  return addExchangeTerrain(addTidelineBoardwalk(addAlderPoint({
+  return addMarshTrack(addExchangeTerrain(addOldTown(addTidelineBoardwalk(addAlderPoint({
     ...city,
     name: 'HARBOR CITY - NORTH EXCHANGE',
     groundDressingHalfX: city.groundDressingHalfX ?? city.worldHalfX,
@@ -243,5 +245,5 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
       { id: 'exchange_garage_sw', x: 31, z: SOUTH - 123, baseY: 0, topY: 3.55, width: 1, depth: 1, color: 0x89847d },
       { id: 'exchange_garage_se', x: 53, z: SOUTH - 123, baseY: 0, topY: 3.55, width: 1, depth: 1, color: 0x89847d },
     ],
-  })));
+  })))));
 }

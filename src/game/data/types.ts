@@ -153,6 +153,7 @@ export interface StreetGantryDef {
 }
 
 export interface DistrictDef {
+  naturalGround?: boolean;
   id: string;
   name: string;
   zone: 'city' | 'outskirts';
@@ -231,7 +232,7 @@ export interface RoadDef {
 
 export interface PropDef {
   id: string;
-  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter' | 'tree' | 'parasol';
+  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter' | 'tree' | 'parasol' | 'reeds';
   x: number;
   baseY: number;
   z: number;

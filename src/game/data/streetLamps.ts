@@ -35,7 +35,7 @@ export function findStreetLampPositions(city: CityConfig): Vec3[] {
   }
 
   for (const road of city.roads) {
-    if (city.landingStrips?.some((strip) => strip.id === road.id)) continue;
+    if (road.surface === 'dirt' || city.landingStrips?.some((strip) => strip.id === road.id)) continue;
     if (road.shape === 'circle') {
       const radius = road.width / 2 + 1.25;
       for (let i = 0; i < 6; i++) {

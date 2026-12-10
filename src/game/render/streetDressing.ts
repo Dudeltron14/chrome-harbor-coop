@@ -174,7 +174,7 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
   // a garage deck or a walk-in interior. Runs are sampled every metre and merged into strips.
   const sidewalkRuns: { road: RoadDef; side: number; a: number; b: number }[] = [];
   roads.forEach((r, ri) => {
-    if (r.shape === 'circle' || runwayIds.has(r.id)) return;
+    if (r.shape === 'circle' || r.surface === 'dirt' || runwayIds.has(r.id)) return;
     const ns = r.orientation === 'ns';
     const half = (ns ? r.depth : r.width) / 2;
     const off = (ns ? r.width : r.depth) / 2 + SIDEWALK_W / 2;
@@ -220,7 +220,7 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
   }
   // solid white edge lines, 0.5 m inside each road edge, broken at junctions (same width everywhere)
   roads.forEach((r, ri) => {
-    if (r.shape === 'circle' || runwayIds.has(r.id)) return;
+    if (r.shape === 'circle' || r.surface === 'dirt' || runwayIds.has(r.id)) return;
     const ns = r.orientation === 'ns';
     const half = (ns ? r.depth : r.width) / 2;
     const off = (ns ? r.width : r.depth) / 2 - 0.5;
@@ -407,6 +407,9 @@ export function buildStreetDressing(city: CityConfig): THREE.Group {
       const cz = z + CELL / 2;
       if ((Math.abs(cx) > groundHalfX || Math.abs(cz) > groundHalfZ) && !city.districts.some((district) =>
         x >= district.minX && x + CELL <= district.maxX && z >= district.minZ && z + CELL <= district.maxZ
+      )) continue;
+      if (city.districts.some((district) => district.naturalGround &&
+        cx >= district.minX && cx <= district.maxX && cz >= district.minZ && cz <= district.maxZ
       )) continue;
       const corners = [[x, z], [x + CELL, z], [x, z + CELL], [x + CELL, z + CELL], [cx, cz]];
       const free = corners.every(([px, pz]) =>

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { sampleHeightfield, type Heightfield } from '../data/terrain';
 import { buildStreetDressing } from './streetDressing';
 import { PALETTE, applyWindowUVs, createDistantSkyline, createNeonSign, createStreetLighting, createWindowMaterial, neonMaterial, eraGrade } from './atmosphere';
-import type { BridgeDef, BuildingDef, CityConfig, HideoutRackState, RampDef, StreetGantryDef } from '../data/types';
+import type { BridgeDef, BuildingDef, CityConfig, HideoutRackState, RampDef, RoadDef, StreetGantryDef } from '../data/types';
 
 export interface BridgeVisualHandle {
   statusBarMat: THREE.MeshStandardMaterial;
@@ -654,13 +655,30 @@ function createCityExitBridgeMesh(br: BridgeDef): { group: THREE.Group; handle: 
   return { group, handle: { statusBarMat, barricadeGroup } };
 }
 
-function addHeightfield(root: THREE.Group, field: NonNullable<CityConfig['terrain']>): void {
+function addHeightfield(root: THREE.Group, field: Heightfield, city: CityConfig): void {
   const positions: number[] = [];
+  const colors: number[] = [];
+  const naturalDistricts = city.districts.filter((district) => district.naturalGround);
+  const stone = new THREE.Color(eraGrade(0x9a9992));
+  const grass = new THREE.Color(eraGrade(0x777b52));
+  const mud = new THREE.Color(eraGrade(0x766953));
+  const landColor = new THREE.Color();
   const indices: number[] = [];
   for (let row = 0; row < field.rows; row++) {
     for (let column = 0; column < field.columns; column++) {
       const cell = row * field.columns + column;
-      positions.push(field.minX + column * field.cellSize, field.heights[cell], field.minZ + row * field.cellSize);
+      const x = field.minX + column * field.cellSize;
+      const y = field.heights[cell];
+      const z = field.minZ + row * field.cellSize;
+      positions.push(x, y, z);
+      const district = naturalDistricts.find((area) => x >= area.minX && x <= area.maxX && z >= area.minZ && z <= area.maxZ);
+      landColor.copy(stone);
+      if (district) {
+        const distanceToEdge = Math.min(x - district.minX, district.maxX - x, z - district.minZ, district.maxZ - z);
+        const blend = Math.min(1, distanceToEdge / 12);
+        landColor.lerp(y < city.waterY + 1.3 ? mud : grass, blend);
+      }
+      colors.push(landColor.r, landColor.g, landColor.b);
       if (row + 1 < field.rows && column + 1 < field.columns) {
         const below = cell + field.columns;
         indices.push(cell, below, cell + 1, cell + 1, below, below + 1);
@@ -671,9 +689,31 @@ function addHeightfield(root: THREE.Group, field: NonNullable<CityConfig['terrai
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const ground = new THREE.Mesh(geometry, flatMat(0x9a9992, 0.94, 0.02));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const groundMat = flatMat(0xffffff, 0.94, 0.02);
+  groundMat.color.set(0xffffff);
+  groundMat.vertexColors = true;
+  const ground = new THREE.Mesh(geometry, groundMat);
   ground.receiveShadow = true;
   root.add(ground);
+}
+
+function createDrapedRoad(road: RoadDef, field: Heightfield, material: THREE.Material): THREE.Mesh {
+  const columns = Math.ceil(road.width);
+  const rows = Math.ceil(road.depth);
+  const geometry = new THREE.PlaneGeometry(road.width, road.depth, columns, rows);
+  geometry.rotateX(-Math.PI / 2);
+  const position = geometry.getAttribute('position');
+  for (let i = 0; i < position.count; i++) {
+    const x = road.x + position.getX(i);
+    const z = road.z + position.getZ(i);
+    position.setY(i, (sampleHeightfield(field, x, z)?.y ?? 0) + 0.045);
+  }
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(road.x, 0, road.z);
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 export function buildCityScene(city: CityConfig): BuiltCityScene {
@@ -684,7 +724,7 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   const fullW = city.worldHalfX * 2 + 40;
 
   if (city.terrain) {
-    addHeightfield(root, city.terrain);
+    addHeightfield(root, city.terrain, city);
   } else {
     const cityDepth = city.canalMinZ - (-city.worldHalfZ - 20);
     const cityGround = new THREE.Mesh(new THREE.BoxGeometry(fullW, 2.4, cityDepth), flatMat(0x9a9992, 0.94, 0.02));
@@ -732,6 +772,10 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
   const lineMat = overlay(flatMat(0xd9be6c, 0.7, 0.05), 1);
   const dirtMat = flatMat(0x8e785c, 0.94);
   for (const road of city.roads) {
+    if (road.surface === 'dirt' && city.terrain) {
+      root.add(createDrapedRoad(road, city.terrain, dirtMat));
+      continue;
+    }
     const geometry = road.shape === 'circle'
       ? new THREE.CylinderGeometry(road.width / 2, road.width / 2, 0.025, 40)
       : new THREE.BoxGeometry(road.width, 0.025, road.depth);
@@ -947,6 +991,21 @@ export function buildCityScene(city: CityConfig): BuiltCityScene {
           root.add(leg);
         }
       }
+    } else if (prop.kind === 'reeds') {
+      const tuft = new THREE.Group();
+      tuft.position.set(prop.x, prop.baseY, prop.z);
+      tuft.rotation.y = prop.yaw;
+      const reedMat = flatMat(prop.color, 0.9);
+      for (let i = 0; i < 5; i++) {
+        const angle = i * Math.PI * 0.4;
+        const stemHeight = prop.height * (0.7 + (i % 3) * 0.15);
+        const stem = new THREE.Mesh(new THREE.ConeGeometry(0.045, stemHeight, 3), reedMat);
+        stem.position.set(Math.cos(angle) * prop.width * 0.23, stemHeight / 2 - 0.04, Math.sin(angle) * prop.depth * 0.23);
+        stem.rotation.z = Math.cos(angle) * -0.17;
+        stem.rotation.x = Math.sin(angle) * 0.17;
+        tuft.add(stem);
+      }
+      root.add(tuft);
     } else if (prop.kind === 'parasol') {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, prop.height, 8), flatMat(0x807869, 0.6));
       pole.position.set(prop.x, prop.baseY + prop.height / 2, prop.z);

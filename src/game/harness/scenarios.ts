@@ -296,6 +296,110 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'old town: the Foundry route connects to the streets and its stunt drop has a drive-out',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const car = h.sim.getLocalVehicle()!;
+      const ramp = (id: string) => city.ramps.find((candidate) => candidate.id === id)!;
+      const entrance = ramp('old_town_garage_ramp');
+      const descent = ramp('old_town_foundry_return');
+      const jump = ramp('old_town_yard_drop');
+      const foundry = city.sites.find(({ id }) => id === 'old_town_foundry')!;
+      const approach = foundry.nodes.garage_approach;
+      const roof = foundry.nodes.roof;
+      const input = { ...createEmptyPlayerInput(), throttle: 0.4 };
+      const colliders = buildSolidColliders(city);
+      const drive = (yaw: number, done: () => boolean) => {
+        car.yaw = yaw;
+        car.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 900 && !done(); i++) stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+        expect(done(), `car stalled at ${JSON.stringify(car.pos)}`);
+      };
+
+      car.pos = { x: approach.x, y: approach.baseY, z: approach.z };
+      drive(approach.yaw, () => car.pos.x <= roof.x);
+      expect(Math.abs(car.pos.y - entrance.topY) < 0.1, 'car should cross onto the foundry roof');
+      const hideout = resolveCityPlacementVec3(city, 'hideout');
+      const roofRoute = gpsRoute(city, car.pos, hideout, []);
+      expect(roofRoute[1]?.id === 'old_town_foundry_exit', 'roof GPS should join the road at the foundry descent');
+      drive(0, () => car.pos.z >= descent.z + descent.length / 2 + 1);
+      expect(car.pos.y < 0.15, 'car should descend onto Foundry Street');
+
+      car.pos = { x: jump.x, y: jump.baseY, z: jump.z + jump.length / 2 + 2 };
+      let airborne = false;
+      drive(Math.PI, () => {
+        airborne ||= !car.grounded;
+        return airborne && car.grounded;
+      });
+      expect(car.pos.y < 0.15 && car.pos.z < jump.z - jump.length / 2, 'short jump should land in the lower yard');
+      const recoveryRoad = city.roadGraph.find(({ id }) => id === 'old_town_recovery')!;
+      drive(Math.PI, () => car.pos.z <= recoveryRoad.z);
+      const gate = city.roadGraph.find(({ id }) => id === 'old_town_yard_gate')!;
+      drive(Math.PI / 2, () => car.pos.x >= gate.x);
+      expect(car.grounded && car.pos.y < 0.15, 'yard lane should reach Casting Street');
+
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: approach.x, y: approach.baseY, z: approach.z };
+      const walk = (yaw: number, done: () => boolean) => {
+        foot.yaw = yaw;
+        foot.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 1500 && !done(); i++) {
+          stepAgentOnFoot(foot, { ...input, throttle: 1 }, city, colliders, 1 / 60);
+        }
+        expect(done(), `pedestrian stalled at ${JSON.stringify(foot.pos)}`);
+      };
+      walk(approach.yaw, () => foot.pos.x <= roof.x);
+      expect(Math.abs(foot.pos.y - roof.baseY) < 0.1, 'pedestrians should reach the foundry roof');
+      walk(0, () => foot.pos.z >= descent.z + descent.length / 2 + 1);
+      expect(foot.pos.y < 0.15, 'pedestrians should reach Foundry Street');
+    },
+  },
+  {
+    name: 'south marsh: drive the dirt track from highway to highway',
+    city: createNorthExchange,
+    run: (h) => {
+      const { city } = h.sim;
+      const path = city.roadGraph.filter((node) => node.id.startsWith('marsh_'));
+      const roads = city.roads.filter((road) => road.id.startsWith('marsh_track_'));
+      expect(path.length === roads.length + 1 && roads.every((road) => road.surface === 'dirt'), 'each track leg should have a dirt road');
+      const first = path[0];
+      const last = path.at(-1)!;
+      const highway = city.roads.find((road) => road.id === 'county_highway_extension')!;
+      expect(isInsideRoad(highway, first.x, first.z) && isInsideRoad(highway, last.x, last.z), 'both ends should connect to the highway');
+
+      const car = h.sim.getLocalVehicle()!;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 0.35 };
+      car.pos = { x: first.x, y: 0, z: first.z };
+      for (let index = 1; index < path.length; index++) {
+        const start = path[index - 1];
+        const end = path[index];
+        expect(start.neighbors.includes(end.id) && end.neighbors.includes(start.id), 'track links should work in both directions');
+        const length = Math.hypot(end.x - start.x, end.z - start.z);
+        for (let sample = 0; sample <= Math.ceil(length); sample++) {
+          const t = sample / Math.ceil(length);
+          const x = start.x + (end.x - start.x) * t;
+          const z = start.z + (end.z - start.z) * t;
+          expect(!querySupportSurface(city, x, z, 0).isWater, `track dips underwater between ${start.id} and ${end.id}`);
+          expect(roads.some((road) => isInsideRoad(road, x, z)) || isInsideRoad(highway, x, z), 'the route should stay on the authored road');
+        }
+
+        const dx = (end.x - start.x) / length;
+        const dz = (end.z - start.z) / length;
+        const reached = () => (end.x - car.pos.x) * dx + (end.z - car.pos.z) * dz < 0.12;
+        car.yaw = Math.atan2(dx, dz);
+        car.vel = { x: 0, y: 0, z: 0 };
+        for (let tick = 0; tick < 1800 && !reached(); tick++) {
+          stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+        }
+        expect(reached() && Math.hypot(car.pos.x - end.x, car.pos.z - end.z) < 2, `car missed ${end.id} at ${JSON.stringify(car.pos)}`);
+      }
+      expect(isInsideRoad(highway, car.pos.x, car.pos.z), 'the car should finish back on pavement');
+    },
+  },
+  {
     name: 'expanded harbor: the lighthouse causeway stays dry and shore recovery stays on that island',
     city: createNorthExchange,
     run: (h) => {

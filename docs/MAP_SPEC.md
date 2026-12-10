@@ -19,7 +19,11 @@ Take Exchange Link west to Alder Point. Turn north onto Alder Court to reach the
 
 For Tideline Boardwalk, follow Waterfront Boulevard west past Neon Pier. The parking ramp leads across the service bridge to the motor hotel roof. The back-lane ramp descends to the service lane, and the shorter stunt drop leads into the recovery yard.
 
+For Old Town, follow North Ring Street west and turn south onto Casting Street. The Foundry Garage ramp runs west across the walkover to the foundry roof. The southern ramp returns to Foundry Street. The separate north drop lands in the lower yard. Follow Yard Lane east to get back to Casting Street.
+
 The expanded preview spans 1.6 ? 1.2 km including sea. For Lighthouse Island, take East Coast Road from the east side of North Exchange and follow the causeway. From Waterfront Boulevard, continue east into the container yard for the crane catwalk and buyer berth. The public airstrip is off the Outskirts Highway. Its hangars and the three island hideout areas are shells. Aircraft access and ownership are future work.
+
+The South Marsh dirt track starts at two signed turnoffs on County Airstrip Road, east of the Outskirts. The western entrance runs south around the pools and rises toward the eastern turnoff near the public airstrip. Both ends return to the highway. The GPS shows the dirt legs in tan.
 
 ## World layout
 
