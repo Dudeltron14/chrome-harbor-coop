@@ -174,6 +174,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   // 5. Keyboard + Mouse-Look Input Tracking
   const keys = new Set<string>();
   const edgePress = new Set<string>();
+  const drivingKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
   let mouseLookX = 0;
   let mouseLookY = 0;
   let fireRequested = false;
@@ -198,6 +199,9 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       if (code === 'Escape') {
         e.preventDefault();
         gps.toggleOverlay(false);
+      } else if (sim.getLocalVehicle() && drivingKeys.has(code)) {
+        e.preventDefault();
+        keys.add(code);
       }
       return;
     }
@@ -268,20 +272,18 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   const readInput = (): PlayerInput => {
     const inp = createEmptyPlayerInput();
     const modalBlocks = hud.phoneOpen || hud.hideoutOpen || gps.open;
-    if (!modalBlocks) {
+    const drivingWithMap = gps.open && sim.getLocalVehicle() !== null;
+    if (!modalBlocks || drivingWithMap) {
       if (keys.has('KeyW') || keys.has('ArrowUp')) inp.throttle += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) inp.throttle -= 1;
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) {
-        inp.steer -= 1;
-        inp.strafe -= 1;
-      }
-      if (keys.has('KeyD') || keys.has('ArrowRight')) {
-        inp.steer += 1;
-        inp.strafe += 1;
-      }
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) inp.steer -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) inp.steer += 1;
+      inp.handbrake = keys.has('Space');
+    }
+    if (!modalBlocks) {
+      inp.strafe = inp.steer;
       inp.lookDeltaX = mouseLookX;
       inp.lookDeltaY = mouseLookY;
-      inp.handbrake = keys.has('Space');
       inp.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
       inp.sprint = inp.boost;
       inp.shiftUp = edgePress.has('KeyQ');
