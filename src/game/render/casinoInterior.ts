@@ -352,7 +352,7 @@ export function dressCasino(group: THREE.Group): void {
   // and bolts on show; a heavy square frame round the opening
   const hinge = new THREE.Group();
   hinge.position.set(-13.45, 1.45, 1.3);
-  hinge.rotation.y = -0.8;
+  hinge.rotation.y = -1.2;
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.45, 32), steel);
   disc.rotation.x = Math.PI / 2;
   disc.position.set(1.3, 0, 0.25);
