@@ -70,8 +70,8 @@ const props: PropDef[] = [
   solid('up_sec_s', 'partition', 15.075, 1, 5.45, 0.3, TO_ROOF, WALL, UPPER),
   // the truck bay: an armoured truck at the bay, cash cages and pallets (cover)
   solid('bay_truck', 'crate', 3, -2, 2.6, 6.5, 2.9, TRUCK),
-  solid('bay_cage_a', 'partition', 8.5, 5, 1.2, 3, 2.2, 0x8a9394),
-  solid('bay_cage_b', 'partition', -4.5, 7.5, 3, 1.2, 2.2, 0x8a9394),
+  solid('bay_cage_a', 'railing', 8.5, 5, 1.2, 3, 2.2, 0x8a9394),
+  solid('bay_cage_b', 'railing', -4.5, 7.5, 3, 1.2, 2.2, 0x8a9394),
   solid('bay_pallets', 'crate', 5, 8.5, 1.6, 1.2, 1.1, 0x9a7a52),
   solid('bay_bench', 'table', -1, 1.5, 2, 0.8, 0.9, 0x5a5f62),
   // the lobby: a bench and a planter (cover); behind the counter, the dispatcher's desk
@@ -82,7 +82,7 @@ const props: PropDef[] = [
   solid('count_bench', 'counter', -12.5, -10.8, 5, 0.9, 1, 0x7d8a8c),
   solid('count_table', 'table', -15.5, -6.5, 1, 3, 0.9, 0x5a5f62),
   solid('count_cart', 'crate', -9.5, -7, 0.9, 1.2, 1.1, 0x7d8a8c),
-  ...[-16, -9.6].map((lx) => solid(`vault_rack_${lx}`, 'partition', lx, 7, 1, 5, 2.4, 0x8a9394)),
+  ...[-16, -9.6].map((lx) => solid(`vault_rack_${lx}`, 'railing', lx, 7, 1, 5, 2.4, 0x8a9394)),
   solid('vault_cart', 'crate', -12.8, 10.3, 1.4, 0.9, 1, 0x7d8a8c),
   // upstairs: the security console and desk, the supervisor's desk, the crew floor's lockers and table
   solid('sec_console', 'counter', 16.6, -8, 1.2, 4, 0.9, 0x4b5153, UPPER),
