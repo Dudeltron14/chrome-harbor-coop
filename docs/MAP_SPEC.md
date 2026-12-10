@@ -9,6 +9,12 @@ Proposed for [issue #40](https://github.com/Dudeltron14/harbor-heat-86/issues/40
 - Make spatial verification fail on unresolved references, blocked entries or unreachable approaches. Describe each approach by travel mode, connected surfaces and elevations. Give validation and GPS an explicit unreachable result and preserve the current AI fallback. Make the location check fail on hard-coded world locations in simulation, modes and the harness while permitting physics vectors, local offsets and synthetic fixtures.
 - Before the new-map cutover, verify that saves still resolve owned fronts by stable ID and that active raids resolve to their Site on the new map. Supply an explicit migration wherever a saved ID or coordinate needs to change.
 
+## North Exchange preview
+
+Run `npm run dev` and open `/?district=north-exchange` to start at Exchange Garage in a separate local career. Take the ramp up, follow the marked connector to Harbor Lookout, then descend to Exchange Cross Street. A short attempt at the marked stunt ramp lands in the lower lane, which leads back to the north street.
+
+The preview adds the first North Exchange blocks and uses an authored heightfield. The regular URL stays on the current city. The wider preview and cutover work are tracked in #40 and #88.
+
 ## World layout
 
 Target roughly 1 × 0.75 km of land within a roughly 1.6 × 1.2 km world including sea. Share one terrain heightfield across rendering, physics and spatial validation. Keep downtown, boardwalk and docks flat and shape the residential hills, marsh channels and coastal cliffs.
