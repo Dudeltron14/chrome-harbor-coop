@@ -608,6 +608,49 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'impound (#82): a car in the impound lot is still there after a reload, until you pay the fee',
+    run: (h) => {
+      const g = globalThis as { localStorage?: unknown };
+      const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const store = new Map<string, string>();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
+      });
+      try {
+        const sim = h.sim;
+        const sedanId = sim.getLocalVehicle()!.id;
+        const sedan = () => sim.vehicles.find((v) => v.id === sedanId)!;
+        const lot = resolveCityPlacementVec3(sim.city, 'impound_lot');
+        const inLot = () => Math.hypot(sedan().pos.x - lot.x, sedan().pos.z - lot.z) < 24;
+        sim.career.heat = 1;
+        (sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(sim.getLocalAgent());
+        expect(sedan().impounded && sim.career.impoundedVehicleIds.includes(sedanId), 'busted in the sedan: it should be impounded and saved as impounded');
+
+        sim.resetWorld(); // reload from the save
+        expect(sedan().impounded && inLot(), `after a reload the sedan should still be in the lot, at ${sedan().pos.x.toFixed(1)},${sedan().pos.z.toFixed(1)}`);
+        expect(!sim.getLocalAgent().vehicleId && sedan().driverId === null, 'you should start on foot, not inside the impounded car');
+
+        // pay at the desk, reload: it stays released
+        const desk = resolveCityPlacementVec3(sim.city, 'impound_counter');
+        sim.career.bankCash = IMPOUND_FEE;
+        h.cheatTeleport(desk.x, desk.z);
+        h.press('interact');
+        expect(!sedan().impounded && sim.career.impoundedVehicleIds.length === 0, `paying the fee should clear the saved impound: ${JSON.stringify(sim.career.impoundedVehicleIds)}`);
+        sim.resetWorld();
+        expect(!sedan().impounded && sim.getLocalVehicle()?.id === sedanId, 'after paying and reloading, the sedan is yours again at the hideout');
+
+        // an old save without the field loads with nothing impounded
+        store.set([...store.keys()][0], JSON.stringify({ cleanCash: 100 }));
+        sim.resetWorld();
+        expect(Array.isArray(sim.career.impoundedVehicleIds) && sim.career.impoundedVehicleIds.length === 0 && !sedan().impounded, 'an old save should load with no impounded cars');
+      } finally {
+        if (real) Object.defineProperty(globalThis, 'localStorage', real);
+        else delete g.localStorage;
+      }
+    },
+  },
+  {
     name: 'cash: an old save loads with its cash on you and an empty Bank and stash',
     run: () => {
       const g = globalThis as { localStorage?: unknown };
