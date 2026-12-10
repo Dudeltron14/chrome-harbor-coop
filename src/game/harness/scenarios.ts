@@ -10,7 +10,7 @@ import { CITY_CONFIG } from '../data/cityConfig';
 import { GameSimulation } from '../sim/simulation';
 import { validateCitySpatialInvariants } from '../sim/spatialValidator';
 import { ITEM_TEMPLATES, RACK_CATALOG } from '../data/itemConfig';
-import { gpsCurbPoint, gpsPlaces, gpsRoute, pickGpsPin } from '../render/gpsMinimap';
+import { gpsCurbPoint, gpsPlaces, gpsRoute, gpsZoomCenter, pickGpsPin } from '../render/gpsMinimap';
 import { resolveCityPlacementVec3 } from '../data/sites';
 import { findNearestRoadNode } from '../sim/pathfinding';
 import * as THREE from 'three';
@@ -51,6 +51,28 @@ interface Scenario {
 }
 
 const scenarios: Scenario[] = [
+  {
+    name: 'gps: zoom anchors to the cursor and pins visible road between intersections',
+    run: (h) => {
+      const center = { x: 0, z: 0 };
+      const offset = { x: 240, z: -135 }; // synthetic fixture: pixel offset from the map center
+      const first = gpsZoomCenter(center, offset, 0.5, 1);
+      expect(first.x === 240 && first.z === -135, 'first zoom should stay under the cursor');
+      const panned = { x: first.x + 73, z: first.z - 52 };
+      const zoomedIn = gpsZoomCenter(panned, offset, 1, 2);
+      const zoomedOut = gpsZoomCenter(zoomedIn, offset, 2, 1);
+      expect(zoomedOut.x === panned.x && zoomedOut.z === panned.z, 'zooming back out should preserve the panned view');
+
+      const city = h.sim.city;
+      const road = city.roads.find(({ id }) => id === 'road_north_ring')!;
+      const x = road.x - road.width / 4;
+      const places = gpsPlaces(city);
+      const nearest = findNearestRoadNode(city, { x, y: 0, z: road.z });
+      expect(Math.hypot(nearest.x - x, nearest.z - road.z) > 8, 'fixture should be outside the node snap radius');
+      const pin = pickGpsPin(city, places, x, road.z, 4, 8);
+      expect(pin?.x === x && pin.z === road.z, 'visible pavement between intersections should accept a pin');
+    },
+  },
   {
     name: 'gps: the route follows the roads to the pin and detours around a barricaded bridge',
     run: (h) => {
