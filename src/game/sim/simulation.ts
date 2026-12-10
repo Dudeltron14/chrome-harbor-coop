@@ -169,7 +169,7 @@ export class GameSimulation {
   private replaceContractUntil = 0;
   private freightJobIdx = 0;
 
-  constructor(roomId = 'harbor-heat-01', wsUrl?: string, city = CITY_CONFIG) {
+  constructor(roomId = 'harbor-heat-01', wsUrl?: string, city = CITY_CONFIG, private readonly careerProfile?: string) {
     this.city = city;
     this.staticColliders = buildSolidColliders(this.city);
     this.shotColliders = [...this.staticColliders, ...buildShotFloorBoxes(this.city)];
@@ -186,7 +186,7 @@ export class GameSimulation {
       wsUrl
     );
 
-    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
+    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex, this.careerProfile);
     this.resetWorld();
   }
 
@@ -226,7 +226,7 @@ export class GameSimulation {
     this.sandbox.reset();
     this.triggeredSecrets.clear();
     this.activeHeist = null;
-    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex);
+    this.career = loadCareerFromStorage(this.roomSync.assignedBayIndex, this.careerProfile);
     this.spawnWorldEntities();
   }
 
@@ -538,7 +538,19 @@ export class GameSimulation {
   private runHideoutRaid(): void {
     this.career.hideoutRaidAtSec = null;
     const home = resolveCityPlacementVec3(this.city, 'hideout');
-    const near = (p: { x: number; z: number }) => Math.hypot(p.x - home.x, p.z - home.z) <= HIDEOUT_RAID_RADIUS;
+    const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+    const bays = this.city.garageBays;
+    const homeBay = bays.reduce<(typeof bays)[number] | undefined>(
+      (closest, bay) => !closest || distance(home, bay) < distance(home, closest) ? bay : closest,
+      undefined,
+    );
+    const inRaidArea = (pos: { x: number; z: number }) => {
+      if (distance(pos, home) > HIDEOUT_RAID_RADIUS) return false;
+      if (!homeBay) return true;
+      // The radius can overlap the next bay. Leave shared boundaries out of the raid.
+      const distanceToHomeBay = distance(pos, homeBay);
+      return !bays.some((bay) => bay !== homeBay && distance(pos, bay) <= distanceToHomeBay);
+    };
     const local = this.getLocalAgent();
     const took: ItemKind[] = [];
     const seize = (item: ItemEntity | undefined) => {
@@ -549,9 +561,9 @@ export class GameSimulation {
       took.push(item.kind);
       return true;
     };
-    for (const item of this.items) if (!item.holderId && !item.inVehicleTrunkId && near(item.pos)) seize(item);
+    for (const item of this.items) if (!item.holderId && !item.inVehicleTrunkId && inRaidArea(item.pos)) seize(item);
     for (const v of this.vehicles) {
-      if (v.ownerId !== local.id || v.driverId || !near(v.pos)) continue;
+      if (v.ownerId !== local.id || v.driverId || !inRaidArea(v.pos)) continue;
       v.trunkSlots = v.trunkSlots.filter((id) => !seize(this.items.find((i) => i.id === id)));
     }
     const cash = stashInTheOpen(this.career);
@@ -712,7 +724,15 @@ export class GameSimulation {
     // Local player spawned inside their sedan at assigned Outskirts Garage Bay
     const playerCar = this.vehicles[0];
     const bay = this.city.garageBays[(this.career.bayIndex - 1) % this.city.garageBays.length];
-    if (bay) {
+    const startId = this.city.initialDrivePlacementId;
+    const placement = startId && this.city.placements[startId];
+    const start = placement ? findPlacement(this.city.sites, placement)?.node : undefined;
+    if (start) {
+      playerCar.pos = { x: start.x, y: start.baseY, z: start.z };
+      playerCar.yaw = start.yaw;
+      playerCar.lastSafePos = { ...playerCar.pos };
+      playerCar.lastSafeYaw = start.yaw;
+    } else if (bay) {
       playerCar.pos = { x: bay.x, y: 0, z: bay.z };
       playerCar.yaw = bay.yaw;
       playerCar.lastSafePos = { ...playerCar.pos };

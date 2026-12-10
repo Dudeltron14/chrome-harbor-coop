@@ -1,3 +1,4 @@
+import { createNorthExchange } from './data/northExchange';
 import * as THREE from 'three';
 import type { DebugAngleId, DebugTargetId, PlayerInput } from './data/types';
 import { CameraRig } from './render/cameraRig';
@@ -80,12 +81,13 @@ export interface FrameStat {
 
 export function mountHarborHeatGame(container: HTMLElement): () => void {
   const params = new URLSearchParams(window.location.search);
-  const roomId = params.get('room') || 'harbor-heat-01';
-  const wsUrl = params.get('ws') || undefined;
+  const preview = params.get('district') === 'north-exchange';
+  const roomId = preview ? 'harbor-heat-north-exchange' : params.get('room') || 'harbor-heat-01';
+  const wsUrl = preview ? undefined : params.get('ws') || undefined;
   const showDebug = params.get('debug') === '1';
 
   // 1. Initialize Simulation
-  const sim = new GameSimulation(roomId, wsUrl);
+  const sim = new GameSimulation(roomId, wsUrl, preview ? createNorthExchange() : undefined, preview ? 'north-exchange' : undefined);
 
   // 2. Three.js WebGL Renderer with warm golden-hour harbor atmosphere
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -174,6 +176,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   // 5. Keyboard + Mouse-Look Input Tracking
   const keys = new Set<string>();
   const edgePress = new Set<string>();
+  const drivingKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
   let mouseLookX = 0;
   let mouseLookY = 0;
   let fireRequested = false;
@@ -183,11 +186,24 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
 
   const onKeyDown = (e: KeyboardEvent) => {
     const code = e.code;
-    // The full-city map is modal: only [M] / [Esc] reach the game until it closes
+    if (code === 'KeyM') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (!gps.open) {
+        document.exitPointerLock?.();
+        hud.togglePhone(false);
+        hud.toggleHideout(false);
+      }
+      gps.toggleOverlay();
+      return;
+    }
     if (gps.open) {
-      if ((code === 'KeyM' || code === 'Escape') && !e.repeat) {
+      if (code === 'Escape') {
         e.preventDefault();
         gps.toggleOverlay(false);
+      } else if (sim.getLocalVehicle() && drivingKeys.has(code)) {
+        e.preventDefault();
+        keys.add(code);
       }
       return;
     }
@@ -198,18 +214,6 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       if (code === 'KeyV') hud.toggleDebugBar();
       if (code === 'KeyP') hud.togglePhone();
       if (code === 'KeyU') hud.toggleHideout();
-      if (code === 'KeyM') {
-        // Driving at speed, holding [M] only widens the corner map so steering is never taken away;
-        // otherwise [M] opens the full-city map.
-        if (sim.getLocalVehicle() && Math.abs(sim.getLocalVehicle()!.speed) > 4) {
-          gps.wide = true;
-        } else {
-          document.exitPointerLock?.();
-          hud.togglePhone(false);
-          hud.toggleHideout(false);
-          gps.toggleOverlay(true);
-        }
-      }
       if (code === 'Escape') {
         hud.togglePhone(false);
         hud.toggleHideout(false);
@@ -218,7 +222,6 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     keys.add(code);
   };
   const onKeyUp = (e: KeyboardEvent) => {
-    if (e.code === 'KeyM') gps.wide = false;
     keys.delete(e.code);
   };
   const onMouseMove = (e: MouseEvent) => {
@@ -271,20 +274,18 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
   const readInput = (): PlayerInput => {
     const inp = createEmptyPlayerInput();
     const modalBlocks = hud.phoneOpen || hud.hideoutOpen || gps.open;
-    if (!modalBlocks) {
+    const drivingWithMap = gps.open && sim.getLocalVehicle() !== null;
+    if (!modalBlocks || drivingWithMap) {
       if (keys.has('KeyW') || keys.has('ArrowUp')) inp.throttle += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) inp.throttle -= 1;
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) {
-        inp.steer -= 1;
-        inp.strafe -= 1;
-      }
-      if (keys.has('KeyD') || keys.has('ArrowRight')) {
-        inp.steer += 1;
-        inp.strafe += 1;
-      }
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) inp.steer -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) inp.steer += 1;
+      inp.handbrake = keys.has('Space');
+    }
+    if (!modalBlocks) {
+      inp.strafe = inp.steer;
       inp.lookDeltaX = mouseLookX;
       inp.lookDeltaY = mouseLookY;
-      inp.handbrake = keys.has('Space');
       inp.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
       inp.sprint = inp.boost;
       inp.shiftUp = edgePress.has('KeyQ');
