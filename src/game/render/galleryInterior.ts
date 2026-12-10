@@ -188,10 +188,10 @@ export function dressArtGallery(group: THREE.Group): void {
   light(0xffe6b0, 5, 9, -21, 10, -7.3);
   // the roof walk hangs off the west wall: a ledger bolted to the wall, knee braces under it, a south railing,
   // and a steel door frame through the parapet gap where it meets the roof
-  box(steel, 0.22, 0.32, 2.8, -17.11, 7.5, -7.3);
-  for (const z of [-8.3, -6.3]) {
-    box(steel, 0.08, 0.5, 0.3, -17.06, 6.0, z);
-    const brace = box(steel, 2.7, 0.14, 0.14, -18.15, 6.85, z);
+  box(steel, 0.26, 0.4, 2.8, -17.13, 7.45, -7.3);
+  for (const z of [-8.3, -7.3, -6.3]) {
+    box(steel, 0.1, 0.6, 0.36, -17.07, 6.0, z);
+    const brace = box(steel, 2.7, 0.22, 0.2, -18.15, 6.85, z);
     brace.rotation.z = -0.65;
   }
   for (let x = -21.6; x <= -17.4; x += 1.4) box(steel, 0.08, 1.1, 0.08, x, 8.55, -6.08);
@@ -211,21 +211,25 @@ export function dressArtGallery(group: THREE.Group): void {
   box(steel, 0.4, 0.25, 0.5, 17.35, 4.6, -3);
   light(0xfff2d6, 7, 14, 19, 4.3, -1);
   // the painted van bay: a yellow box with hatching, LOADING stencilled inside its north line
-  const paintMat = std(0xe0b429, 0.7);
+  // reflective road paint: it picks up a faint glow at night so the bay still reads under the yard light
+  const paintMat = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xe0b429), emissive: 0xe0b429, roughness: 0.7 }), 'emissiveIntensity', 0, 0.35);
   for (const [w, d, x, z] of [[6.4, 0.18, 25, -3.1], [6.4, 0.18, 25, 3.1], [0.18, 6.4, 21.9, 0], [0.18, 6.4, 28.1, 0]] as const) box(paintMat, w, 0.012, d, x, 0.065, z);
   for (let i = -2; i <= 2; i++) {
     const hatch = box(paintMat, 0.14, 0.012, 2.4, 25 + i * 1.1, 0.064, 0);
     hatch.rotation.y = 0.6;
   }
   const stencil = canvasFace((ctx) => {
-    ctx.fillStyle = '#2a2a2a';
-    ctx.fillRect(0, 0, 512, ctx.canvas.height);
     ctx.fillStyle = '#e0b429';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 96px Arial';
-    ctx.fillText('LOADING', 256, ctx.canvas.height * 0.7, 490);
-  }, 3.6, 0.9, 25, 0.075, -2.15, 0);
-  if (stencil) stencil.rotation.set(-Math.PI / 2, 0, Math.PI); // reads for a van pulling in from the parkway
+    ctx.font = 'bold 118px Arial';
+    ctx.fillText('LOADING', 256, ctx.canvas.height * 0.8, 496);
+  }, 3.8, 1.0, 25, 0.075, -1.65, 0);
+  if (stencil) {
+    stencil.rotation.set(-Math.PI / 2, 0, Math.PI); // reads for a van pulling in from the parkway
+    // lit like the rest of the paint, with no plate: only the letters show on the asphalt
+    const { map } = stencil.material as THREE.MeshBasicMaterial;
+    stencil.material = glowsAtNight(new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, transparent: true, roughness: 0.7, depthWrite: false }), 'emissiveIntensity', 0, 0.35);
+  }
   for (const z of [-3.6, 3.6]) box(std(0xe2b51a, 0.6, 0.2), 0.22, 0.9, 0.22, 28.6, 0.45, z);
   const asphalt = std(0x3c3c40, 0.92);
   box(asphalt, 22, 0.03, 18, 28, 0.03, -1);
@@ -383,11 +387,12 @@ export function dressArtGallery(group: THREE.Group): void {
     [new THREE.IcosahedronGeometry(0.18, 0), -0.36, 1.6, 0.1, 0.8, 1.6, 0.8],
   ] as const) {
     const fold = new THREE.Mesh(geo, sheet);
-    fold.position.set(5.95 + x, y, 2.6 + z);
-    fold.scale.set(sx, sy, sz);
+    fold.position.set(5.8 + x * 0.85, y * 0.85, 1.6 + z * 0.85);
+    fold.scale.set(sx * 0.85, sy * 0.85, sz * 0.85);
     fold.rotation.y = 0.4;
     group.add(fold);
   }
+  for (const z of [-0.5, 2.3]) painting(5.3, 2.35, z, 1.3, 0.9, 'e');
   // the prize: a small old master in a lit glass case at the end of the racks
   box(brass, 1.04, 0.05, 0.84, 8, 0.97, 7.0);
   painting(8, 1.45, 7.0, 0.62, 0.5, 'n');
@@ -525,20 +530,29 @@ export function dressArtGallery(group: THREE.Group): void {
     for (const d of [-0.85, 0.85]) box(steel, 0.06, 0.08, 3.4, x + d, 8.44, 1.5);
   }
   const curb = std(0xe0b429, 0.6);
-  for (const x of [12.9, 15.6]) box(curb, 0.18, 0.9, 2.7, x, 8.45, -5.25);
-  box(curb, 2.9, 0.9, 0.18, 14.25, 8.45, -6.6);
-  box(curb, 2.9, 0.3, 0.18, 14.25, 8.15, -3.9);
-  for (let i = 0; i < 6; i++) {
-    const band = box(hazard[1], 0.2, 0.92, 0.04, 13.1 + i * 0.46, 8.45, -6.49);
-    band.rotation.z = 0.5;
+  // a raised hatch box: a yellow curb with black chevrons, two yellow leaves folded open either side, ladder rails
+  // rising out of the dark shaft, and a beacon on a short mast
+  for (const x of [12.9, 15.6]) box(curb, 0.18, 0.6, 2.7, x, 8.3, -5.25);
+  for (const z of [-6.6, -3.9]) box(curb, 2.9, 0.6, 0.18, 14.25, 8.3, z);
+  for (let i = 0; i < 6; i++) for (const z of [-6.7, -3.8]) {
+    const band = box(hazard[1], 0.16, 0.62, 0.03, 13.1 + i * 0.46, 8.3, z);
+    band.rotation.z = 0.6;
   }
-  const lid = box(curb, 2.5, 2.4, 0.1, 14.25, 10.05, -6.82);
-  lid.rotation.x = -0.18;
-  for (const x of [13.6, 14.9]) box(curb, 0.06, 1.2, 0.06, x, 8.9, -6.45);
-  box(steel, 0.08, 2.6, 0.08, 15.75, 9.2, -6.75);
-  box(beacon, 0.3, 0.3, 0.3, 15.75, 10.6, -6.75);
-  light(0xff4030, 3, 6, 15.75, 10.6, -6.4);
-  placard('ROOF HATCH', 'SECURITY BELOW', 2.2, 14.25, 9.85, -6.62, 0);
+  box(std(0x111314, 0.9), 2.5, 0.02, 2.5, 14.25, 8.05, -5.25);
+  for (const side of [-1, 1]) {
+    // each leaf rests on its stay, folded back past upright to lie low, so it stays below the street's view
+    const leaf = box(curb, 1.3, 0.08, 2.6, 14.25 + side * 1.91, 8.93, -5.25);
+    leaf.rotation.z = side * 0.52;
+    const edge = box(steel, 1.3, 0.1, 0.12, 14.25 + side * 1.91, 8.93, -6.5);
+    edge.rotation.z = side * 0.52;
+    box(steel, 0.05, 0.45, 0.05, 14.25 + side * 2.3, 8.82, -4.2);
+  }
+  for (const x of [13.6, 14.9]) box(curb, 0.06, 1.1, 0.06, x, 8.85, -6.45);
+  box(curb, 1.36, 0.06, 0.06, 14.25, 9.4, -6.45);
+  box(steel, 0.08, 2.2, 0.08, 15.75, 9.1, -6.75);
+  box(beacon, 0.34, 0.34, 0.34, 15.75, 10.3, -6.75);
+  light(0xff4030, 3, 6, 15.75, 10.3, -6.4);
+  placard('ROOF HATCH', 'SECURITY BELOW', 2.4, 14.25, 8.3, -3.73, 0);
   const unit = std(0xc4c9c6, 0.55, 0.25);
   const grille = std(0x3a3f42, 0.7);
   const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 16), std(0x8fa3a3, 0.7, 0.3));
