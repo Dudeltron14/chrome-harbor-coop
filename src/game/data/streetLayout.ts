@@ -74,9 +74,10 @@ export interface StreetLayout {
 
 const cache = new WeakMap<CityConfig, StreetLayout>();
 
-/** The street layout for a city, computed once per city config. */
 /** Keep-clear radius around a validated Site route: the largest solid prop's half-diagonal (~1.1 m) plus 0.3 m */
 const ROUTE_CLEAR = 1.5;
+
+/** The street layout for a city, computed once per city config. */
 
 export function streetLayout(city: CityConfig): StreetLayout {
   let layout = cache.get(city);
@@ -127,6 +128,8 @@ function buildLayout(city: CityConfig): StreetLayout {
   };
 
   /* ---------------- street lamps: every 26 m along both kerbs ---------------- */
+  // the axis each lamp's kerb runs along, so a lamp that has to move off a doorway slides along its own kerb
+  const kerbAxis = new Map<PropInstance, 'x' | 'z'>();
   const inAnyRoad = (x: number, z: number, skip: number) =>
     roads.some((r, i) => i !== skip && Math.abs(x - r.x) < r.width / 2 + 0.2 && Math.abs(z - r.z) < r.depth / 2 + 0.2);
   roads.forEach((r, ri) => {
@@ -135,14 +138,20 @@ function buildLayout(city: CityConfig): StreetLayout {
       for (let z = r.z - r.depth / 2 + 8; z < r.z + r.depth / 2 - 4; z += step) {
         for (const side of [-1, 1]) {
           const x = r.x + side * (r.width / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) put('street_lamp', x, 0, z + (side > 0 ? step / 2 : 0), 0);
+          if (!inAnyRoad(x, z, ri)) {
+            put('street_lamp', x, 0, z + (side > 0 ? step / 2 : 0), 0);
+            kerbAxis.set(props[props.length - 1], 'z');
+          }
         }
       }
     } else {
       for (let x = r.x - r.width / 2 + 8; x < r.x + r.width / 2 - 4; x += step) {
         for (const side of [-1, 1]) {
           const z = r.z + side * (r.depth / 2 + 0.7);
-          if (!inAnyRoad(x, z, ri)) put('street_lamp', x + (side > 0 ? step / 2 : 0), 0, z, 0);
+          if (!inAnyRoad(x, z, ri)) {
+            put('street_lamp', x + (side > 0 ? step / 2 : 0), 0, z, 0);
+            kerbAxis.set(props[props.length - 1], 'x');
+          }
         }
       }
     }
@@ -240,10 +249,11 @@ function buildLayout(city: CityConfig): StreetLayout {
   for (let i = props.length - 1; i >= 0; i--) {
     const lamp = props[i];
     if (lamp.asset !== 'street_lamp' || !inKeepOut(lamp.x, lamp.z)) continue;
-    // slide along the kerb: try both axes at each distance; a spot in a road or a building is off the kerb
+    // slide along the kerb only (never across it, onto the sidewalk or into a lot), both ways at each distance
+    const along = kerbAxis.get(lamp) === 'x';
     let moved = false;
     for (let d = 1; d <= 10 && !moved; d++) {
-      for (const [dx, dz] of [[d, 0], [-d, 0], [0, d], [0, -d]]) {
+      for (const [dx, dz] of along ? [[d, 0], [-d, 0]] : [[0, d], [0, -d]]) {
         const x = lamp.x + dx;
         const z = lamp.z + dz;
         const inBuilding = buildingRects.some((r) => x > r.x0 - 0.5 && x < r.x1 + 0.5 && z > r.z0 - 0.5 && z < r.z1 + 0.5);

@@ -1,4 +1,4 @@
-import { PropField } from './propCollision';
+import { PropField, VEHICLE_KG } from './propCollision';
 import { findPlacement, resolveCityPlacementVec3 } from '../data/sites';
 import { CITY_CONFIG } from '../data/cityConfig';
 import { LITTER_PLACEMENTS } from '../data/placements';
@@ -878,7 +878,7 @@ export class GameSimulation {
     this.props.respawn(this.elapsedSec, [...this.vehicles, ...this.agents.filter((a) => !a.vehicleId)]);
     const carBodies = this.vehicles.map((v) => {
       const spec = VEHICLE_ARCHETYPES[v.archetype];
-      return { pos: v.pos, vel: v.vel, yaw: v.yaw, width: spec.width, length: spec.length, height: spec.height };
+      return { pos: v.pos, vel: v.vel, yaw: v.yaw, width: spec.width, length: spec.length, height: spec.height, mass: spec.mass * VEHICLE_KG };
     });
     this.props.knockByVehicles(carBodies, this.elapsedSec, dt);
     // vehicles meet props through their footprint (blockVehicles below); people on foot hit every standing prop
@@ -1007,6 +1007,7 @@ export class GameSimulation {
     }
 
     this.props.blockVehicles(this.vehicles.map((v, i) => ({ ...carBodies[i], yaw: v.yaw, pos: v.pos, vel: v.vel })));
+    this.props.stepDebris(this.city, activeColliders, dt);
 
     // 3. Vehicle-to-vehicle collisions (ram damage, item spill, freight integrity)
     const carHits = resolveVehicleToVehicleCollisions(this.vehicles);
