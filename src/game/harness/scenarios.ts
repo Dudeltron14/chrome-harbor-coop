@@ -11,7 +11,7 @@ import { createCameraCollisionWorld, sightBlockedByCity } from '../render/camera
 import { buildShotFloorBoxes, castRay } from '../sim/ballistics';
 import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
-import { CITY_CONFIG } from '../data/cityConfig';
+import { HARBOR_CITY } from '../data/harborCity';
 import { GameSimulation } from '../sim/simulation';
 import { buildSolidColliders, querySupportSurface } from '../sim/math';
 import { createNorthExchange } from '../data/northExchange';
@@ -79,7 +79,7 @@ const scenarios: Scenario[] = [
   {
     name: 'alder point: the Wren Passage is walkable through the backyard and gate',
     run: (h) => {
-      const city = createNorthExchange(h.sim.city);
+      const city = h.sim.city;
       const pavement = (id: string) => city.decks.find((deck) => deck.id === id)!;
       const upper = pavement('alder_cut_through_upper');
       const turn = pavement('alder_cut_through_turn');
@@ -109,7 +109,7 @@ const scenarios: Scenario[] = [
   {
     name: 'tideline boardwalk: cross the hotel roof and recover a short jump to the service lane',
     run: (h) => {
-      const city = createNorthExchange(h.sim.city);
+      const city = h.sim.city;
       const colliders = buildSolidColliders(city);
       const ramp = (id: string) => city.ramps.find((item) => item.id === id)!;
       const entrance = ramp('tideline_garage_ramp');
@@ -155,7 +155,7 @@ const scenarios: Scenario[] = [
   {
     name: 'alder point: the cul-de-sac is connected and street lamps clear all roads',
     run: (h) => {
-      const exchange = createNorthExchange(h.sim.city);
+      const exchange = h.sim.city;
       const arrival = exchange.roadGraph.find(({ id }) => id === 'exchange_0_0')!;
       const court = exchange.roadGraph.find(({ id }) => id === 'alder_court')!;
       const route = findConnectedRoadPath(exchange, { ...arrival, y: 0 }, { ...court, y: 0 });
@@ -197,7 +197,7 @@ const scenarios: Scenario[] = [
   {
     name: 'north exchange: patrons can enter quick stops and leave through the stockroom',
     run: (h) => {
-      const city = createNorthExchange(h.sim.city);
+      const city = h.sim.city;
       const colliders = buildSolidColliders(city);
       const foot = h.sim.getLocalAgent();
       foot.vehicleId = null;
@@ -275,16 +275,17 @@ const scenarios: Scenario[] = [
   {
     name: 'north exchange: streets and garage-to-rooftop route pass spatial checks',
     run: (h) => {
-      const city = createNorthExchange(h.sim.city);
+      const city = h.sim.city;
       const report = validateCitySpatialInvariants(city);
       expect(report.passed, report.issues.map((issue) => `${issue.entityId}: ${issue.message}`).join('\n'));
       const roof = city.sites.find(({ id }) => id === 'exchange_roof')!.nodes.terrace;
       expect(querySupportSurface(city, roof.x, roof.z, roof.baseY).surfaceId === 'exchange_roof', 'terrace needs driveable support');
-      const spawn = resolveCityPlacementVec3(city, 'exchange_playtest_start');
+      // a new career starts at home: in the sedan at starter bay 1, in the Outskirts (#176)
+      const spawn = resolveCityPlacementVec3(city, 'starter_bay_1_parking');
       const preview = new GameSimulation('scenario-north-exchange', undefined, city);
       try {
         const spawned = preview.getLocalVehicle()?.pos;
-        expect(spawned?.x === spawn.x && spawned.z === spawn.z, 'the preview should start at its Site');
+        expect(spawned && Math.hypot(spawned.x - spawn.x, spawned.z - spawn.z) < 1, `a new career should start at starter bay 1 (${JSON.stringify(spawned)})`);
       } finally {
         preview.dispose();
       }
@@ -346,7 +347,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'north exchange: a live lockdown reroutes the pinned hideout across an open bridge',
-    city: createNorthExchange,
     run: (h) => {
       const { sim } = h;
       const garage = sim.city.decks.find(({ id }) => id === 'exchange_garage_deck')!;
@@ -416,7 +416,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'old town: the pawn shop and quick stops have working front and stockroom doors',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const shops = city.sites.filter((site) => site.district === 'Old Town' && site.tierHint === 'quick_stop');
@@ -443,7 +442,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'old town: the Foundry route connects to the streets and its stunt drop has a drive-out',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const car = h.sim.getLocalVehicle()!;
@@ -504,7 +502,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'south marsh: drive the dirt track from highway to highway',
-    city: createNorthExchange,
     run: (h) => {
       const { city } = h.sim;
       const path = city.roadGraph.filter((node) => node.id.startsWith('marsh_'));
@@ -547,7 +544,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'harbor bank: walk every entrance, use the teller, and reach the vault through the roof hatch',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const site = city.sites.find(({ id }) => id === 'bldg_clearing_bank')!;
@@ -628,7 +624,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'jewelry exchange (#101, #150): front, side, service and roof entries all reach the strongroom; a heavy bag goes out to the getaway',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const site = city.sites.find(({ id }) => id === 'bldg_jewelry_exchange')!;
@@ -709,7 +704,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'art gallery (#102, #150): front, harbor, service and roof entries all reach the vault; a heavy bag goes straight out to the van bay',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const site = city.sites.find(({ id }) => id === 'bldg_art_gallery')!;
@@ -872,7 +866,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'cash-out sites: the van has clear parking and the port has a clear patrol lane',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const lamps = findStreetLampPositions(city);
@@ -900,7 +893,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'expanded harbor: the lighthouse causeway stays dry and shore recovery stays on that island',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const shore = city.roadGraph.find((node) => node.id === 'lighthouse_shore')!;
@@ -924,7 +916,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'expanded harbor: drive the port catwalk and descend to the yard',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const car = h.sim.getLocalVehicle()!;
@@ -948,7 +939,7 @@ const scenarios: Scenario[] = [
     name: 'terrain: support follows both mesh triangles and treats water separately',
     run: () => {
       const terrain = { minX: 0, minZ: 0, cellSize: 4, columns: 2, rows: 2, heights: [0, 4, 4, 0] };
-      const city = { ...CITY_CONFIG, terrain, waterY: 0.5, bridges: [], decks: [], ramps: [], buildings: [] };
+      const city = { ...HARBOR_CITY, terrain, waterY: 0.5, bridges: [], decks: [], ramps: [], buildings: [] };
       const lower = querySupportSurface(city, 1, 1, 5);
       const upper = querySupportSurface(city, 3, 3, 5);
       expect(lower.y === 2 && lower.normal.x < 0 && lower.normal.z < 0, 'first triangle supports at its own slope');
@@ -974,7 +965,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'gps: a zoomed-in click between intersections pins the visible road',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const causeway = city.roads.find(({ id }) => id === 'lighthouse_causeway')!;
@@ -1060,7 +1050,7 @@ const scenarios: Scenario[] = [
   {
     name: 'placements: the simulation resolves features against the running map',
     run: () => {
-      const base = CITY_CONFIG;
+      const base = HARBOR_CITY;
       const source = base.sites.find((site) => site.id === base.placements.litter_waterfront.siteId)!.nodes.pickup;
       const moved = { ...source, x: source.x + 3, z: source.z - 2 };
       const city = {
@@ -1121,7 +1111,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'north exchange: box truck hauls a pallet from the freight depot to the docks',
-    city: createNorthExchange,
     run: (h) => checkFreightDelivery(h, 'truck'),
   },
   {
@@ -1291,11 +1280,18 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'ram: a hard crash never knocks the pistol out of the player\'s hands',
-    seed: 7, // issue #50 repro: a gang car rams the crew sedan on the way to the first freight pickup
+    // issue #50: a gang car rams the crew sedan. Staged head-on, so it doesn't depend on traffic finding you.
     run: (h) => {
       expect(h.observe().player.hands.some((s) => s.includes('Sidearm')), 'should start holding the pistol');
-      h.menu('accept_freight');
-      arrived(h, 'job', { fast: true });
+      const sedan = h.sim.getLocalVehicle()!;
+      const ram = h.sim.vehicles.find((v) => v.driverId && v.driverId !== h.sim.getLocalAgent().id)!;
+      expect(ram, 'need a bot car to ram the sedan');
+      const fwd = { x: Math.sin(sedan.yaw), z: Math.cos(sedan.yaw) };
+      sedan.vel = { x: 0, y: 0, z: 0 };
+      ram.pos = { x: sedan.pos.x + fwd.x * 7, y: sedan.pos.y, z: sedan.pos.z + fwd.z * 7 };
+      ram.yaw = sedan.yaw + Math.PI;
+      ram.vel = { x: -fwd.x * 30, y: 0, z: -fwd.z * 30 };
+      for (let i = 0; i < 40 && sedan.health >= 80; i++) h.wait(1 / 60);
       const o = h.observe();
       expect((o.vehicle?.health ?? 100) < 80, `repro needs a hard crash on the way (sedan health ${o.vehicle?.health})`);
       expect(o.player.hands.some((s) => s.includes('Sidearm')), `pistol should stay in hand: ${o.player.hands} ${o.events}`);
@@ -1646,7 +1642,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'north exchange: impound (#44) uses the precinct desk and free lot bays on the preview',
-    city: createNorthExchange,
     run: checkImpound,
   },
   {
@@ -1729,7 +1724,7 @@ const scenarios: Scenario[] = [
         preview.cleanCash = 1000;
         preview.ownedFrontIds = ['front_laundromat'];
         preview.hideoutDirtyCash = 2345;
-        preview.pinnedWaypoint = { ...resolveCityPlacementVec3(CITY_CONFIG, 'hideout'), label: 'Your Hideout' };
+        preview.pinnedWaypoint = { ...resolveCityPlacementVec3(HARBOR_CITY, 'hideout'), label: 'Your Hideout' };
         saveCareerToStorage(preview);
         const bayEight = new GameSimulation('scenario-old-preview-save', undefined, createNorthExchange(), 'north-exchange', 8);
         try {
@@ -2209,7 +2204,7 @@ const scenarios: Scenario[] = [
     name: 'terrain: support follows both mesh triangles and treats water separately',
     run: (h) => {
       const terrain = { minX: 0, minZ: 0, cellSize: 4, columns: 2, rows: 2, heights: [0, 4, 4, 0] };
-      const city = { ...CITY_CONFIG, terrain, waterY: 0.5, bridges: [], decks: [], ramps: [], buildings: [] };
+      const city = { ...HARBOR_CITY, terrain, waterY: 0.5, bridges: [], decks: [], ramps: [], buildings: [] };
       const lower = querySupportSurface(city, 1, 1, 5);
       const upper = querySupportSurface(city, 3, 3, 5);
       expect(lower.y === 2 && lower.normal.x < 0 && lower.normal.z < 0, 'first triangle supports at its own slope');
@@ -2242,7 +2237,7 @@ const scenarios: Scenario[] = [
   {
     name: 'prop library (#121, #128): no street prop stands on a validated route, no lamp blocks a door or leaves its kerb',
     run: (h) => {
-      for (const city of [h.sim.city, createNorthExchange(h.sim.city)]) {
+      for (const city of [h.sim.city]) {
         const layout = streetLayout(city);
         const boxes = layout.props.map(propColliderBox).filter((box) => box !== null);
         for (const site of city.sites) {
