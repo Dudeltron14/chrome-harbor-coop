@@ -450,6 +450,12 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   }
   box(darkSteel, 0.1, 0.3, 2.4, 23.95, 8.72, -7.3);
   box(steel, 0.26, 0.4, 2.8, 16.13, 8.45, -7.3);
+  // the outer posts are tied back to the wall at both floors, with a cross brace between them
+  for (const z of [-8.3, -6.2]) for (const y of [4.4, 6.7]) box(steel, 7.6, 0.14, 0.14, 19.9, y, z);
+  for (const s of [-1, 1]) {
+    const x = box(steel, 0.12, 2.6, 0.12, 23.7, 6.7, -7.25);
+    x.rotation.x = s * 0.68;
+  }
   box(std(0x5f6466, 0.6, 0.4), 1.0, 0.04, 2.6, 15.7, 9.02, -7.3);
   for (const z of [-9, -4.8]) box(stone, 0.6, 0.9, 0.6, 15.85, 9.45, z);
   const HX = -11;
