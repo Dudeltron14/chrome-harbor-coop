@@ -707,9 +707,10 @@ export class AgentHarness {
   // Cheats (test setup only — clearly separated from normal play)
   // ---------------------------------------------------------------------------
 
-  public cheatTeleport(x: number, z: number, y = 0): void {
+  public cheatTeleport(x: number, z: number, y = 0, yaw?: number): void {
     const v = this.sim.getLocalVehicle();
     const me = this.sim.getLocalAgent();
+    if (yaw !== undefined) me.yaw = yaw;
     if (v) {
       v.pos = { x, y, z };
       v.vel = { x: 0, y: 0, z: 0 };

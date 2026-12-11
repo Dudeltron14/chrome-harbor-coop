@@ -11,9 +11,31 @@ Proposed for [issue #40](https://github.com/Dudeltron14/harbor-heat-86/issues/40
 
 ## North Exchange preview
 
-Run `npm run dev` and open `/?district=north-exchange` to start at Exchange Garage in a separate local career. Take the ramp up, follow the marked connector to Harbor Lookout, then descend to Exchange Cross Street. A short attempt at the marked stunt ramp lands in the lower lane, which leads back to the north street.
+Run `npm run dev` and open `/?district=north-exchange`. This loads the current town with an added district north of North Ring Street. The preview uses a separate career save and local session. The base URL opens the current town.
 
-The preview adds the first North Exchange blocks and uses an authored heightfield. The regular URL stays on the current city. The wider preview and cutover work are tracked in #40 and #88.
+Start at the Exchange Garage apron. Take the ramp to the garage deck, cross the connector to Harbor Lookout and descend to Exchange Cross Street. The stunt ramp drops into a lower recovery lane. Sunrise Diner, Flip Side Records and Rewind Video each have street and stockroom doors. Press `M` to expand the corner GPS.
+
+Take Exchange Link west to Alder Point. Turn north onto Alder Court to reach the turnaround. On foot, look for Wren Passage and the west footway. The loading lane behind Exchange Link has two aprons.
+
+For Tideline Boardwalk, follow Waterfront Boulevard west past Neon Pier. The parking ramp leads across the service bridge to the motor hotel roof. The back-lane ramp descends to the service lane, and the shorter stunt drop leads into the recovery yard.
+
+For Old Town, follow North Ring Street west and turn south onto Casting Street. The Foundry Garage ramp runs west across the walkover to the foundry roof. The southern ramp returns to Foundry Street. The separate north drop lands in the lower yard. Follow Yard Lane east to get back to Casting Street.
+
+The expanded preview spans 1.6 ? 1.2 km including sea. For Lighthouse Island, take East Coast Road from the east side of North Exchange and follow the causeway. From Waterfront Boulevard, continue east into the container yard for the crane catwalk and buyer berth. The public airstrip is off the Outskirts Highway. Its hangars and the three island hideout areas are shells. Aircraft access and ownership are future work.
+
+The South Marsh dirt track starts at two signed turnoffs on County Airstrip Road, east of the Outskirts. The western entrance runs south around the pools and rises toward the eastern turnoff near the public airstrip. Both ends return to the highway. The GPS shows the dirt legs in tan.
+
+The preview has eight drive-in starter bays along the Outskirts Highway. Add `&bay=1` through `&bay=8` to the preview URL to start at a selected garage. Its interior, racks, stash, recovery point and **Your Hideout** pin follow the selected bay. This is a local playtest selector and reuses the preview career. Persistent crew assignments and shared save handling remain separate.
+
+Foundry Pawn, Shift Change Cafe, and Iron Gate Market have a street entrance, counter, stockroom, and rear door on Foundry Street. The pawn counter is a Site for the later cash-out system.
+
+The expanded GPS zooms under the mouse pointer when you scroll. The toolbar buttons zoom around the center of the current view.
+
+The cash-out layout reserves van parking at Foundry Street, the Telegraph block in North Exchange, and Tideline. The port berth has Site nodes for a guard post, a searchlight mount, and an open-water patrol lane. The van schedule and dockside buyer gameplay are separate.
+
+Harbor Credit Bank has a public lobby and teller counter, a security corridor and vault, and west-side and rear service doors. The exterior service stair on the east side reaches the roof. Use the marked maintenance hatch and alternate between its landings to enter the security corridor. Use the west or rear door to leave the bank from there. The existing drill interaction and vault reward are in use.
+
+Press `M` to open or close the expanded GPS at any driving speed.
 
 ## World layout
 

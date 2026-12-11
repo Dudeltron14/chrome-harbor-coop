@@ -1,7 +1,5 @@
-import { createNorthExchange } from '../data/northExchange';
-import { stepAgentOnFoot } from '../sim/agentPhysics';
-import { stepVehiclePhysics } from '../sim/vehiclePhysics';
-import { buildSolidColliders, querySupportSurface } from '../sim/math';
+import { findStreetLampPositions, isInsideRoad } from '../data/streetLamps';
+import { findConnectedRoadPath } from '../sim/pathfinding';
 import { CameraRig } from '../render/cameraRig';
 import { PROP_ASSETS, propColliderBox, type PropAssetId, type PropInstance } from '../data/propLibrary';
 import { RESPAWN_SEC } from '../sim/propCollision';
@@ -15,6 +13,10 @@ import { createEmptyPlayerInput } from '../sim/botAI';
 import { AgentHarness } from './agentHarness';
 import { CITY_CONFIG } from '../data/cityConfig';
 import { GameSimulation } from '../sim/simulation';
+import { buildSolidColliders, querySupportSurface } from '../sim/math';
+import { createNorthExchange } from '../data/northExchange';
+import { stepAgentOnFoot } from '../sim/agentPhysics';
+import { stepVehiclePhysics } from '../sim/vehiclePhysics';
 import { validateCitySpatialInvariants } from '../sim/spatialValidator';
 import { ITEM_TEMPLATES, RACK_CATALOG } from '../data/itemConfig';
 import { gpsCurbPoint, gpsPlaces, gpsRoute, gpsZoomCenter, pickGpsPin } from '../render/gpsMinimap';
@@ -24,7 +26,7 @@ import * as THREE from 'three';
 import { createItem } from '../sim/itemSystem';
 import { glowsAtNight } from '../render/atmosphere';
 import { batchStaticMeshes } from '../render/staticBatcher';
-import { BUST_FINE_PER_HEAT, buyFrontBusiness, EXPOSURE_MAX, IMPOUND_FEE, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean } from '../modes/economy';
+import { BUST_FINE_PER_HEAT, buyFrontBusiness, EXPOSURE_MAX, IMPOUND_FEE, FRONT_DAILY_LAUNDER_CAP, launderAtFront, loadCareerFromStorage, payClean, saveCareerToStorage } from '../modes/economy';
 
 /**
  * Playable scenario tests: each one plays a real gameplay loop through the agent harness
@@ -69,10 +71,154 @@ interface Scenario {
   name: string;
   /** World seed; defaults to 1337. Use the seed from an issue's repro to replay it. */
   seed?: number;
+  city?: typeof createNorthExchange;
   run: (h: AgentHarness) => void;
 }
 
 const scenarios: Scenario[] = [
+  {
+    name: 'alder point: the Wren Passage is walkable through the backyard and gate',
+    run: (h) => {
+      const city = createNorthExchange(h.sim.city);
+      const pavement = (id: string) => city.decks.find((deck) => deck.id === id)!;
+      const upper = pavement('alder_cut_through_upper');
+      const turn = pavement('alder_cut_through_turn');
+      const lower = pavement('alder_cut_through_lower');
+      const colliders = buildSolidColliders(city);
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: upper.x - upper.width / 2 - 1, y: 0, z: upper.z };
+      const input = { ...createEmptyPlayerInput(), throttle: 0.55 };
+      const walk = (yaw: number, reached: () => boolean) => {
+        foot.yaw = yaw;
+        foot.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 900 && !reached(); i++) stepAgentOnFoot(foot, input, city, colliders, 1 / 60);
+        expect(reached(), `pedestrian hit a shortcut obstruction at ${JSON.stringify(foot.pos)}`);
+      };
+      walk(Math.PI / 2, () => foot.pos.x >= turn.x);
+      walk(Math.PI, () => foot.pos.z <= lower.z);
+      walk(-Math.PI / 2, () => foot.pos.x <= lower.x - lower.width / 2);
+
+      const footway = pavement('alder_court_footway');
+      const courtGate = pavement('alder_court_side_gate');
+      foot.pos = { x: footway.x, y: 0, z: footway.z + footway.depth / 2 + 1 };
+      walk(Math.PI, () => foot.pos.z <= courtGate.z);
+      walk(Math.PI / 2, () => foot.pos.x >= courtGate.x + courtGate.width / 2);
+    },
+  },
+  {
+    name: 'tideline boardwalk: cross the hotel roof and recover a short jump to the service lane',
+    run: (h) => {
+      const city = createNorthExchange(h.sim.city);
+      const colliders = buildSolidColliders(city);
+      const ramp = (id: string) => city.ramps.find((item) => item.id === id)!;
+      const entrance = ramp('tideline_garage_ramp');
+      const descent = ramp('tideline_roof_return');
+      const jump = ramp('tideline_lower_yard_jump');
+      const serviceRoad = city.roads.find(({ id }) => id === 'tideline_service_lane')!;
+      const car = h.sim.getLocalVehicle()!;
+      const input = { ...createEmptyPlayerInput(), throttle: 0.4 };
+      const drive = (yaw: number, reached: () => boolean) => {
+        car.yaw = yaw;
+        car.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 900 && !reached(); i++) stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+        expect(reached(), `car stalled at ${JSON.stringify(car.pos)}`);
+      };
+      car.pos = { x: entrance.x + entrance.length / 2 + 4, y: entrance.baseY, z: entrance.z };
+      drive(-Math.PI / 2, () => car.pos.x <= descent.x);
+      expect(Math.abs(car.pos.y - entrance.topY) < 0.1, 'car should drive across the service bridge and onto the hotel');
+      drive(Math.PI, () => car.pos.z <= serviceRoad.z + 1);
+      expect(car.pos.y < 0.1, 'hotel descent should lead onto the service lane');
+
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: entrance.x + entrance.length / 2 + 2, y: entrance.baseY, z: entrance.z };
+      foot.yaw = -Math.PI / 2;
+      const walkInput = { ...input, throttle: 1 };
+      for (let i = 0; i < 1200 && foot.pos.x > descent.x; i++) stepAgentOnFoot(foot, walkInput, city, colliders, 1 / 60);
+      expect(foot.pos.x <= descent.x && Math.abs(foot.pos.y - descent.topY) < 0.1, 'bridge should also be walkable');
+      foot.yaw = Math.PI;
+      foot.vel = { x: 0, y: 0, z: 0 };
+      for (let i = 0; i < 1200 && foot.pos.z > serviceRoad.z + 1; i++) stepAgentOnFoot(foot, walkInput, city, colliders, 1 / 60);
+      expect(foot.pos.z <= serviceRoad.z + 1 && foot.pos.y < 0.1, 'pedestrians should walk down to the service lane');
+
+      car.pos = { x: jump.x, y: jump.baseY, z: jump.z + jump.length / 2 + 2 };
+      let airborne = false;
+      drive(Math.PI, () => {
+        airborne ||= !car.grounded;
+        return airborne && car.grounded;
+      });
+      expect(car.pos.z < jump.z - jump.length / 2 && car.pos.y < 0.1, 'short jump should land in the lower yard');
+      drive(Math.PI, () => car.pos.z <= serviceRoad.z + 1);
+    },
+  },
+  {
+    name: 'alder point: the cul-de-sac is connected and street lamps clear all roads',
+    run: (h) => {
+      const exchange = createNorthExchange(h.sim.city);
+      const arrival = exchange.roadGraph.find(({ id }) => id === 'exchange_0_0')!;
+      const court = exchange.roadGraph.find(({ id }) => id === 'alder_court')!;
+      const route = findConnectedRoadPath(exchange, { ...arrival, y: 0 }, { ...court, y: 0 });
+      expect(route?.at(-1)?.id === court.id, 'Alder Court should be routable from North Exchange');
+      for (let i = 1; i < route.length; i++) {
+        const start = route[i - 1];
+        const end = route[i];
+        for (let sample = 0; sample <= 10; sample++) {
+          const t = sample / 10;
+          const x = start.x + (end.x - start.x) * t;
+          const z = start.z + (end.z - start.z) * t;
+          expect(exchange.roads.some((road) => isInsideRoad(road, x, z)), `route leaves the pavement between ${start.id} and ${end.id}`);
+        }
+      }
+      for (const city of [h.sim.city, exchange]) {
+        const lamps = findStreetLampPositions(city);
+        expect(lamps.length > 30, 'the city should retain working street lighting');
+        for (const lamp of lamps) {
+          expect(!city.roads.some((road) => isInsideRoad(road, lamp.x, lamp.z, 0.55)), 'a generated street lamp overlaps a road');
+        }
+      }
+      const lamps = findStreetLampPositions(exchange);
+      expect(lamps.some((lamp) => Math.hypot(lamp.x - court.x, lamp.z - court.z) < 25), 'Alder Court should have curbside lighting');
+      const apron = exchange.decks.find(({ id }) => id === 'exchange_print_loading')!;
+      expect(lamps.every((lamp) =>
+        Math.abs(lamp.x - apron.x) > apron.width / 2 + 0.55 || Math.abs(lamp.z - apron.z) > apron.depth / 2 + 0.55
+      ), 'Union Press needs a clear loading apron');
+      const obstructed = validateCitySpatialInvariants({
+        ...exchange,
+        props: [...exchange.props, {
+          id: 'apron_test_lamp', kind: 'lamp', x: apron.x, z: apron.z, baseY: apron.topY,
+          width: 0.4, depth: 0.4, height: 6.5, yaw: 0, color: 0, solid: false,
+        }],
+      });
+      expect(obstructed.issues.some(({ code, entityId }) => code === 'LAMP_BLOCKS_ROAD' && entityId === 'apron_test_lamp'),
+        'spatial validation should reject authored lamps on a loading apron');
+    },
+  },
+  {
+    name: 'north exchange: patrons can enter quick stops and leave through the stockroom',
+    run: (h) => {
+      const city = createNorthExchange(h.sim.city);
+      const colliders = buildSolidColliders(city);
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      const shops = city.sites.filter((site) => site.district === 'North Exchange' && site.tierHint === 'quick_stop');
+      expect(shops.length === 3, 'North Exchange should have three walkable shops');
+      for (const shop of shops) {
+        const front = shop.nodes.front_entry;
+        const rear = shop.nodes.back_entry;
+        foot.yaw = front.yaw;
+        foot.pos = { x: front.x, y: front.baseY, z: front.z + 1.5 };
+        foot.vel = { x: 0, y: 0, z: 0 };
+        let visited = false;
+        for (let i = 0; i < 450 && foot.pos.z > rear.z - 1; i++) {
+          stepAgentOnFoot(foot, input, city, colliders, 1 / 60);
+          visited ||= foot.insideBuildingId === shop.id;
+        }
+        expect(visited && foot.pos.z <= rear.z - 1 && foot.insideBuildingId === null, `should walk through both doors of ${shop.id}`);
+      }
+    },
+  },
   {
     name: 'driving (#135): take-off comes from ramp angle and speed; garage ramps keep cars planted; landings on the wheels',
     run: (h) => {
@@ -199,25 +345,545 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'gps: zoom anchors to the cursor and pins visible road between intersections',
+    name: 'north exchange: a live lockdown reroutes the pinned hideout across an open bridge',
+    city: createNorthExchange,
     run: (h) => {
+      const { sim } = h;
+      const garage = sim.city.decks.find(({ id }) => id === 'exchange_garage_deck')!;
+      const from = { x: garage.x, y: garage.topY, z: garage.z };
+      const hideout = resolveCityPlacementVec3(sim.city, 'hideout');
+      sim.setPinnedWaypoint({ ...hideout, label: 'Your Hideout' });
+      const waypoint = sim.career.pinnedWaypoint!;
+      const route = () => gpsRoute(sim.city, from, waypoint, sim.career.blockedBridgeIds);
+      const preferred = route().find((node) => node.bridgeId)?.bridgeId;
+      expect(preferred, 'the initial route from the garage should cross a bridge');
+
+      const exits = sim.city.bridges.filter((bridge) => bridge.kind === 'city_exit');
+      const alternate = exits.findIndex((bridge) => bridge.id !== preferred);
+      sim.career.dayTimeSec = ((alternate - sim.career.day % exits.length + exits.length) % exits.length) * 35;
+      sim.addHeat(3);
+
+      expect(sim.career.blockedBridgeIds.includes(preferred), 'the live lockdown should close the preferred bridge');
+      const detour = route();
+      expect(detour.some((node) => node.bridgeId === exits[alternate].id), 'GPS should route over the open bridge');
+      expect(detour.every((node) => !node.bridgeId || !sim.career.blockedBridgeIds.includes(node.bridgeId)), 'the detour should avoid all locked bridges');
+      expect(detour[3]?.id === 'exchange_terrace_road', 'rerouting should keep the rooftop exit');
+    },
+  },
+  {
+    name: 'starter garages: every bay spawns, parks next to neighbors, and returns players to its own hideout',
+    run: () => {
+      const city = createNorthExchange();
+      expect(city.garageBays.length === 8, 'preview should have eight personal starter bays');
+      for (const bay of city.garageBays) {
+        const sim = new GameSimulation(`scenario-starter-bay-${bay.bayIndex}`, undefined, city, undefined, bay.bayIndex);
+        try {
+          const car = sim.getLocalVehicle()!;
+          const entry = resolveCityPlacementVec3(sim.city, 'hideout');
+          const expectedBay = sim.city.placements.hideout.siteId;
+          const garage = city.buildings.find(({ id }) => id === expectedBay)!;
+          const highway = city.roadGraph.find(({ id }) => id === 'n_oc')!;
+          expect(sim.career.bayIndex === bay.bayIndex && car.pos.x === bay.x && car.pos.z === bay.z, 'driver should spawn at the selected bay');
+          expect(entry.x === bay.x && garage.interior?.role === 'hideout', 'the selected garage should have a walkable hideout');
+          expect(gpsPlaces(sim.city).find(({ kind }) => kind === 'hideout')?.x === entry.x, 'GPS should pin the selected hideout');
+          for (const neighbor of city.garageBays.filter((other) => Math.abs(other.bayIndex - bay.bayIndex) === 1)) {
+            sim.vehicles.push({ ...car, id: `test_neighbor_${neighbor.bayIndex}`, driverId: null, ownerId: null,
+              pos: { x: neighbor.x, y: car.pos.y, z: neighbor.z }, vel: { ...car.vel }, lastSafePos: { ...car.lastSafePos },
+            });
+          }
+          const input = { ...createEmptyPlayerInput(), throttle: 0.5 };
+          for (let tick = 0; tick < 360 && car.pos.z > highway.z; tick++) sim.step(input, 1 / 60);
+          expect(car.pos.z <= highway.z && Math.abs(car.pos.x - bay.x) < 2, 'sedan should leave without hitting neighboring cars');
+
+          car.yaw = 0;
+          car.vel = { x: 0, y: 0, z: 0 };
+          for (let tick = 0; tick < 480 && car.pos.z < garage.z; tick++) sim.step(input, 1 / 60);
+          expect(car.pos.z >= garage.z && Math.abs(car.pos.x - bay.x) < 2, 'sedan should re-enter its garage');
+          sim.step({ ...createEmptyPlayerInput(), enterExitVehicle: true }, 1 / 60);
+          const local = sim.getLocalAgent();
+          expect(local.vehicleId === null, 'driver should exit to test pedestrian return');
+          sim.career.heat = 1;
+          (sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(local);
+          const returnPoint = resolveCityPlacementVec3(sim.city, 'hideout_agent_return');
+          expect(local.pos.x === returnPoint.x && local.pos.z === returnPoint.z, 'on-foot return should land in the selected garage');
+          sim.step(createEmptyPlayerInput(), 1 / 60);
+          expect(local.insideBuildingId === expectedBay, 'return should be inside the selected hideout');
+        } finally {
+          sim.dispose();
+        }
+      }
+    },
+  },
+  {
+    name: 'old town: the pawn shop and quick stops have working front and stockroom doors',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const shops = city.sites.filter((site) => site.district === 'Old Town' && site.tierHint === 'quick_stop');
+      expect(shops.length === 3, 'foundry street should have three walkable quick stops');
+      expect(city.placements.pawn_shop.siteId === 'old_town_pawn', 'pawn placement should resolve to the Old Town shop');
+      const colliders = buildSolidColliders(city);
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      for (const shop of shops) {
+        const front = shop.nodes.front_entry;
+        const rear = shop.nodes.back_entry;
+        foot.pos = { x: front.x, y: front.baseY, z: front.z + 1.5 };
+        foot.vel = { x: 0, y: 0, z: 0 };
+        foot.yaw = front.yaw;
+        let entered = false;
+        for (let tick = 0; tick < 480 && foot.pos.z > rear.z - 1; tick++) {
+          stepAgentOnFoot(foot, input, city, colliders, 1 / 60);
+          entered ||= foot.insideBuildingId === shop.id;
+        }
+        expect(entered && foot.pos.z <= rear.z - 1 && foot.insideBuildingId === null, `should be able to walk through ${shop.id}`);
+      }
+    },
+  },
+  {
+    name: 'old town: the Foundry route connects to the streets and its stunt drop has a drive-out',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const car = h.sim.getLocalVehicle()!;
+      const ramp = (id: string) => city.ramps.find((candidate) => candidate.id === id)!;
+      const entrance = ramp('old_town_garage_ramp');
+      const descent = ramp('old_town_foundry_return');
+      const jump = ramp('old_town_yard_drop');
+      const foundry = city.sites.find(({ id }) => id === 'old_town_foundry')!;
+      const approach = foundry.nodes.garage_approach;
+      const roof = foundry.nodes.roof;
+      const input = { ...createEmptyPlayerInput(), throttle: 0.4 };
+      const colliders = buildSolidColliders(city);
+      const drive = (yaw: number, done: () => boolean) => {
+        car.yaw = yaw;
+        car.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 900 && !done(); i++) stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+        expect(done(), `car stalled at ${JSON.stringify(car.pos)}`);
+      };
+
+      car.pos = { x: approach.x, y: approach.baseY, z: approach.z };
+      drive(approach.yaw, () => car.pos.x <= roof.x);
+      expect(Math.abs(car.pos.y - entrance.topY) < 0.1, 'car should cross onto the foundry roof');
+      const hideout = resolveCityPlacementVec3(city, 'hideout');
+      const roofRoute = gpsRoute(city, car.pos, hideout, []);
+      expect(roofRoute[1]?.id === 'old_town_foundry_exit', 'roof GPS should join the road at the foundry descent');
+      drive(0, () => car.pos.z >= descent.z + descent.length / 2 + 1);
+      expect(car.pos.y < 0.15, 'car should descend onto Foundry Street');
+
+      car.pos = { x: jump.x, y: jump.baseY, z: jump.z + jump.length / 2 + 2 };
+      let airborne = false;
+      drive(Math.PI, () => {
+        airborne ||= !car.grounded;
+        return airborne && car.grounded;
+      });
+      expect(car.pos.y < 0.15 && car.pos.z < jump.z - jump.length / 2, 'short jump should land in the lower yard');
+      const recoveryRoad = city.roadGraph.find(({ id }) => id === 'old_town_recovery')!;
+      drive(Math.PI, () => car.pos.z <= recoveryRoad.z);
+      const gate = city.roadGraph.find(({ id }) => id === 'old_town_yard_gate')!;
+      drive(Math.PI / 2, () => car.pos.x >= gate.x);
+      expect(car.grounded && car.pos.y < 0.15, 'yard lane should reach Casting Street');
+
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      foot.pos = { x: approach.x, y: approach.baseY, z: approach.z };
+      const walk = (yaw: number, done: () => boolean) => {
+        foot.yaw = yaw;
+        foot.vel = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < 1500 && !done(); i++) {
+          stepAgentOnFoot(foot, { ...input, throttle: 1 }, city, colliders, 1 / 60);
+        }
+        expect(done(), `pedestrian stalled at ${JSON.stringify(foot.pos)}`);
+      };
+      walk(approach.yaw, () => foot.pos.x <= roof.x);
+      expect(Math.abs(foot.pos.y - roof.baseY) < 0.1, 'pedestrians should reach the foundry roof');
+      walk(0, () => foot.pos.z >= descent.z + descent.length / 2 + 1);
+      expect(foot.pos.y < 0.15, 'pedestrians should reach Foundry Street');
+    },
+  },
+  {
+    name: 'south marsh: drive the dirt track from highway to highway',
+    city: createNorthExchange,
+    run: (h) => {
+      const { city } = h.sim;
+      const path = city.roadGraph.filter((node) => node.id.startsWith('marsh_'));
+      const roads = city.roads.filter((road) => road.id.startsWith('marsh_track_'));
+      expect(path.length === roads.length + 1 && roads.every((road) => road.surface === 'dirt'), 'each track leg should have a dirt road');
+      const first = path[0];
+      const last = path.at(-1)!;
+      const highway = city.roads.find((road) => road.id === 'county_highway_extension')!;
+      expect(isInsideRoad(highway, first.x, first.z) && isInsideRoad(highway, last.x, last.z), 'both ends should connect to the highway');
+
+      const car = h.sim.getLocalVehicle()!;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 0.35 };
+      car.pos = { x: first.x, y: 0, z: first.z };
+      for (let index = 1; index < path.length; index++) {
+        const start = path[index - 1];
+        const end = path[index];
+        expect(start.neighbors.includes(end.id) && end.neighbors.includes(start.id), 'track links should work in both directions');
+        const length = Math.hypot(end.x - start.x, end.z - start.z);
+        for (let sample = 0; sample <= Math.ceil(length); sample++) {
+          const t = sample / Math.ceil(length);
+          const x = start.x + (end.x - start.x) * t;
+          const z = start.z + (end.z - start.z) * t;
+          expect(!querySupportSurface(city, x, z, 0).isWater, `track dips underwater between ${start.id} and ${end.id}`);
+          expect(roads.some((road) => isInsideRoad(road, x, z)) || isInsideRoad(highway, x, z), 'the route should stay on the authored road');
+        }
+
+        const dx = (end.x - start.x) / length;
+        const dz = (end.z - start.z) / length;
+        const reached = () => (end.x - car.pos.x) * dx + (end.z - car.pos.z) * dz < 0.12;
+        car.yaw = Math.atan2(dx, dz);
+        car.vel = { x: 0, y: 0, z: 0 };
+        for (let tick = 0; tick < 1800 && !reached(); tick++) {
+          stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+        }
+        expect(reached() && Math.hypot(car.pos.x - end.x, car.pos.z - end.z) < 2, `car missed ${end.id} at ${JSON.stringify(car.pos)}`);
+      }
+      expect(isInsideRoad(highway, car.pos.x, car.pos.z), 'the car should finish back on pavement');
+    },
+  },
+  {
+    name: 'harbor bank: walk every entrance, use the teller, and reach the vault through the roof hatch',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const site = city.sites.find(({ id }) => id === 'bldg_clearing_bank')!;
+      const { front_entry: front, side_entry: side, back_entry: rear, vault } = site.nodes;
+      const local = h.sim.getLocalAgent();
+      const car = h.sim.getLocalVehicle()!;
+      car.driverId = null;
+      local.vehicleId = null;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      const walk = (yaw: number, reached: () => boolean, throttle = 1) => {
+        local.yaw = yaw;
+        local.vel = { x: 0, y: 0, z: 0 };
+        for (let tick = 0; tick < 1500 && !reached(); tick++) stepAgentOnFoot(local, { ...input, throttle }, city, colliders, 1 / 60);
+        expect(reached(), `pedestrian stalled at ${JSON.stringify(local.pos)}`);
+      };
+
+      local.pos = { x: front.x, y: front.baseY, z: front.z + 1.2 };
+      walk(front.yaw, () => local.pos.z < front.z - 1.4);
+      expect(local.insideBuildingId === site.id, 'front door should lead to the public lobby');
+      walk(front.yaw, () => local.pos.z <= side.z);
+      walk(-side.yaw, () => local.pos.x <= side.x - 1);
+      expect(local.insideBuildingId === null, 'the west door should lead out of the bank');
+      walk(side.yaw, () => local.pos.x >= front.x);
+      walk(front.yaw, () => local.pos.z <= rear.z - 1);
+      expect(local.insideBuildingId === null, 'the rear security door should lead out of the bank');
+      walk(rear.yaw, () => local.pos.z >= vault.z - 0.1);
+      expect(local.insideBuildingId === site.id, 'the rear door should lead back to the vault corridor');
+
+      const counter = resolveCityPlacementVec3(city, 'bank_counter');
+      local.pos = { ...counter };
+      local.vel = { x: 0, y: 0, z: 0 };
+      h.sim.career.cleanCash = 900;
+      h.press('interact');
+      expect(h.sim.career.bankCash === 900 && h.sim.career.cleanCash === 0, 'the new teller point should accept deposits');
+
+      const lower = city.ramps.find(({ id }) => id === 'bank_stair_lower')!;
+      const upper = city.ramps.find(({ id }) => id === 'bank_stair_upper')!;
+      const roof = resolveCityPlacementVec3(city, 'bank_roof_entry');
+      local.pos = { x: lower.x, y: lower.baseY, z: lower.z + lower.length / 2 + 1 };
+      walk(Math.PI, () => local.pos.z <= lower.z - lower.length / 2 - 1);
+      expect(Math.abs(local.pos.y - lower.topY) < 0.12, 'lower stair should reach the landing');
+      walk(Math.PI / 2, () => local.pos.x >= upper.x);
+      walk(0, () => local.pos.z >= upper.z + upper.length / 2 + 1);
+      expect(Math.abs(local.pos.y - upper.topY) < 0.12, 'upper stair should reach the roof walkway');
+      walk(-Math.PI / 2, () => local.pos.x <= site.nodes.roof_access.x);
+      walk(Math.PI, () => local.pos.z <= roof.z);
+      local.utilityBelt.drill = true;
+      h.press('interact');
+      expect(h.sim.activeHeist === null, 'the roof must not start a heist on the floor below');
+      const hatchLanding = (level: number) => city.decks.find(({ id }) => id === `bank_hatch_landing_${level}`)!;
+      const top = hatchLanding(1);
+      const middle = hatchLanding(2);
+      const bottom = hatchLanding(3);
+      walk(Math.PI / 2, () => local.pos.x >= top.x, 0.4);
+      const land = (topY: number) => {
+        for (let tick = 0; tick < 180 && (Math.abs(local.pos.y - topY) > 0.1 || !local.grounded); tick++) {
+          stepAgentOnFoot(local, createEmptyPlayerInput(), city, colliders, 1 / 60);
+        }
+        expect(Math.abs(local.pos.y - topY) < 0.1 && local.grounded, `expected hatch landing at ${topY}`);
+      };
+      land(top.topY);
+      walk(Math.PI, () => local.pos.z <= middle.z, 0.35);
+      land(middle.topY);
+      walk(0, () => local.pos.z >= bottom.z, 0.35);
+      land(bottom.topY);
+      walk(Math.PI, () => local.pos.z <= middle.z, 0.35);
+      land(vault.baseY);
+      expect(local.insideBuildingId === site.id, 'the hatch should lead into the security corridor');
+      walk(-Math.PI / 2, () => local.pos.x <= vault.x);
+      h.press('interact');
+      expect((h.sim.activeHeist as { nodeId: string } | null)?.nodeId === 'heist_bank_vault', 'vault remains playable after entering from the roof');
+      const heist = city.heistNodes.find(({ id }) => id === 'heist_bank_vault')!;
+      h.wait(heist.durationSec + 0.2);
+      expect(local.slots.some((slot) => h.sim.items.some((item) => item.id === slot && item.kind === 'vault_duffel')),
+        'the existing vault should still award its duffel after the drill finishes');
+    },
+  },
+  {
+    name: 'jewelry exchange (#101): front, service and roof entries all reach the strongroom; a heavy bag goes out to the getaway',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const site = city.sites.find(({ id }) => id === 'bldg_jewelry_exchange')!;
+      const shell = city.buildings.find(({ id }) => id === site.id)!;
+      const local = h.sim.getLocalAgent();
+      const car = h.sim.getLocalVehicle()!;
+      car.driverId = null;
+      local.vehicleId = null;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      // the building's own local metres (east +x, south +z), as authored in data/jewelryExchange.ts
+      const L = (lx: number, lz: number) => ({ x: shell.x + lx, z: shell.z + lz });
+      const place = (lx: number, lz: number, y = 0) => {
+        local.pos = { ...L(lx, lz), y };
+        local.vel = { x: 0, y: 0, z: 0 };
+      };
+      const walk = (label: string, path: [number, number][]) => {
+        for (const [lx, lz] of path) {
+          const to = L(lx, lz);
+          let tick = 0;
+          for (; tick < 1500 && Math.hypot(to.x - local.pos.x, to.z - local.pos.z) > 0.3; tick++) {
+            local.yaw = Math.atan2(to.x - local.pos.x, to.z - local.pos.z);
+            stepAgentOnFoot(local, input, city, colliders, 1 / 60);
+          }
+          expect(tick < 1500, `${label}: stalled at (${(local.pos.x - shell.x).toFixed(1)}, ${(local.pos.z - shell.z).toFixed(1)}, y ${local.pos.y.toFixed(2)}) heading for (${lx}, ${lz})`);
+          local.vel = { x: 0, y: 0, z: 0 };
+        }
+        for (let tick = 0; tick < 120; tick++) stepAgentOnFoot(local, createEmptyPlayerInput(), city, colliders, 1 / 60); // settle after any drop
+      };
+      const loot = site.nodes.vault;
+      const atLoot = () => Math.hypot(local.pos.x - loot.x, local.pos.z - loot.z) < 0.5 && local.pos.y < 0.2;
+      const keycardToVault: [number, number][] = [[-11.8, 0], [-11.8, -8.6], [9.2, -8.6], [9.2, -4.5], [9.2, 7.5]];
+
+      // 1. Front door (loud): showroom, the keycard door behind the counter, the staff corridor, the strongroom
+      place(-18, 0);
+      walk('front', [[-12, 0]]);
+      expect(local.insideBuildingId === site.id, 'the front door should lead into the showroom');
+      walk('front', keycardToVault);
+      expect(atLoot(), 'the front route should reach the strongroom loot');
+
+      // 2. Service door (quiet): the alley, the staff corridor, the strongroom
+      place(0, -16);
+      walk('service', [[0, -12], [0, -9.2]]);
+      expect(local.insideBuildingId === site.id, 'the alley door should lead into the staff corridor');
+      walk('service', [[9.2, -8.6], [9.2, -4.5], [9.2, 7.5]]);
+      expect(atLoot(), 'the service route should reach the strongroom loot');
+
+      // 3. Roof (quiet): the fire escape, the hatch into the security room, then staff offices, the public
+      //    gallery and balcony, the grand stair, and down through the showroom to the strongroom
+      place(24, 12.5);
+      walk('fire escape', [[16, 12.5], [16, 9.2], [16, -4.3], [16, -6], [17.9, -6], [17.9, -4.2], [17.9, 9.3], [17.2, 10], [7.2, 10], [7.2, -7.8]]);
+      expect(Math.abs(local.pos.y - shell.height) < 0.15 && local.insideBuildingId === null, `the fire escape should reach the roof: y ${local.pos.y.toFixed(2)}`);
+      walk('hatch', [[7.2, -9.5], [7.2, -10]]); // straight down the hatch ladder to the security office floor
+      expect(Math.abs(local.pos.y - 4) < 0.15 && local.insideBuildingId === site.id, `the hatch should drop into the security room: y ${local.pos.y.toFixed(2)}`);
+      walk('offices', [[7, -9], [-4.8, -9], [-4.8, -3.5], [-12.5, -3.5], [-12.5, 9.2], [-11.1, 9.2]]);
+      expect(Math.abs(local.pos.y - 4) < 0.15, `the gallery and balcony are on the upper floor: y ${local.pos.y.toFixed(2)}`);
+      walk('grand stair', [[1.2, 9.2], [3, 9.2], [3, 0]]);
+      expect(local.pos.y < 0.15, `the grand stair should come down to the showroom: y ${local.pos.y.toFixed(2)}`);
+      walk('roof route', keycardToVault);
+      expect(atLoot(), 'the roof route should reach the strongroom loot');
+
+      // 4. Carry-out: a heavy bag from the strongroom to the van spot in the alley
+      const bagId = h.cheatGiveItem('vault_duffel');
+      expect(bagId !== null, 'the bag should go into your hands');
+      walk('carry-out', [[9.2, -4.5], [9.2, -8.6], [0, -8.6], [0, -12], [0, -16]]);
+      const getaway = resolveCityPlacementVec3(city, 'jewelry_getaway');
+      expect(local.slots.includes(bagId!) && Math.hypot(local.pos.x - getaway.x, local.pos.z - getaway.z) < 0.5,
+        'the bag should reach the getaway spot still in your hands');
+    },
+  },
+  {
+    name: 'art gallery (#102): front, service and roof entries all reach the vault; a heavy bag goes straight out to the van bay',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const site = city.sites.find(({ id }) => id === 'bldg_art_gallery')!;
+      const shell = city.buildings.find(({ id }) => id === site.id)!;
+      const local = h.sim.getLocalAgent();
+      const car = h.sim.getLocalVehicle()!;
+      car.driverId = null;
+      local.vehicleId = null;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      const L = (lx: number, lz: number) => ({ x: shell.x + lx, z: shell.z + lz });
+      const place = (lx: number, lz: number, y = 0) => {
+        local.pos = { ...L(lx, lz), y };
+        local.vel = { x: 0, y: 0, z: 0 };
+      };
+      const walk = (label: string, path: [number, number][]) => {
+        for (const [lx, lz] of path) {
+          const to = L(lx, lz);
+          let tick = 0;
+          for (; tick < 1500 && Math.hypot(to.x - local.pos.x, to.z - local.pos.z) > 0.3; tick++) {
+            local.yaw = Math.atan2(to.x - local.pos.x, to.z - local.pos.z);
+            stepAgentOnFoot(local, input, city, colliders, 1 / 60);
+          }
+          expect(tick < 1500, `${label}: stalled at (${(local.pos.x - shell.x).toFixed(1)}, ${(local.pos.z - shell.z).toFixed(1)}, y ${local.pos.y.toFixed(2)}) heading for (${lx}, ${lz})`);
+          local.vel = { x: 0, y: 0, z: 0 };
+        }
+        for (let tick = 0; tick < 120; tick++) stepAgentOnFoot(local, createEmptyPlayerInput(), city, colliders, 1 / 60);
+      };
+      const loot = site.nodes.vault;
+      const atLoot = () => Math.hypot(local.pos.x - loot.x, local.pos.z - loot.z) < 0.5 && local.pos.y < 0.2;
+      const hallToVault: [number, number][] = [[3, -4.8], [7, -4.8], [14.2, -4.8], [14.2, 0], [9, 0], [8, 4.5]];
+
+      // 1. Front door (loud): the hall, the keycard door into the workshop, the corridor, the vault
+      place(0, -11);
+      walk('front', [[0, -6]]);
+      expect(local.insideBuildingId === site.id, 'the front door should lead into the exhibition hall');
+      walk('front', hallToVault);
+      expect(atLoot(), 'the front route should reach the vault');
+
+      // 2. Service door (quiet): the yard, straight down the corridor to the vault door
+      place(25, 0);
+      walk('service', [[18, 0], [15, 0]]);
+      expect(local.insideBuildingId === site.id, 'the service door should lead into the staff corridor');
+      walk('service', [[9, 0], [8, 4.5]]);
+      expect(atLoot(), 'the service route should reach the vault');
+
+      // 3. Roof (quiet): the fire escape from the promenade, the hatch into the security office, the north
+      //    balcony through the upstairs keycard door, the west balcony, the grand stair, the hall, the vault
+      place(-20, -10);
+      walk('fire escape', [[-20, -6.3], [-20, 6.3], [-20, 7.8], [-23.5, 7.8], [-23.5, 6.3], [-23.5, -6.3], [-22, -7], [-16, -7], [10, -2.6], [14.25, -2.6]]);
+      expect(Math.abs(local.pos.y - shell.height) < 0.15 && local.insideBuildingId === null, `the fire escape should reach the roof: y ${local.pos.y.toFixed(2)}`);
+      walk('hatch', [[14.25, -5.25], [14.25, -7]]);
+      expect(Math.abs(local.pos.y - 4) < 0.15 && local.insideBuildingId === site.id, `the hatch should drop into the security office: y ${local.pos.y.toFixed(2)}`);
+      walk('balconies', [[7, -6.5], [3, -6.5], [-15.5, -6.8], [-15.5, 6.4], [-14.3, 6.4]]);
+      expect(Math.abs(local.pos.y - 4) < 0.15, `the balconies are on the upper floor: y ${local.pos.y.toFixed(2)}`);
+      walk('grand stair', [[-1.9, 6.4], [2, 6.4], [2, -1]]);
+      expect(local.pos.y < 0.15, `the grand stair should come down to the hall: y ${local.pos.y.toFixed(2)}`);
+      walk('roof route', hallToVault);
+      expect(atLoot(), 'the roof route should reach the vault');
+
+      // 4. Carry-out: a heavy bag out of the vault, straight down the corridor to the van bay
+      const bagId = h.cheatGiveItem('vault_duffel');
+      expect(bagId !== null, 'the bag should go into your hands');
+      walk('carry-out', [[9, 0], [17.5, 0], [25, 0]]);
+      const getaway = resolveCityPlacementVec3(city, 'gallery_getaway');
+      expect(local.slots.includes(bagId!) && Math.hypot(local.pos.x - getaway.x, local.pos.z - getaway.z) < 0.5,
+        'the bag should reach the van bay still in your hands');
+    },
+  },
+  {
+    name: 'cash-out sites: the van has clear parking and the port has a clear patrol lane',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const lamps = findStreetLampPositions(city);
+      for (const id of ['foundry', 'exchange', 'tideline']) {
+        const feature = `fence_van_stop_${id}`;
+        const position = resolveCityPlacementVec3(city, feature);
+        const apron = city.decks.find((deck) => deck.id === `fence_van_${id}_apron`)!;
+        expect(apron.vehicleApron && position.x === apron.x && position.z === apron.z, `parking should resolve to the ${id} apron`);
+        const support = querySupportSurface(city, position.x, position.z, position.y);
+        expect(support.surfaceId === apron.id, `${id} parking should have solid support, got ${support.surfaceId}`);
+        expect(lamps.every((lamp) =>
+          Math.abs(lamp.x - apron.x) > apron.width / 2 + 0.55 || Math.abs(lamp.z - apron.z) > apron.depth / 2 + 0.55
+        ), 'lamps should remain clear of the van apron');
+      }
+      const berth = city.sites.find(({ id }) => id === 'port_buyer_berth')!;
+      for (const key of ['guard_post', 'searchlight_mount']) {
+        const node = berth.nodes[key];
+        expect(querySupportSurface(city, node.x, node.z, node.baseY).surfaceId === berth.id, `${key} should sit on the berth`);
+      }
+      const { patrol_west: west, patrol_east: east } = berth.nodes;
+      for (let x = west.x; x <= east.x; x++) {
+        expect(querySupportSurface(city, x, west.z, west.baseY).isWater, 'the patrol lane should stay in open water');
+      }
+    },
+  },
+  {
+    name: 'expanded harbor: the lighthouse causeway stays dry and shore recovery stays on that island',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const shore = city.roadGraph.find((node) => node.id === 'lighthouse_shore')!;
+      const island = city.roadGraph.find((node) => node.id === 'lighthouse_strip_junction')!;
+      const route = gpsRoute(city, { ...shore, y: 0 }, island, []);
+      expect(route.length === 2 && route[1].id === island.id, 'GPS should connect the causeway to the island');
+      for (let x = shore.x; x <= island.x; x++) {
+        expect(!querySupportSurface(city, x, shore.z, 0).isWater, 'the causeway should have continuous support');
+      }
+      expect(city.landingStrips?.length === 4, 'expect the public airstrip and three island strips');
+      const dry = { ...island, y: 0 };
+      const car = h.sim.getLocalVehicle()!;
+      car.lastSafePos = dry;
+      car.lastSafeYaw = Math.PI;
+      const strip = city.landingStrips.find((item) => item.id === 'lighthouse_strip')!;
+      car.pos = { x: strip.x, y: city.waterY, z: strip.z + strip.depth };
+      expect(querySupportSurface(city, car.pos.x, car.pos.z, car.pos.y).isWater, 'fixture should be offshore');
+      stepVehiclePhysics(car, createEmptyPlayerInput(), city, buildSolidColliders(city), 1 / 60);
+      expect(car.pos.x === dry.x && car.pos.z === dry.z && car.yaw === Math.PI, 'a splash should recover to the last safe point on the island');
+    },
+  },
+  {
+    name: 'expanded harbor: drive the port catwalk and descend to the yard',
+    city: createNorthExchange,
+    run: (h) => {
+      const city = h.sim.city;
+      const car = h.sim.getLocalVehicle()!;
+      const entrance = city.ramps.find((ramp) => ramp.id === 'port_crane_entry')!;
+      const exit = city.ramps.find((ramp) => ramp.id === 'port_crane_return')!;
+      const input = { ...createEmptyPlayerInput(), throttle: 0.4 };
+      const colliders = buildSolidColliders(city);
+      car.pos = { x: entrance.x - entrance.length / 2 - 3, y: entrance.baseY, z: entrance.z };
+      car.yaw = Math.PI / 2;
+      for (let i = 0; i < 900 && car.pos.x < (entrance.x + exit.x) / 2; i++) {
+        stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+      }
+      expect(Math.abs(car.pos.y - entrance.topY) < 0.1, 'car should reach the elevated catwalk');
+      for (let i = 0; i < 900 && car.pos.x < exit.x + exit.length / 2 + 1; i++) {
+        stepVehiclePhysics(car, input, city, colliders, 1 / 60);
+      }
+      expect(car.pos.x >= exit.x + exit.length / 2 + 1 && car.pos.y < 0.15, 'car should return to the yard');
+    },
+  },
+  {
+    name: 'terrain: support follows both mesh triangles and treats water separately',
+    run: () => {
+      const terrain = { minX: 0, minZ: 0, cellSize: 4, columns: 2, rows: 2, heights: [0, 4, 4, 0] };
+      const city = { ...CITY_CONFIG, terrain, waterY: 0.5, bridges: [], decks: [], ramps: [], buildings: [] };
+      const lower = querySupportSurface(city, 1, 1, 5);
+      const upper = querySupportSurface(city, 3, 3, 5);
+      expect(lower.y === 2 && lower.normal.x < 0 && lower.normal.z < 0, 'first triangle supports at its own slope');
+      expect(upper.y === 2 && upper.normal.x > 0 && upper.normal.z > 0, 'second triangle supports at its own slope');
+      expect(querySupportSurface(city, 0, 0, 5).isWater, 'submerged terrain should return water');
+      expect(querySupportSurface(city, 5, 5, 5).isWater, 'outside the heightfield should return water');
+      const invalid = validateCitySpatialInvariants({ ...city, terrain: { ...terrain, heights: [0] } });
+      expect(invalid.issues.some((issue) => issue.code === 'INVALID_HEIGHTFIELD'), 'incomplete heightfield should fail spatial verification');
+    },
+  },
+  {
+    name: 'gps: cursor zoom keeps the same world point after panning and zooming back out',
+    run: () => {
       const center = { x: 0, z: 0 };
-      const offset = { x: 240, z: -135 }; // synthetic fixture: pixel offset from the map center
+      const offset = { x: 240, z: -135 }; // synthetic fixture: screen pixels relative to the map center
       const first = gpsZoomCenter(center, offset, 0.5, 1);
       expect(first.x === 240 && first.z === -135, 'first zoom should stay under the cursor');
       const panned = { x: first.x + 73, z: first.z - 52 };
       const zoomedIn = gpsZoomCenter(panned, offset, 1, 2);
       const zoomedOut = gpsZoomCenter(zoomedIn, offset, 2, 1);
       expect(zoomedOut.x === panned.x && zoomedOut.z === panned.z, 'zooming back out should preserve the panned view');
-
+    },
+  },
+  {
+    name: 'gps: a zoomed-in click between intersections pins the visible road',
+    city: createNorthExchange,
+    run: (h) => {
       const city = h.sim.city;
-      const road = city.roads.find(({ id }) => id === 'road_north_ring')!;
-      const x = road.x - road.width / 4;
+      const causeway = city.roads.find(({ id }) => id === 'lighthouse_causeway')!;
       const places = gpsPlaces(city);
-      const nearest = findNearestRoadNode(city, { x, y: 0, z: road.z });
-      expect(Math.hypot(nearest.x - x, nearest.z - road.z) > 8, 'fixture should be outside the node snap radius');
-      const pin = pickGpsPin(city, places, x, road.z, 4, 8);
-      expect(pin?.x === x && pin.z === road.z, 'visible pavement between intersections should accept a pin');
+      const pin = pickGpsPin(city, places, causeway.x, causeway.z, 5, 9);
+      expect(pin?.x === causeway.x && pin.z === causeway.z, 'clicking the middle of the causeway should pin that exact point');
+      expect(pickGpsPin(city, places, causeway.x, causeway.z + causeway.depth, 5, 9) === null,
+        'clicking nearby open water should leave the pin alone');
     },
   },
   {
@@ -352,42 +1018,12 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'freight: van + trunk loading, drive the pallet to the docks, get paid',
-    run: (h) => {
-      // Sedans can't carry bulk freight; a new career has to get a van (cheat = stand-in for buying/borrowing one)
-      h.press('enter_exit');
-      const vanId = h.cheatGiveVehicle('van');
-      arrived(h, vanId, { radius: 3 });
-      h.press('enter_exit');
-      expect(h.observe().vehicle?.id === vanId, 'did not get into the van');
-      h.sim.career.exposure = 3; // the police have something on you (#45)
-      h.menu('accept_freight');
-      let o = h.observe();
-      expect(o.job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(o.job)}`);
-      arrived(h, 'job', { fast: true }); // drive to pickup
-      h.press('enter_exit');
-      o = h.observe();
-      const pallet = nearestItem(o, 'freight_pallet');
-      expect(pallet, 'pallet not spawned at pickup');
-      arrived(h, pallet.id, { radius: 2 });
-      h.press('interact');
-      expect(h.observe().player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
-      arrived(h, `rear:${vanId}`, { radius: 1.2 });
-      h.press('interact'); // opens the trunk
-      h.press('interact'); // loads the held pallet
-      expect(h.sim.vehicles.find((v) => v.id === vanId)!.trunkSlots.length === 1, `pallet not loaded in trunk: ${h.observe().events}`);
-      arrived(h, vanId, { radius: 2.5 });
-      h.press('enter_exit');
-      h.wait(0.2);
-      expect(h.observe().job?.pickedUp, `pallet not registered as picked up: ${h.observe().events}`);
-      const before = h.sim.career.cleanCash;
-      arrived(h, 'job', { fast: true, timeoutSec: 240 }); // drive to the dropoff
-      h.wait(3); // the load comes out once the van has stopped
-      expect(h.sim.vehicles.find((v) => v.id === vanId)!.trunkOpen, 'rear doors should open to unload');
-      expect(h.sim.career.cleanCash > before, 'no freight payout');
-      expect(h.sim.career.bankCash === 0, 'a job pays into the Wallet, not the Bank');
-      expect(h.sim.career.activeFreightJob === null, 'job should be complete');
-      expect(h.sim.career.exposure === 2, `legit work should lower Exposure by 1: ${h.sim.career.exposure}`);
-    },
+    run: (h) => checkFreightDelivery(h, 'van'),
+  },
+  {
+    name: 'north exchange: box truck hauls a pallet from the freight depot to the docks',
+    city: createNorthExchange,
+    run: (h) => checkFreightDelivery(h, 'truck'),
   },
   {
     name: 'freight (#72): park short of the dock and walk over: hint when too far, unload when the van is in reach',
@@ -907,62 +1543,12 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'impound (#44): busted in your car, it waits in the precinct lot as it was until you pay the fee',
-    run: (h) => {
-      const c = h.sim.career;
-      const me = () => h.sim.getLocalAgent();
-      const car = h.sim.getLocalVehicle()!;
-      expect(car?.isPersonalOwned, 'should start in the crew sedan');
-      car.health = Math.round(car.maxHealth * 0.6);
-      const dented = car.health;
-      h.cheatCash(0, 0);
-      c.bankCash = 0;
-      c.heat = 1;
-      (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
-
-      const lot = resolveCityPlacementVec3(h.sim.city, 'impound_lot');
-      const desk = resolveCityPlacementVec3(h.sim.city, 'impound_counter');
-      expect(car.impounded && Math.hypot(car.pos.x - lot.x, car.pos.z - lot.z) < 0.5, `the car should be in the impound lot, at ${car.pos.x},${car.pos.z}`);
-      expect(car.health === dented, `no free repair: ${car.health} of ${car.maxHealth}`);
-      expect(!me().vehicleId && car.driverId === null && Math.hypot(me().pos.x - desk.x, me().pos.z - desk.z) < 1, 'you should be walked out at the front desk');
-      expect(h.observe().events.at(-1)?.includes('impounded'), `the bust message should mention the impound: ${h.observe().events.at(-1)}`);
-
-      // the car won't open while it's impounded
-      arrived(h, car.id, { radius: 2.5 });
-      h.press('enter_exit');
-      expect(!me().vehicleId && h.observe().events.at(-1)?.includes('impounded'), 'an impounded car should not open');
-
-      // the fee is clean cash at the desk; with none, nothing happens
-      h.cheatTeleport(desk.x, desk.z);
-      expect(h.observe().prompt?.includes('impound fee'), `desk prompt: ${h.observe().prompt}`);
-      h.press('interact');
-      expect(car.impounded, 'no money, no release');
-      c.bankCash = IMPOUND_FEE + 100;
-      h.press('interact');
-      expect(!car.impounded && c.bankCash === 100, `fee paid from the Bank: bank ${c.bankCash}`);
-
-      arrived(h, car.id, { radius: 2.5 });
-      h.press('enter_exit');
-      expect(h.sim.getLocalVehicle()?.id === car.id, 'a released car can be driven away');
-
-      // #78 review: a second impounded car never lands on a car already standing in the lot
-      const gap = (a: { pos: { x: number; z: number } }, b: { pos: { x: number; z: number } }) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
-      const bust = () => (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
-      h.press('enter_exit'); // the released sedan stays in its bay, uncollected
-      const vanId = h.cheatGiveVehicle('van');
-      const van = h.sim.vehicles.find((v) => v.id === vanId)!;
-      arrived(h, van.id, { radius: 2.5 });
-      h.press('enter_exit');
-      c.heat = 1;
-      bust();
-      expect(van.impounded && gap(van, car) > 5, `the van should take a free bay, ${gap(van, car).toFixed(1)} m from the sedan`);
-      // drive the sedan off, get busted in it again: it must not land on the van
-      arrived(h, car.id, { radius: 2.5 });
-      h.press('enter_exit');
-      h.cheatTeleport(desk.x + 40, desk.z);
-      c.heat = 1;
-      bust();
-      expect(car.impounded && van.impounded && gap(car, van) > 5, `two impounded cars should not share a bay: ${gap(car, van).toFixed(1)} m apart`);
-    },
+    run: checkImpound,
+  },
+  {
+    name: 'north exchange: impound (#44) uses the precinct desk and free lot bays on the preview',
+    city: createNorthExchange,
+    run: checkImpound,
   },
   {
     name: 'impound (#82): a car in the impound lot is still there after a reload, until you pay the fee',
@@ -1023,6 +1609,44 @@ const scenarios: Scenario[] = [
       } finally {
         if (real) Object.defineProperty(globalThis, 'localStorage', real);
         else delete g.localStorage;
+      }
+    },
+  },
+  {
+    name: 'north exchange: preview progress uses a separate career save',
+    run: () => {
+      const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+      const saved = new Map<string, string>();
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) },
+      });
+      try {
+        const regular = loadCareerFromStorage();
+        regular.cleanCash = 9000;
+        saveCareerToStorage(regular);
+        const preview = loadCareerFromStorage(1, 'north-exchange');
+        expect(preview.cleanCash !== regular.cleanCash, 'the preview should start with a fresh career');
+        preview.cleanCash = 1000;
+        preview.ownedFrontIds = ['front_laundromat'];
+        preview.hideoutDirtyCash = 2345;
+        preview.pinnedWaypoint = { ...resolveCityPlacementVec3(CITY_CONFIG, 'hideout'), label: 'Your Hideout' };
+        saveCareerToStorage(preview);
+        const bayEight = new GameSimulation('scenario-old-preview-save', undefined, createNorthExchange(), 'north-exchange', 8);
+        try {
+          expect(bayEight.career.bayIndex === 8, 'the current bay selection should take precedence over the old save bay');
+          expect(bayEight.career.cleanCash === 1000 && bayEight.career.hideoutDirtyCash === 2345, 'the existing save should keep both balances');
+          expect(bayEight.career.ownedFrontIds.includes('front_laundromat'), 'the existing save should keep front ownership');
+          const hideout = resolveCityPlacementVec3(bayEight.city, 'hideout');
+          expect(bayEight.career.pinnedWaypoint?.x === hideout.x && bayEight.career.pinnedWaypoint.z === hideout.z, 'a saved hideout pin should follow the selected bay');
+        } finally {
+          bayEight.dispose();
+        }
+        expect(loadCareerFromStorage(1, 'north-exchange').cleanCash === 1000, 'preview progress should reload');
+        expect(loadCareerFromStorage().cleanCash === 9000, 'preview progress should leave the regular career intact');
+      } finally {
+        if (real) Object.defineProperty(globalThis, 'localStorage', real);
+        else delete (globalThis as { localStorage?: unknown }).localStorage;
       }
     },
   },
@@ -1546,10 +2170,14 @@ const scenarios: Scenario[] = [
         }
         const lampAtDoor = layout.props.find((p) => p.asset === 'street_lamp' && layout.doorways.some((d) => Math.hypot(p.x - d.x, p.z - d.z) < d.r));
         expect(!lampAtDoor, `${city.name}: ${lampAtDoor?.id} stands in front of a door`);
-        // every lamp stays on a kerb line (0.7 m off a road edge) and along that road's run, which the lamp rows overhang by up to half their 26 m spacing (#128)
-        const offKerb = layout.props.find((p) => p.asset === 'street_lamp' && !city.roads.some((r) => r.orientation === 'ns'
-          ? Math.abs(Math.abs(p.x - r.x) - (r.width / 2 + 0.7)) < 0.01 && Math.abs(p.z - r.z) <= r.depth / 2 + 13
-          : Math.abs(Math.abs(p.z - r.z) - (r.depth / 2 + 0.7)) < 0.01 && Math.abs(p.x - r.x) <= r.width / 2 + 13));
+        // every lamp stays on a kerb line (0.7 m off a road edge, or 1.25 m where lamps come from streetLamps.ts) and along
+        // that road's run, which the lamp rows overhang by up to half their 26 m spacing; ring lamps stay on their ring (#128)
+        const onLine = (d: number, half: number) => [0.7, 1.25].some((o) => Math.abs(d - (half + o)) < 0.01);
+        const offKerb = layout.props.find((p) => p.asset === 'street_lamp' && !city.roads.some((r) => r.shape === 'circle'
+          ? Math.abs(Math.hypot(p.x - r.x, p.z - r.z) - (r.width / 2 + 1.25)) < 0.01
+          : r.orientation === 'ns'
+            ? onLine(Math.abs(p.x - r.x), r.width / 2) && Math.abs(p.z - r.z) <= r.depth / 2 + 13
+            : onLine(Math.abs(p.z - r.z), r.depth / 2) && Math.abs(p.x - r.x) <= r.width / 2 + 13));
         expect(!offKerb, `${city.name}: ${offKerb?.id} at ${offKerb?.x},${offKerb?.z} has left its kerb`);
       }
     },
@@ -1653,10 +2281,122 @@ const scenarios: Scenario[] = [
   },
 ];
 
+function checkFreightDelivery(h: AgentHarness, archetype: 'van' | 'truck'): void {
+  // Sedans can't carry bulk freight; a new career has to get a freight vehicle (cheat = stand-in for buying/borrowing one)
+  h.press('enter_exit');
+  const vehicleId = h.cheatGiveVehicle(archetype);
+  arrived(h, vehicleId, { radius: 3 });
+  h.press('enter_exit');
+  expect(h.observe().vehicle?.id === vehicleId, 'did not get into the freight vehicle');
+  h.sim.career.exposure = 3;
+  // Exposure any crime on the way adds (the autopilot can clip a police cruiser in traffic), so the check below
+  // isolates what the delivery itself does
+  let crimeExposure = 0;
+  const addCrimeHeat = h.sim.addCrimeHeat.bind(h.sim);
+  h.sim.addCrimeHeat = (amount: number, reason: string) => {
+    if (!h.sim.getLocalAgent().masked) crimeExposure += amount;
+    addCrimeHeat(amount, reason);
+  };
+  h.menu('accept_freight');
+  let o = h.observe();
+  expect(o.job?.kind === 'pallet', `expected pallet job, got ${JSON.stringify(o.job)}`);
+  arrived(h, 'job', { fast: true }); // drive to pickup
+  h.press('enter_exit');
+  o = h.observe();
+  const pallet = nearestItem(o, 'freight_pallet');
+  expect(pallet, 'pallet not spawned at pickup');
+  arrived(h, pallet.id, { radius: 2 });
+  h.press('interact');
+  expect(h.observe().player.hands.some((s) => s.includes('Freight Pallet')), 'pallet not in hands');
+  arrived(h, `rear:${vehicleId}`, { radius: 1.2 });
+  h.press('interact'); // opens the trunk
+  h.press('interact'); // loads the held pallet
+  expect(h.sim.vehicles.find((v) => v.id === vehicleId)!.trunkSlots.length === 1, `pallet not loaded in trunk: ${h.observe().events}`);
+  arrived(h, vehicleId, { radius: 2.5 });
+  h.press('enter_exit');
+  h.wait(0.2);
+  expect(h.observe().job?.pickedUp, `pallet not registered as picked up: ${h.observe().events}`);
+  const before = h.sim.career.cleanCash;
+  if (archetype === 'truck') {
+    const apron = resolveCityPlacementVec3(h.sim.city, 'freight_dock_bay');
+    arrived(h, `${apron.x}, ${apron.z - 18}`, { radius: 3, timeoutSec: 240 });
+  }
+  arrived(h, 'job', { radius: 3, timeoutSec: 240 });
+  // Stop polling at delivery so subsequent traffic does not hide the unload state.
+  for (let i = 0; i < 30 && h.sim.career.activeFreightJob; i++) {
+    h.hold({ handbrake: true }, 0.1);
+  }
+  expect(h.sim.vehicles.find((v) => v.id === vehicleId)!.trunkOpen, 'rear doors should open to unload');
+  expect(h.sim.career.cleanCash > before, 'no freight payout');
+  expect(h.sim.career.bankCash === 0, 'a job pays into the Wallet, not the Bank');
+  expect(h.sim.career.activeFreightJob === null, 'job should be complete');
+  const expected = Math.min(EXPOSURE_MAX, 3 + crimeExposure) - 1;
+  expect(h.sim.career.exposure === expected, `legit work should lower Exposure by 1: ${h.sim.career.exposure} (expected ${expected})`);
+}
+
+function checkImpound(h: AgentHarness): void {
+  const c = h.sim.career;
+  const me = () => h.sim.getLocalAgent();
+  const car = h.sim.getLocalVehicle()!;
+  expect(car?.isPersonalOwned, 'should start in the crew sedan');
+  car.health = Math.round(car.maxHealth * 0.6);
+  const dented = car.health;
+  h.cheatCash(0, 0);
+  c.bankCash = 0;
+  c.heat = 1;
+  (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
+
+  const lot = resolveCityPlacementVec3(h.sim.city, 'impound_lot');
+  const desk = resolveCityPlacementVec3(h.sim.city, 'impound_counter');
+  expect(car.impounded && Math.hypot(car.pos.x - lot.x, car.pos.z - lot.z) < 0.5, `the car should be in the impound lot, at ${car.pos.x},${car.pos.z}`);
+  expect(car.health === dented, `no free repair: ${car.health} of ${car.maxHealth}`);
+  expect(!me().vehicleId && car.driverId === null && Math.hypot(me().pos.x - desk.x, me().pos.z - desk.z) < 1, 'you should be walked out at the front desk');
+  expect(h.observe().events.at(-1)?.includes('impounded'), `the bust message should mention the impound: ${h.observe().events.at(-1)}`);
+
+  // the car won't open while it's impounded
+  arrived(h, car.id, { radius: 2.5 });
+  h.press('enter_exit');
+  expect(!me().vehicleId && h.observe().events.at(-1)?.includes('impounded'), 'an impounded car should not open');
+
+  // the fee is clean cash at the desk; with none, nothing happens
+  h.cheatTeleport(desk.x, desk.z);
+  expect(h.observe().prompt?.includes('impound fee'), `desk prompt: ${h.observe().prompt}`);
+  h.press('interact');
+  expect(car.impounded, 'no money, no release');
+  c.bankCash = IMPOUND_FEE + 100;
+  h.press('interact');
+  expect(!car.impounded && c.bankCash === 100, `fee paid from the Bank: bank ${c.bankCash}`);
+
+  arrived(h, car.id, { radius: 2.5 });
+  h.press('enter_exit');
+  expect(h.sim.getLocalVehicle()?.id === car.id, 'a released car can be driven away');
+
+  // #78 review: a second impounded car never lands on a car already standing in the lot
+  const gap = (a: { pos: { x: number; z: number } }, b: { pos: { x: number; z: number } }) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
+  const bust = () => (h.sim as unknown as { triggerBusted(a: unknown): void }).triggerBusted(me());
+  h.press('enter_exit'); // the released sedan stays in its bay, uncollected
+  const vanId = h.cheatGiveVehicle('van');
+  const van = h.sim.vehicles.find((v) => v.id === vanId)!;
+  arrived(h, van.id, { radius: 2.5 });
+  h.press('enter_exit');
+  c.heat = 1;
+  bust();
+  expect(van.impounded && gap(van, car) > 5, `the van should take a free bay, ${gap(van, car).toFixed(1)} m from the sedan`);
+  // drive the sedan off, get busted in it again: it must not land on the van
+  arrived(h, car.id, { radius: 2.5 });
+  h.press('enter_exit');
+  h.cheatTeleport(desk.x + 40, desk.z);
+  c.heat = 1;
+  bust();
+  expect(car.impounded && van.impounded && gap(car, van) > 5, `two impounded cars should not share a bay: ${gap(car, van).toFixed(1)} m apart`);
+}
+
 const filter = process.argv.slice(2).join(' ').toLowerCase();
 let failed = 0;
 for (const sc of scenarios.filter((s) => !filter || s.name.toLowerCase().includes(filter))) {
-  const h = new AgentHarness({ seed: sc.seed ?? 1337, roomId: `scenario-${sc.name.length}` });
+  const roomId = `scenario-${sc.name.length}`;
+  const sim = sc.city ? new GameSimulation(roomId, undefined, sc.city()) : undefined;
+  const h = new AgentHarness({ seed: sc.seed ?? 1337, roomId, sim });
   const t0 = Date.now();
   try {
     sc.run(h);

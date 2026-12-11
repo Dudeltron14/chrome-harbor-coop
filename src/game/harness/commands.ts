@@ -16,7 +16,7 @@ export type HarnessCommand =
   | ({ cmd: 'goto'; target: string } & GotoOptions)
   | { cmd: 'menu'; action: MenuAction }
   | { cmd: 'reset'; seed?: number }
-  | { cmd: 'cheat'; teleport?: { x: number; z: number; y?: number }; clean?: number; dirty?: number; heat?: number; exposure?: number; raidAtSec?: number; giveItem?: ItemKind; giveTool?: UtilityToolId; giveVehicle?: VehicleArchetypeId };
+  | { cmd: 'cheat'; teleport?: { x: number; z: number; y?: number; yaw?: number }; clean?: number; dirty?: number; heat?: number; exposure?: number; raidAtSec?: number; giveItem?: ItemKind; giveTool?: UtilityToolId; giveVehicle?: VehicleArchetypeId };
 
 export interface CommandResponse {
   ok: boolean;
@@ -81,7 +81,7 @@ export function runCommand(h: AgentHarness, c: HarnessCommand): CommandResponse 
       case 'cheat': {
         const done: string[] = [];
         if (c.teleport) {
-          h.cheatTeleport(Number(c.teleport.x), Number(c.teleport.z), c.teleport.y);
+          h.cheatTeleport(Number(c.teleport.x), Number(c.teleport.z), c.teleport.y, c.teleport.yaw);
           done.push('teleport');
         }
         if (c.clean !== undefined || c.dirty !== undefined) {
@@ -182,7 +182,7 @@ export function parseWords(words: string[]): HarnessCommand {
       const tp = typeof flags.teleport === 'string' ? flags.teleport.split(',').map(Number) : null;
       return {
         cmd: 'cheat',
-        teleport: tp ? { x: tp[0], z: tp[1] } : undefined,
+        teleport: tp ? { x: tp[0], z: tp[1], ...(tp.length > 2 ? { y: tp[2] } : {}), ...(tp.length > 3 ? { yaw: tp[3] } : {}) } : undefined,
         clean: num(flags.clean),
         dirty: num(flags.dirty),
         heat: num(flags.heat),

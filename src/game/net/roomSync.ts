@@ -109,7 +109,7 @@ export class RoomSyncAdapter {
     }
   }
 
-  public broadcastState(packet: Omit<PeerStatePacket, 'peerId' | 'bayIndex' | 'ts'>, blockedBridgeIds: string[], dt: number): void {
+  public broadcastState(packet: Omit<PeerStatePacket, 'peerId' | 'ts'>, blockedBridgeIds: string[], dt: number): void {
     this.sendAccumulator += dt;
     const now = Date.now();
     for (const [id, p] of this.peers) {
@@ -120,7 +120,7 @@ export class RoomSyncAdapter {
 
     this.transmit({
       type: 'state',
-      payload: { ...packet, peerId: this.peerId, bayIndex: this.assignedBayIndex, ts: now },
+      payload: { ...packet, peerId: this.peerId, ts: now },
     });
     if (this.isHost) {
       this.transmit({ type: 'host_world', hostId: this.peerId, blockedBridgeIds });
