@@ -1,7 +1,609 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { eraGrade, glowsAtNight } from './atmosphere';
 
-/**
- * Old Town Precinct & Evidence Lockup (#105) dressing, in the building's local metres (see data/evidenceLockup.ts).
- * The layout ships first; the look (signs, desk, cells, cage, monitors, sally port, fire stair) follows in part 2.
- */
-export function dressEvidenceLockup(_group: THREE.Group): void {}
+/** Old Town Precinct & Evidence Lockup (#105) dressing, in the building's local metres (see data/evidenceLockup.ts). */
+export function dressEvidenceLockup(group: THREE.Group): void {
+  const std = (color: number, roughness: number, metalness = 0) =>
+    new THREE.MeshStandardMaterial({ color: eraGrade(color), roughness, metalness });
+  const stone = std(0xc9bfa8, 0.85);
+  const blue = std(0x2f5fa0, 0.55);
+  const navy = std(0x1c2c4a, 0.6);
+  const gold = std(0xd6a24a, 0.35, 0.65);
+  const steel = std(0x6a767c, 0.4, 0.55);
+  const darkSteel = std(0x3b4246, 0.45, 0.5);
+  const wood = std(0x5a3f2e, 0.7);
+  const black = std(0x16161a, 0.5);
+  const white = std(0xf1efe8, 0.85);
+  const kraft = std(0xb08a5a, 0.95);
+  const cardboard = std(0x9a7a52, 0.95);
+  const cash = std(0x6d9a5a, 0.8);
+  const rubber = std(0x161616, 0.9);
+  const hazard = [std(0xe0b429, 0.6), std(0x1d1d1d, 0.6)];
+  const led = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  const readerGlow = new THREE.MeshBasicMaterial({ color: 0x46ff8c });
+  const opal = new THREE.MeshBasicMaterial({ color: 0xf4f8ff });
+  const tubeGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xf4f8ff, emissive: 0xe8f0ff, roughness: 0.4 }), 'emissiveIntensity', 0.6, 1.6);
+  const warmGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xe8e2c8), emissive: 0xffe2a8, roughness: 0.9 }), 'emissiveIntensity', 0.35, 1.1);
+  const blueLamp = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0x7fb0ff, emissive: 0x3d7dff, roughness: 0.3 }), 'emissiveIntensity', 0.8, 2.8);
+  const redLamp = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xff6a5a, emissive: 0xff2a1a, roughness: 0.3 }), 'emissiveIntensity', 0.8, 2.8);
+  const beacon = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff2010, roughness: 0.4 }), 'emissiveIntensity', 0.8, 3);
+  const headlamp = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xfff6dc, emissive: 0xfff0c0, roughness: 0.3 }), 'emissiveIntensity', 0.3, 1.4);
+  const glass = new THREE.MeshStandardMaterial({ color: 0xbfe3e8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false });
+  const winGlass = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0x30404a), emissive: 0xffe6b0, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.6, depthWrite: false }), 'emissiveIntensity', 0.05, 0.6);
+  const mesh = new THREE.MeshStandardMaterial({ color: eraGrade(0x9aa3a6), roughness: 0.6, metalness: 0.4, transparent: true, opacity: 0.3, depthWrite: false });
+
+  const box = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    group.add(m);
+    return m;
+  };
+  const cyl = (mat: THREE.Material, r: number, len: number, x: number, y: number, z: number, axis: 'x' | 'y' | 'z', seg = 16) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat);
+    m.position.set(x, y, z);
+    if (axis === 'x') m.rotation.z = Math.PI / 2;
+    if (axis === 'z') m.rotation.x = Math.PI / 2;
+    group.add(m);
+    return m;
+  };
+  const light = (color: number, intensity: number, distance: number, x: number, y: number, z: number) => {
+    const l = new THREE.PointLight(color, intensity, distance, 1.6);
+    l.position.set(x, y, z);
+    group.add(l);
+  };
+  const canvasFace = (draw: (ctx: CanvasRenderingContext2D) => void, w: number, h: number, x: number, y: number, z: number, yaw: number,
+    transparent = false) => {
+    if (typeof document === 'undefined') return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = Math.max(32, Math.round(512 * (h / w)));
+    draw(canvas.getContext('2d')!);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent, depthWrite: !transparent }));
+    face.position.set(x, y, z);
+    face.rotation.y = yaw;
+    group.add(face);
+  };
+  /** A plate on a wall; yaw is the direction it faces (0 = +z) */
+  const placard = (title: string, subtitle: string, width: number, x: number, y: number, z: number, yaw = 0, bg = '#1c2c4a') => {
+    const backing = box(darkSteel, width, 0.62, 0.1, x, y, z);
+    backing.rotation.y = yaw;
+    canvasFace((ctx) => {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, ctx.canvas.height);
+      ctx.strokeStyle = '#d6a24a';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(8, 8, 496, ctx.canvas.height - 16);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 40px Arial';
+      ctx.fillText(title, 256, ctx.canvas.height * 0.46, 478);
+      ctx.fillStyle = '#d6dce8';
+      ctx.font = 'bold 22px Arial';
+      ctx.fillText(subtitle, 256, ctx.canvas.height * 0.78, 478);
+    }, width, 0.62, x + Math.sin(yaw) * 0.055, y, z + Math.cos(yaw) * 0.055, yaw);
+  };
+  /** The precinct's board: white on police blue, a gold star at each end */
+  const sign = (title: string, subtitle: string, width: number, height: number, x: number, y: number, z: number, yaw: number) => {
+    const backing = box(navy, width, height, 0.16, x, y, z);
+    backing.rotation.y = yaw;
+    canvasFace((ctx) => {
+      const h = ctx.canvas.height;
+      ctx.fillStyle = '#2f5fa0';
+      ctx.fillRect(0, 0, 512, h);
+      ctx.fillStyle = '#1c2c4a';
+      ctx.fillRect(0, h * 0.78, 512, h * 0.22);
+      const star = (cx: number) => {
+        ctx.fillStyle = '#e8c06a';
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 ? h * 0.11 : h * 0.27;
+          const a = -Math.PI / 2 + (i * Math.PI) / 5;
+          ctx.lineTo(cx + Math.cos(a) * r, h * 0.4 + Math.sin(a) * r);
+        }
+        ctx.fill();
+      };
+      star(h * 0.4);
+      star(512 - h * 0.4);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${Math.round(h * 0.34)}px Arial Black, Arial`;
+      ctx.fillText(title, 256, h * 0.53, 512 - h * 1.7);
+      ctx.fillStyle = '#e8c06a';
+      ctx.font = `bold ${Math.round(h * 0.13)}px Arial`;
+      ctx.fillText(subtitle, 256, h * 0.94, 490);
+    }, width, height, x + Math.sin(yaw) * 0.09, y, z + Math.cos(yaw) * 0.09, yaw);
+  };
+  const reader = (x: number, y: number, z: number, nx: number, nz: number) => {
+    const across = nx !== 0;
+    box(std(0x1d2224, 0.5, 0.4), across ? 0.1 : 0.42, 0.62, across ? 0.42 : 0.1, x, y, z);
+    box(blue, across ? 0.11 : 0.46, 0.05, across ? 0.46 : 0.11, x, y + 0.34, z);
+    box(readerGlow, across ? 0.02 : 0.28, 0.07, across ? 0.28 : 0.02, x + nx * 0.06, y + 0.17, z + nz * 0.06);
+    box(led, 0.05, 0.05, 0.05, x + nx * 0.06, y - 0.12, z + nz * 0.06);
+  };
+  const frame = (mat: THREE.Material, alongX: boolean, a: number, b: number, at: number, base = 0, depth = 0.5) => {
+    for (const s of [a, b]) box(mat, alongX ? 0.14 : depth, 3.06, alongX ? depth : 0.14, alongX ? s : at, base + 1.53, alongX ? at : s);
+    box(mat, alongX ? b - a + 0.14 : depth, 0.14, alongX ? depth : b - a + 0.14, alongX ? (a + b) / 2 : at, base + 3, alongX ? at : (a + b) / 2);
+  };
+  const decal = (text: string, color: string, w: number, h: number, x: number, z: number, yaw: number, font = 'bold 92px Arial') => {
+    if (typeof document === 'undefined') return;
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = Math.max(32, Math.round(512 * (h / w)));
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 256, c.height / 2, 490);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    m.rotation.set(-Math.PI / 2, 0, yaw);
+    m.position.set(x, 0.09, z);
+    group.add(m);
+  };
+  /** One texture per colour: a white label with a red EVIDENCE stamp, for boxes and bags */
+  const tagMats = new Map<number, THREE.Material>();
+  const tagged = (base: number) => {
+    if (typeof document === 'undefined') return std(base, 0.9);
+    let m = tagMats.get(base);
+    if (m) return m;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#' + new THREE.Color(eraGrade(base)).getHexString();
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#f1efe8';
+    ctx.fillRect(18, 34, 92, 60);
+    ctx.fillStyle = '#c0281e';
+    ctx.font = 'bold 19px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('EVIDENCE', 64, 58);
+    ctx.fillStyle = '#333';
+    ctx.fillRect(28, 68, 72, 4);
+    ctx.fillRect(28, 78, 52, 4);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    m = new THREE.MeshStandardMaterial({ map, roughness: 0.9 });
+    tagMats.set(base, m);
+    return m;
+  };
+  const brick = (x: number, y: number, z: number, along = true) => {
+    box(cash, along ? 0.32 : 0.16, 0.1, along ? 0.16 : 0.32, x, y + 0.05, z);
+    box(white, along ? 0.05 : 0.17, 0.105, along ? 0.17 : 0.05, x, y + 0.05, z);
+  };
+
+  /* ---------------- outside: the shell ---------------- */
+  // a stone plinth (broken at the doorways), a stone band at the floor line, a cornice; darker brick pilasters
+  for (const [w, d, x, z] of [
+    [14.3, 0.3, -9.05, 13.12], [14.3, 0.3, 9.05, 13.12], [14.3, 0.3, -9.05, -13.12], [14.3, 0.3, 9.05, -13.12],
+    [0.3, 26.4, 16.12, 0], [0.3, 11.3, -16.12, -7.35], [0.3, 11.3, -16.12, 7.35],
+  ] as const) box(stone, w, 0.8, d, x, 0.4, z);
+  for (const [w, d, x, z] of [[32.4, 0.3, 0, -13.12], [32.4, 0.3, 0, 13.12], [0.3, 26.4, -16.12, 0], [0.3, 26.4, 16.12, 0]] as const) {
+    box(stone, w + 0.3, 0.45, d + 0.3, x, 8.85, z);
+    box(stone, w + 0.04, 0.3, d + 0.04, x, 4.5, z);
+  }
+  const brickDark = std(0x86493a, 0.85);
+  for (const z of [-13.2, 13.2]) for (const x of [-12, -6, 6, 12]) box(brickDark, 0.6, 8.6, 0.2, x, 4.3, z);
+  for (const x of [-16.2, 16.2]) for (const z of [-8, 8]) box(brickDark, 0.2, 8.6, 0.6, x, 4.3, z);
+  // tall upper windows, lit at night; barred slits low on the cells' wall; records' windows
+  for (const [x, z] of [[-9, 13.06], [9, 13.06], [-14, 13.06], [14, 13.06], [-9, -13.06], [9, -13.06], [-3, -13.06], [3, -13.06]] as const) {
+    box(winGlass, 2.2, 2.2, 0.06, x, 6.6, z);
+    box(stone, 2.6, 0.16, 0.3, x, 5.42, z);
+    box(stone, 2.6, 0.16, 0.3, x, 7.78, z);
+    box(darkSteel, 0.06, 2.2, 0.1, x, 6.6, z + (z > 0 ? 0.03 : -0.03));
+  }
+  for (const z of [-6, 6]) {
+    box(winGlass, 0.06, 2.2, 2.2, -16.06, 6.6, z);
+    box(stone, 0.3, 0.16, 2.6, -16.06, 5.42, z);
+  }
+  for (const x of [8, 11, 14]) {
+    box(black, 0.9, 0.35, 0.06, x, 2.6, 13.06);
+    for (let i = 0; i < 5; i++) box(steel, 0.04, 0.35, 0.05, x - 0.36 + i * 0.18, 2.6, 13.1);
+  }
+  for (const x of [-9, -12.5]) {
+    box(winGlass, 2, 1.6, 0.06, x, 1.9, 13.06);
+    box(stone, 2.3, 0.14, 0.3, x, 1.05, 13.1);
+  }
+
+  /* ---------------- the front (south): the public entrance ---------------- */
+  // a portico: two stone columns, an entablature, the precinct's board, blue globe lamps beside the door
+  for (const x of [-3.2, 3.2]) {
+    cyl(stone, 0.32, 4.1, x, 2.05, 14.6, 'y', 14);
+    box(stone, 0.9, 0.25, 0.9, x, 0.12, 14.6);
+    box(stone, 0.85, 0.25, 0.85, x, 4.1, 14.6);
+  }
+  box(stone, 8, 0.6, 2.2, 0, 4.5, 14.1);
+  box(blue, 8.04, 0.12, 2.24, 0, 4.2, 14.1);
+  sign('OLD TOWN PRECINCT', 'HARBOR CITY POLICE DEPARTMENT  ·  EST. 1921', 11, 1.8, 0, 6.3, 13.12, 0);
+  for (const x of [-2.4, 2.4]) {
+    box(darkSteel, 0.1, 0.5, 0.25, x, 2.5, 13.2);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), blueLamp);
+    globe.position.set(x, 2.75, 13.4);
+    group.add(globe);
+    box(gold, 0.3, 0.06, 0.3, x, 3.05, 13.4);
+  }
+  light(0x9cc0ff, 5, 9, 0, 3.4, 15.4);
+  light(0xfff0d0, 4, 8, 0, 3.8, 14.6);
+  frame(gold, true, -1.86, 1.86, 12.86);
+  canvasFace((ctx) => {
+    const h = ctx.canvas.height;
+    ctx.clearRect(0, 0, 512, h);
+    ctx.fillStyle = '#e8c06a';
+    ctx.font = `bold ${Math.round(h * 0.55)}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.fillText('POLICE', 256, h * 0.72, 480);
+  }, 2.6, 0.5, 0, 3.5, 13.1, 0, true);
+  // a flagpole and a notice case by the steps
+  cyl(steel, 0.06, 9, 6.8, 4.5, 15.2, 'y', 8);
+  box(std(0x2f5fa0, 0.8), 1.6, 1, 0.02, 7.6, 8.3, 15.2);
+  box(wood, 1.2, 1.6, 0.15, -5.4, 1.6, 13.2);
+  box(white, 1.0, 1.3, 0.02, -5.4, 1.6, 13.29);
+  for (let i = 0; i < 3; i++) box(std([0xc0281e, 0x2f5fa0, 0x333333][i], 0.8), 0.25, 0.32, 0.01, -5.72 + i * 0.32, 1.85, 13.3);
+  decal('POLICE VEHICLES ONLY', '#e8e2cc', 5, 0.55, 9, 18, 0, 'bold 56px Arial');
+
+  /* ---------------- the side door (west, the alley) and the back door (north, the sally port) ---------------- */
+  frame(darkSteel, false, -1.86, 1.86, -15.86);
+  reader(-16.25, 1.4, -2.4, -1, 0);
+  placard('PRECINCT STAFF', 'KEYCARD ONLY  ·  NO ENTRY', 3, -16.24, 3.7, 0, -Math.PI / 2);
+  box(darkSteel, 0.5, 0.1, 1.2, -16.45, 3.25, 0);
+  box(warmGlow, 0.3, 0.08, 0.5, -16.6, 3.17, 0);
+  light(0xffe0b0, 3, 7, -17, 3, 0);
+  frame(darkSteel, true, -1.86, 1.86, -12.86);
+  for (const x of [-1.86, 1.86]) for (let i = 0; i < 7; i++) box(hazard[i % 2], 0.16, 0.4, 0.04, x, 0.2 + i * 0.4, -13.14);
+  reader(2.4, 1.4, -13.25, 0, -1);
+  placard('SALLY PORT', 'PRISONER TRANSFER  ·  ARMED ESCORT', 3.2, 0, 3.7, -13.24, Math.PI, '#20282a');
+  box(darkSteel, 1.2, 0.1, 0.5, 0, 3.25, -13.45);
+  box(warmGlow, 0.5, 0.08, 0.3, 0, 3.17, -13.6);
+  light(0xffe0b0, 4, 8, 0, 3.2, -14.4);
+
+  /* ---------------- the sally port ---------------- */
+  for (const [x0, z0, x1, z1] of [[-22, -40, 18, -40], [18, -40, 18, -13], [-22, -40, -22, -31], [-22, -25, -22, -13], [-22, -13, -16, -13], [16, -13, 18, -13]] as const) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const alongX = z0 === z1;
+    box(mesh, alongX ? len : 0.03, 2.2, alongX ? 0.03 : len, (x0 + x1) / 2, 1.2, (z0 + z1) / 2);
+    const n = Math.max(1, Math.round(len / 2.3));
+    for (let i = 0; i <= n; i++) box(steel, 0.08, 2.9, 0.08, x0 + ((x1 - x0) * i) / n, 1.45, z0 + ((z1 - z0) * i) / n);
+    for (const dy of [2.45, 2.65, 2.85]) box(darkSteel, alongX ? len : 0.02, 0.02, alongX ? 0.02 : len, (x0 + x1) / 2, dy, (z0 + z1) / 2);
+    box(steel, alongX ? len : 0.05, 0.05, alongX ? 0.05 : len, (x0 + x1) / 2, 2.32, (z0 + z1) / 2);
+  }
+  // the gate: heavy posts with red lamps, the leaf run back outside the fence, a sign
+  for (const z of [-31, -25]) {
+    box(darkSteel, 0.35, 3.4, 0.35, -22, 1.7, z);
+    box(redLamp, 0.2, 0.2, 0.2, -22, 3.5, z);
+  }
+  box(mesh, 0.03, 2, 6, -22.5, 1.1, -34.2);
+  box(steel, 0.08, 0.1, 6, -22.5, 2.1, -34.2);
+  box(steel, 0.08, 0.1, 6, -22.5, 0.2, -34.2);
+  placard('SALLY PORT', 'AUTHORIZED VEHICLES ONLY', 2.8, -22.12, 2.3, -22.8, -Math.PI / 2);
+  // the patrol car over its solid box: white doors, a black body and roof, a red and blue bar, wheels, POLICE
+  const PX = 8;
+  const PZ = -28;
+  box(white, 2.04, 0.6, 2.2, PX, 0.95, PZ + 0.2);
+  box(std(0x1a1c22, 0.4, 0.3), 1.8, 0.6, 2.4, PX, 1.75, PZ + 0.1);
+  box(std(0x2a3a48, 0.1, 0.4), 1.82, 0.5, 2.0, PX, 1.75, PZ + 0.1);
+  box(redLamp, 0.6, 0.14, 0.3, PX - 0.4, 2.12, PZ + 0.1);
+  box(blueLamp, 0.6, 0.14, 0.3, PX + 0.4, 2.12, PZ + 0.1);
+  for (const sx of [-1, 1]) for (const dz of [-1.5, 1.5]) cyl(rubber, 0.38, 0.28, PX + sx * 0.95, 0.38, PZ + dz, 'x', 14);
+  for (const sx of [-1, 1]) box(headlamp, 0.3, 0.15, 0.04, PX + sx * 0.6, 0.95, PZ + 2.32);
+  for (const sx of [-1, 1]) {
+    canvasFace((ctx) => {
+      const h = ctx.canvas.height;
+      ctx.clearRect(0, 0, 512, h);
+      ctx.fillStyle = '#1c2c4a';
+      ctx.font = `bold ${Math.round(h * 0.6)}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.fillText('POLICE', 256, h * 0.72, 480);
+    }, 1.8, 0.4, PX + sx * 1.03, 0.95, PZ + 0.2, sx * Math.PI / 2, true);
+  }
+  // the van spot by the back door, a floodlight pole, the dumpster
+  for (const x of [-10, -6]) box(hazard[0], 0.14, 0.012, 7, x, 0.08, -26);
+  for (const z of [-29.5, -22.5]) box(hazard[0], 4.14, 0.012, 0.14, -8, 0.08, z);
+  decal('PRISONER TRANSPORT', '#e0b429', 3.6, 0.55, -8, -23.5, 0, 'bold 60px Arial');
+  box(darkSteel, 0.22, 7.5, 0.22, 16.6, 3.75, -38.6);
+  box(darkSteel, 1.6, 0.12, 0.12, 15.9, 7.45, -38.6);
+  box(tubeGlow, 0.9, 0.12, 0.45, 15.3, 7.35, -38.6);
+  light(0xf4f8ff, 10, 20, 14, 6.6, -34);
+  box(std(0x2d5a76, 0.6, 0.2), 3.3, 0.1, 1.7, 12, 1.56, -15);
+  for (const x of [10.8, 12, 13.2]) box(std(0x2d5a76, 0.6, 0.2), 0.1, 1.3, 1.65, x, 0.8, -15);
+
+  /* ---------------- the fire stair (east) and the roof ---------------- */
+  for (const [x, z, top] of [[16.3, 9.7, 4.25], [23.7, 6.2, 4.25], [16.3, -8.3, 8.65], [23.7, -6.2, 8.65]] as const) box(steel, 0.18, top, 0.18, x, top / 2, z);
+  for (const [y, z] of [[1.6, -3], [3.9, 3], [6.2, -1], [8.3, -5]] as const) box(steel, 8, 0.14, 0.14, 20, y, z);
+  placard('FIRE STAIR', 'ROOF ACCESS  ·  KEEP CLEAR', 2.6, 16.13, 2.4, -10.2, Math.PI / 2, '#20282a');
+  light(0xffe0b0, 3, 7, 19, 6.4, 8);
+  const HX = -11;
+  const HZ = -7;
+  for (const [w, d, x, z] of [[2.7, 0.2, HX, HZ - 1.35], [2.7, 0.2, HX, HZ + 1.35], [0.2, 2.7, HX - 1.35, HZ], [0.2, 2.7, HX + 1.35, HZ]] as const) {
+    for (let i = 0; i < 6; i++) box(hazard[i % 2], w > d ? w / 6 : d, 0.6, w > d ? d : d / 6, w > d ? x - w / 2 + w / 12 + (i * w) / 6 : x, 9.3, w > d ? z : z - d / 2 + d / 12 + (i * d) / 6);
+  }
+  // the hatch lid stands open on two hinges at its south edge, with a frame and a handle
+  const lid = new THREE.Group();
+  lid.position.set(HX, 9.62, HZ + 1.35);
+  lid.rotation.x = 1.3;
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 2.4), std(0xaab3b6, 0.45, 0.4));
+  plate.position.z = -1.2;
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 0.12), darkSteel);
+  rim.position.z = -2.4;
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.06), gold);
+  handle.position.set(0, 0.1, -2.2);
+  lid.add(plate, rim, handle);
+  group.add(lid);
+  for (const dx of [-0.9, 0.9]) cyl(darkSteel, 0.08, 0.3, HX + dx, 9.62, HZ + 1.35, 'x', 10);
+  box(black, 2.3, 0.02, 2.3, HX, 8.66, HZ);
+  box(beacon, 0.3, 0.3, 0.3, HX - 1.6, 9.6, HZ - 2);
+  for (const dx of [-1, 1]) box(steel, 0.1, 1.6, 0.1, HX + dx, 9.8, HZ - 1.65);
+  sign('ROOF HATCH', 'SECURITY BELOW  ·  ALARMED', 2.6, 1.0, HX, 10.9, HZ - 1.67, 0);
+  // the precinct's radio mast, fan tops on the plant units, a capping on the parapet
+  for (const [dx, dz] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]] as const) box(steel, 0.05, 6, 0.05, 10 + dx, 12, 9 + dz);
+  for (let i = 0; i < 8; i++) for (const s of [-0.25, 0.25]) {
+    box(steel, 0.5, 0.04, 0.04, 10, 9.4 + i * 0.75, 9 + s);
+    box(steel, 0.04, 0.04, 0.5, 10 + s, 9.4 + i * 0.75, 9);
+  }
+  box(beacon, 0.22, 0.22, 0.22, 10, 15.2, 9);
+  for (const [x, z] of [[4, 2], [-4, 6]] as const) {
+    cyl(black, 0.7, 0.08, x, 10.45, z, 'y', 20);
+    for (let i = 0; i < 6; i++) box(steel, 2.4, 0.05, 0.05, x, 9.6 + i * 0.13, z + 1.02);
+  }
+  for (const [w, d, x, z] of [[32, 0.5, 0, 12.85], [32, 0.5, 0, -12.85], [0.5, 26, -15.85, 0], [0.5, 17.8, 15.85, 4.1], [0.5, 4, 15.85, -11]] as const) box(stone, w, 0.08, d, x, 9.74, z);
+
+  /* ---------------- inside: the lobby ---------------- */
+  // terrazzo floor with a gold star set in it, the front desk behind bulletproof glass, benches, wanted posters
+  box(std(0xd8d0bc, 0.7), 11.6, 0.02, 7.6, 0, 0.06, 9);
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#c9a24e';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 50 : 120;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      ctx.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
+    }
+    ctx.fill();
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const starFloor = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    starFloor.rotation.x = -Math.PI / 2;
+    starFloor.position.set(0, 0.08, 9);
+    group.add(starFloor);
+  }
+  box(glass, 9.6, 1.85, 0.05, -1.2, 2.1, 5.1);
+  box(darkSteel, 9.8, 0.14, 0.2, -1.2, 3.06, 5);
+  for (const x of [-6, -3.6, -1.2, 1.2, 3.6]) box(darkSteel, 0.1, 1.9, 0.12, x, 2.1, 5.05);
+  for (const x of [-4.4, 0]) {
+    box(steel, 0.7, 0.06, 0.5, x, 1.2, 5.45);
+    cyl(steel, 0.14, 0.03, x, 1.6, 5.13, 'z', 14);
+  }
+  box(wood, 9.6, 0.08, 0.7, -1.2, 1.17, 5);
+  sign('FRONT DESK', 'REPORTS  ·  PROPERTY  ·  BAIL', 5, 0.9, -1.2, 3.75, 5.1, 0);
+  reader(3.75, 1.4, 5.38, 0, 1);
+  frame(darkSteel, true, 3.6, 6, 5, 0, 0.3);
+  placard('AUTHORIZED PERSONNEL', 'KEYCARD  ·  SQUAD ROOM', 2.3, 4.8, 3.6, 5.2, 0);
+  for (const x of [-5.3, 5.3]) {
+    box(wood, 0.6, 0.08, 3, x, 0.48, 10.5);
+    box(wood, 0.08, 0.6, 3, x + (x < 0 ? -0.28 : 0.28), 0.8, 10.5);
+    for (const dz of [-1.3, 1.3]) box(darkSteel, 0.5, 0.45, 0.06, x, 0.22, 10.5 + dz);
+  }
+  for (let i = 0; i < 3; i++) {
+    canvasFace((ctx) => {
+      ctx.fillStyle = '#efe6cf';
+      ctx.fillRect(0, 0, 512, ctx.canvas.height);
+      ctx.fillStyle = '#2a2a2a';
+      ctx.font = 'bold 90px Georgia';
+      ctx.textAlign = 'center';
+      ctx.fillText('WANTED', 256, 110);
+      ctx.fillStyle = '#7a7266';
+      ctx.fillRect(140, 150, 232, 260);
+      ctx.fillStyle = '#2a2a2a';
+      ctx.font = 'bold 44px Arial';
+      ctx.fillText(['$5,000', '$2,500', '$1,000'][i], 256, 480);
+    }, 0.7, 0.95, -5.83, 1.9, 7 + i * 1.6, Math.PI / 2);
+  }
+  for (const z of [7, 11]) box(opal, 1.6, 0.03, 0.2, 0, 4.2, z);
+  light(0xfff6e0, 8, 10, 0, 3.6, 9);
+
+  /* ---------------- the holding cells ---------------- */
+  for (let i = 0; i < 58; i++) box(steel, 0.05, 3, 0.05, 6.15 + i * 0.165, 1.5, 5);
+  for (const y of [0.1, 1.5, 2.95]) box(steel, 9.6, 0.08, 0.08, 10.82, y, 5);
+  for (const [x, n] of [[7.6, 1], [10.8, 2], [14, 3]] as const) {
+    frame(darkSteel, true, x - 0.6, x + 0.6, 5, 0, 0.2);
+    placard(`HOLDING ${n}`, 'NO CONTACT', 1.4, x, 3.35, 4.9, Math.PI);
+    box(std(0x5a6a7a, 0.9), 1.7, 0.12, 0.6, x, 0.56, 11.9);
+    box(steel, 0.5, 0.45, 0.5, x + 0.6, 0.23, 8.4);
+    box(steel, 0.45, 0.12, 0.4, x - 0.6, 0.9, 12.4);
+  }
+  light(0xe8f0ff, 5, 9, 10.8, 3.2, 9);
+
+  /* ---------------- the records office ---------------- */
+  for (let i = 0; i < 10; i++) {
+    box(std(0x7d8a8c, 0.6, 0.3), 0.75, 1.9, 0.68, -15 + i * 0.8, 0.95, 12.2);
+    for (let k = 0; k < 4; k++) box(steel, 0.5, 0.04, 0.02, -15 + i * 0.8, 0.3 + k * 0.45, 11.85);
+  }
+  for (let i = 0; i < 12; i++) box(cardboard, 0.5, 0.35, 0.4, -14.5 + (i % 4) * 0.55, 0.18 + Math.floor(i / 4) * 0.36, 7.2);
+  // box shelving along the records office's north wall, a desk lamp and a typewriter on the sorting table
+  for (let row = 0; row < 4; row++) {
+    box(steel, 8.6, 0.05, 0.6, -10.8, 0.35 + row * 0.55, -0.45);
+    for (let i = 0; i < 14; i++) if ((i + row) % 5 !== 3) box(cardboard, 0.5, 0.36, 0.42, -14.8 + i * 0.6, 0.56 + row * 0.55, -0.45);
+  }
+  for (const dx of [-4.3, 0, 4.3]) box(steel, 0.06, 2.3, 0.6, -10.8 + dx, 1.15, -0.45);
+  box(std(0x2a5a3a, 0.5), 0.2, 0.4, 0.2, -10.4, 1.06, 5.2);
+  box(warmGlow, 0.3, 0.12, 0.3, -10.4, 1.3, 5.2);
+  box(black, 0.45, 0.2, 0.35, -11.5, 0.95, 5);
+  box(white, 0.3, 0.02, 0.4, -12.2, 0.87, 5);
+  placard('RECORDS', 'CASE FILES  ·  1979 – 1986', 2.4, -10.82, 3.3, -0.83, 0);
+  box(opal, 1.6, 0.03, 0.2, -11, 4.2, 6);
+  light(0xfff0d0, 6, 9, -11, 3.6, 6);
+
+  /* ---------------- the squad room ---------------- */
+  box(std(0x5a5f62, 0.8), 21.4, 0.02, 17.4, 4.82, 0.06, -3.82);
+  for (const [x, z] of [[1, -4], [8.5, -1], [8.5, -5.5]] as const) {
+    box(wood, 2.9, 0.06, 1.5, x, 1.28, z);
+    box(std(0x8a9096, 0.7), 2.8, 0.5, 0.06, x, 1.56, z);
+    for (const s of [-1, 1]) {
+      box(std(0x3a3a3a, 0.5), 0.45, 0.18, 0.4, x + s * 0.8, 1.4, z + s * 0.35);
+      box(black, 0.22, 0.12, 0.2, x - s * 0.9, 1.37, z - s * 0.4);
+      box(white, 0.3, 0.06, 0.22, x + s * 0.2, 1.34, z - s * 0.4);
+    }
+  }
+  box(wood, 2.3, 0.06, 1.1, -3.6, 1.13, 2.6);
+  box(gold, 0.6, 0.12, 0.05, -3.6, 1.24, 3.12);
+  // the case board on the north wall: photos, red string, a city map
+  canvasFace((ctx) => {
+    const h = ctx.canvas.height;
+    ctx.fillStyle = '#b08a5a';
+    ctx.fillRect(0, 0, 512, h);
+    ctx.fillStyle = '#e8e2cc';
+    ctx.fillRect(300, 20, 190, h - 40);
+    ctx.strokeStyle = '#2f5fa0';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(320, 40, 150, h - 80);
+    const pins = [[60, 50], [150, 120], [70, 170], [210, 60]];
+    for (const [x, y] of pins) {
+      ctx.fillStyle = '#f4f1ea';
+      ctx.fillRect(x - 30, y - 30, 60, 70);
+      ctx.fillStyle = '#7a7266';
+      ctx.fillRect(x - 22, y - 22, 44, 40);
+    }
+    ctx.strokeStyle = '#c0281e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(60, 50);
+    for (const [x, y] of pins.slice(1)) ctx.lineTo(x, y);
+    ctx.lineTo(390, 120);
+    ctx.stroke();
+    ctx.fillStyle = '#1c2c4a';
+    ctx.font = 'bold 30px Arial';
+    ctx.fillText('ACTIVE CASES', 20, h - 14);
+  }, 4.4, 1.9, 2.5, 2.1, -12.6, 0);
+  sign('SQUAD ROOM', 'OLD TOWN DETECTIVES', 4, 0.8, 9.5, 3.4, -12.6, 0);
+  box(std(0x7a1a1a, 0.5), 0.35, 0.4, 0.3, 3, 1.2, -11.6);
+  for (let i = 0; i < 4; i++) box(white, 0.1, 0.12, 0.1, 4 + i * 0.25, 1.06, -11.5);
+  // the squad-room stair: steel stringers, rising north
+  const stairLen = Math.hypot(12, UPPER_Y);
+  for (const dx of [-1.28, 1.28]) {
+    const stringer = box(darkSteel, 0.12, 0.4, stairLen, 14.2 + dx, UPPER_Y / 2, -4.5);
+    stringer.rotation.x = Math.atan2(UPPER_Y, 12);
+  }
+  for (const [x, z] of [[-1, -1], [5, -1], [11, -1], [-1, -8], [5, -8], [11, -8]] as const) {
+    box(darkSteel, 0.24, 0.08, 2.4, x, 8.4, z);
+    box(tubeGlow, 0.14, 0.04, 2.2, x, 8.34, z);
+  }
+  light(0xf4f8ff, 16, 16, 2, 7.6, -3);
+  light(0xf4f8ff, 12, 14, 10, 7.6, -6);
+
+  /* ---------------- the evidence cage ---------------- */
+  box(std(0x4b4f52, 0.8), 9.6, 0.02, 11.6, -10.82, 0.06, -6.82);
+  box(mesh, 0.03, 4.2, 3.6, -6, 2.1, -10.82);
+  box(mesh, 0.03, 4.2, 5.6, -6, 2.1, -3.8);
+  for (const z of [-12.6, -9.05, -6.55, -1]) box(steel, 0.1, 4.2, 0.1, -6, 2.1, z);
+  box(steel, 0.12, 0.12, 11.6, -6, 4.2, -6.82);
+  frame(darkSteel, false, -9.05, -6.55, -6, 0, 0.3);
+  box(darkSteel, 0.12, 0.3, 0.2, -5.85, 1.2, -6.2);
+  box(gold, 0.12, 0.16, 0.12, -5.82, 1.05, -6.2);
+  reader(-5.88, 1.4, -9.5, 1, 0);
+  placard('EVIDENCE', 'SIGN IN  ·  SIGN OUT  ·  CHAIN OF CUSTODY', 3, -5.88, 3.4, -4.2, Math.PI / 2);
+  // the shelves: boxes and bags with red EVIDENCE tags, bricks of seized cash, wrapped packages, guns
+  for (const z of [-11.6, -2.2]) {
+    const face = z < -6 ? 1 : -1;
+    for (let row = 0; row < 4; row++) {
+      box(steel, 7, 0.05, 0.95, -11.4, 0.33 + row * 0.6, z);
+      for (let i = 0; i < 10; i++) {
+        const x = -14.6 + i * 0.68;
+        const kind = (i + row) % 4;
+        if (kind === 0) box(tagged(0x9a7a52), 0.5, 0.36, 0.45, x, 0.55 + row * 0.6, z);
+        else if (kind === 1) box(tagged(0xb08a5a), 0.42, 0.3, 0.12, x, 0.51 + row * 0.6, z + face * 0.2);
+        else if (kind === 2) for (let k = 0; k < 3; k++) brick(x, 0.36 + row * 0.6 + k * 0.1, z, false);
+        else {
+          box(std(0xe8e6de, 0.6), 0.36, 0.14, 0.24, x, 0.43 + row * 0.6, z);
+          box(std(0x2a2a2a, 0.5), 0.34, 0.06, 0.1, x, 0.53 + row * 0.6, z + face * 0.12);
+        }
+      }
+    }
+    for (const dx of [-3.45, 3.45]) box(steel, 0.06, 2.4, 0.95, -11.4 + dx, 1.2, z);
+  }
+  box(kraft, 0.6, 0.4, 0.5, -15, 1.25, -6.6);
+  box(tagged(0x9a7a52), 0.5, 0.36, 0.45, -15, 1.25, -7.2);
+  box(wood, 1, 0.06, 0.6, -7.2, 1.0, -11.9);
+  box(white, 0.4, 0.02, 0.3, -7.2, 1.04, -11.9);
+  box(opal, 2.4, 0.03, 0.2, -11, 4.2, -7);
+  light(0xf4f8ff, 9, 10, -11, 3.6, -7);
+
+  /* ---------------- upstairs: the security room and the locker room ---------------- */
+  const feeds = ['LOBBY', 'DESK GATE', 'CELLS', 'CAGE DOOR', 'EVIDENCE', 'RECORDS', 'FRONT', 'ALLEY', 'SALLY PORT'];
+  for (let n = 0; n < 9; n++) {
+    const z = -9 + (n % 3) * 1.1;
+    const y = 5.8 + Math.floor(n / 3) * 0.72;
+    box(black, 0.2, 0.64, 1.0, -15.45, y, z);
+    canvasFace((ctx) => {
+      const h = ctx.canvas.height;
+      ctx.fillStyle = '#0d1a14';
+      ctx.fillRect(0, 0, 512, h);
+      ctx.fillStyle = '#2d4a3a';
+      ctx.fillRect(40, h * 0.55, 432, h * 0.45);
+      ctx.fillStyle = '#4b7a60';
+      if (n === 2) for (let k = 0; k < 9; k++) ctx.fillRect(60 + k * 44, h * 0.25, 10, h * 0.6);
+      else if (n === 4) for (let k = 0; k < 4; k++) ctx.fillRect(60, h * 0.25 + k * h * 0.17, 380, h * 0.08);
+      else { ctx.fillRect(190, h * 0.2, 130, h * 0.7); ctx.fillStyle = '#9cffc2'; ctx.fillRect(330, h * 0.5, 14, 22); }
+      ctx.fillStyle = '#9cffc2';
+      ctx.font = 'bold 40px monospace';
+      ctx.fillText(`CAM ${n + 1} ${feeds[n]}`, 16, 52);
+    }, 0.9, 0.55, -15.34, y, z, Math.PI / 2);
+  }
+  box(std(0x2a2a2a, 0.5), 0.4, 0.05, 0.6, -14.7, 5.42, -7);
+  box(black, 0.6, 0.12, 0.6, -13.4, 5.05, -7);
+  box(black, 0.12, 0.7, 0.6, -13.75, 5.45, -7);
+  box(std(0x3a3a3a, 0.5), 0.3, 0.12, 0.2, -12, 5.36, -3.4);
+  box(white, 0.3, 0.02, 0.4, -12.7, 5.31, -3.4);
+  for (const dx of [-0.4, 0.4]) box(steel, 0.06, 4.4, 0.06, HX + dx, 6.7, HZ - 1.15);
+  for (let i = 0; i < 8; i++) box(steel, 0.8, 0.05, 0.05, HX, 4.9 + i * 0.5, HZ - 1.15);
+  placard('SECURITY', 'AUTHORIZED STAFF ONLY', 2.2, -5.83, 7.6, -6, Math.PI / 2, '#20282a');
+  reader(-5.83, 5.9, -10.1, 1, 0);
+  box(opal, 0.2, 0.03, 1.5, -12, 8.2, -6);
+  light(0xf4f8ff, 9, 9, -12, 7.6, -6);
+  for (let i = 0; i < 9; i++) {
+    box(std(0x4a5a7a, 0.6, 0.2), 0.04, 1.9, 0.72, -14.88, 5.5, 2.85 + i * 0.75);
+    box(steel, 0.02, 0.12, 0.04, -14.86, 5.6, 3.05 + i * 0.75);
+  }
+  box(wood, 0.5, 0.45, 3, -13.6, 4.73, 6);
+  for (const dz of [-0.8, 0.8]) box(black, 0.5, 0.5, 0.5, -10.5, 4.75, 8 + dz);
+  box(std(0x30404a, 0.15, 0.4), 3, 1.4, 0.05, -10.5, 6.4, 12.58);
+  box(opal, 1.6, 0.03, 0.2, -11, 8.2, 6);
+  light(0xfff0d0, 6, 9, -11, 7.6, 6);
+
+  /* ---------------- cameras (data/evidenceLockup.ts camera_* nodes) ---------------- */
+  const camWhite = std(0xece8df, 0.45);
+  for (const [x, y, z, yaw] of [[5.4, 3.2, 12.3, -0.75], [3, 3.2, 5.4, 0.25], [-4.5, 3.4, -12.3, -0.25], [-15.3, 3.4, -12.3, 0.25],
+    [-15.3, 3.2, 12.3, 0.75], [4.2, 3.8, 13.4, 0], [-16.4, 3.4, 2.6, -0.5], [2.6, 3.6, -13.4, 1], [-21.6, 2.8, -39.6, 0.75]] as const) {
+    box(steel, 0.1, 1.1, 0.1, x, y + 0.6, z);
+    const back = new THREE.Group();
+    back.position.set(x, y + 0.5, z);
+    back.rotation.y = yaw * Math.PI;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.35), steel);
+    arm.position.z = -0.18;
+    const plateB = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.04), steel);
+    plateB.position.z = -0.36;
+    back.add(arm, plateB);
+    group.add(back);
+    const cam = new THREE.Group();
+    cam.position.set(x, y, z);
+    cam.rotation.y = yaw * Math.PI;
+    cam.rotation.x = -0.35;
+    cam.scale.setScalar(1.35);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.8), camWhite);
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.06), std(0x111111, 0.2));
+    lens.position.z = 0.42;
+    const tally = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), led);
+    tally.position.set(0.12, 0.12, 0.3);
+    cam.add(body, lens, tally);
+    group.add(cam);
+  }
+}
+
+const UPPER_Y = 4.5;
