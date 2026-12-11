@@ -332,11 +332,11 @@ export function dressCasino(group: THREE.Group): void {
   };
   const lidSteel = std(0x58636a, 0.45, 0.5);
   lidPart(lidSteel, 2.4, 2.4, 0.26, 0, 1.25, 0);
-  for (const x of [-1.2, 1.2]) lidPart(hazard[0], 0.14, 2.54, 0.2, x, 1.27, 0);
-  for (const y of [0.07, 2.47]) lidPart(hazard[0], 2.54, 0.14, 0.2, 0, y, 0);
+  for (const x of [-1.2, 1.2]) lidPart(hazard[0], 0.14, 2.54, 0.34, x, 1.27, 0);
+  for (const y of [0.07, 2.47]) lidPart(hazard[0], 2.54, 0.14, 0.34, 0, y, 0);
   for (const face of [-1, 1]) {
-    for (const x of [-0.45, 0.45]) lidPart(steel, 0.1, 2.2, 0.08, x, 1.25, face * 0.07);
-    lidPart(steel, 2.2, 0.1, 0.08, 0, 1.25, face * 0.07);
+    for (const x of [-0.45, 0.45]) lidPart(steel, 0.1, 2.2, 0.08, x, 1.25, face * 0.15);
+    lidPart(steel, 2.2, 0.1, 0.08, 0, 1.25, face * 0.15);
   }
   for (const x of [-0.9, 0, 0.9]) {
     const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.6, 12), black);
@@ -345,8 +345,8 @@ export function dressCasino(group: THREE.Group): void {
     lid.add(knuckle);
     // strap hinges: a dark leaf from each knuckle up both faces of the lid, bolted on
     for (const face of [-1, 1]) {
-      lidPart(black, 0.22, 1.0, 0.05, x, 0.55, face * 0.13);
-      for (const by of [0.35, 0.75]) lidPart(brass, 0.07, 0.07, 0.04, x, by, face * 0.17);
+      lidPart(black, 0.26, 1.0, 0.05, x, 0.55, face * 0.17);
+      for (const by of [0.35, 0.75]) lidPart(brass, 0.09, 0.09, 0.04, x, by, face * 0.21);
     }
   }
   const handleRed = std(0xc8281e, 0.5);
@@ -363,7 +363,7 @@ export function dressCasino(group: THREE.Group): void {
     const dir = top.clone().sub(foot);
     const len = dir.length();
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    for (const [r, from, to, mat] of [[0.07, 0, 0.55, black], [0.03, 0.5, 1, chrome]] as const) {
+    for (const [r, from, to, mat] of [[0.11, 0, 0.55, black], [0.05, 0.5, 1, chrome]] as const) {
       const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len * (to - from), 10), mat);
       c.quaternion.copy(q);
       c.position.copy(foot.clone().addScaledVector(dir, (from + to) / 2));
@@ -521,7 +521,7 @@ export function dressCasino(group: THREE.Group): void {
     group.add(p);
   };
   const dealerShirt = std(0xf1ede2, 0.8);
-  const vest = std(0x2a1420, 0.7);
+  const vest = std(0x6a1630, 0.7);
   const dealer = (x: number, z: number) => {
     person(x, z, 0, dealerShirt);
     box(vest, 0.48, 0.4, 0.2, x, 1.3, z + 0.05);
