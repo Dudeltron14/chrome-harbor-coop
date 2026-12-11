@@ -11,6 +11,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
 const gh = (...args) => run('gh', args);
@@ -87,15 +88,22 @@ function start(args) {
   console.log('  Work on the draft. When the gates pass, show the developer; run npm run work:ready only after they approve.');
 }
 
+// Is `ref` behind its PR's base? A PR into a preview branch is checked against that branch, not main (#151).
+// Expects origin/<base> to be fetched. Returns the refusal message, or null when the branch has the base's tip.
+export function behindBase(base, ref = 'HEAD') {
+  const behind = spawnSync('git', ['merge-base', '--is-ancestor', `origin/${base}`, ref]).status !== 0;
+  return behind ? `branch is behind ${base}: merge origin/${base}, re-test, push, then run this again` : null;
+}
+
 function ready(args) {
   const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
-  const pr = ghJson('pr', 'view', '--json', 'number,isDraft,body,author,url');
+  const pr = ghJson('pr', 'view', '--json', 'number,isDraft,body,author,url,baseRefName');
   if (!pr) fail(`no PR for branch ${branch}`);
   if (git('status', '--porcelain')) fail('uncommitted changes: commit and push them first');
-  git('fetch', '-q', 'origin', 'main', branch);
+  git('fetch', '-q', 'origin', pr.baseRefName, branch);
   if (git('rev-parse', 'HEAD') !== git('rev-parse', `origin/${branch}`)) fail('local branch and origin differ: push (or pull) first');
-  const behind = spawnSync('git', ['merge-base', '--is-ancestor', 'origin/main', 'HEAD']).status !== 0;
-  if (behind) fail('branch is behind main: merge origin/main, re-test, push, then run this again');
+  const behind = behindBase(pr.baseRefName);
+  if (behind) fail(behind);
   if (!/\b(closes|fixes|resolves) #\d+/i.test(pr.body)) fail('PR body needs "Closes #<issue>"');
   const unticked = pr.body.split('\n').filter((l) => /^\s*- \[ \]/.test(l));
   if (unticked.length) fail(`PR template has unticked boxes (tick them, or delete lines that don't apply):\n${unticked.join('\n')}`);
@@ -125,9 +133,11 @@ function release(args) {
 
 const [cmd, ...rest] = process.argv.slice(2);
 const commands = { next, start, ready, release };
-if (!commands[cmd]) fail('usage: node scripts/work.mjs next | start <issue> | ready | release <issue>');
-try {
-  commands[cmd](rest);
-} catch (e) {
-  fail(String(e.stderr || e.message).trim().split('\n').slice(-8).join('\n'));
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) { // run as a script, not imported (tests)
+  if (!commands[cmd]) fail('usage: node scripts/work.mjs next | start <issue> | ready | release <issue>');
+  try {
+    commands[cmd](rest);
+  } catch (e) {
+    fail(String(e.stderr || e.message).trim().split('\n').slice(-8).join('\n'));
+  }
 }

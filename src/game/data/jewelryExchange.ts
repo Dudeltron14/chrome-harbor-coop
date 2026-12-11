@@ -127,11 +127,10 @@ const ramps: RampDef[] = [
 ];
 
 const pillars: PillarDef[] = [
-  // showroom columns under the gallery corners (cover), and the fire-escape posts
+  // showroom columns under the gallery corners (cover). The fire escape has no posts: it hangs off the east
+  // wall on knee braces (#126, dressing in render/jewelryInterior.ts)
   { id: 'gem_column_west', ...at(-10.6, -1.4), baseY: 0, topY: UPPER - 0.25, width: 0.6, depth: 0.6, color: 0xd9cfbd },
   { id: 'gem_column_east', ...at(2, -1.4), baseY: 0, topY: UPPER - 0.25, width: 0.6, depth: 0.6, color: 0xd9cfbd },
-  { id: 'gem_escape_post_landing', ...at(19.1, -7.6), baseY: 0, topY: 4, width: 0.35, depth: 0.35, color: 0x4b5153 },
-  { id: 'gem_escape_post_walk', ...at(19.1, 11), baseY: 0, topY: H - 0.35, width: 0.35, depth: 0.35, color: 0x4b5153 },
 ];
 
 // Routes from the road, checked step by step by the spatial validator (SITE_ENTRY_*): every entry and the
