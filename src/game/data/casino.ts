@@ -81,6 +81,9 @@ const props: PropDef[] = [
   solid('slots_centre_mid_s', 'partition', 4.6, 1.65, 2, 0.9, 1.9, 0x6b2a4e),
   solid('slots_centre_mid_n', 'partition', 5, -1.65, 2, 0.9, 1.9, 0x6b2a4e),
   ...[-5.5, 5.5].map((lz) => solid(`slots_${lz}`, 'partition', 11.5, lz, 4, 0.9, 1.9, 0x6b2a4e)),
+  // change booths in the gaps between the centre slot banks, either side of the aisle: standing cover (#182)
+  solid('change_booth_n', 'counter', 7, -1.75, 1.2, 1, 1.6, 0x5a2a36),
+  solid('change_booth_s', 'counter', 6.7, 1.75, 1, 1, 1.6, 0x5a2a36),
   solid('hotel_desk', 'counter', 14.5, -9.6, 3.6, 1, 1.1, 0x5a3f2e),
   solid('under_stair', 'partition', 0.3, STAIR_Z, 5.6, 2.4, 1.9, 0x7a5266),
   // the staff side: the cage's cash drawers and safes, the count room's tables, vault cash racks (cover)
