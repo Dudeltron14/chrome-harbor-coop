@@ -83,6 +83,7 @@ const props: PropDef[] = [
   solid('squad_divider_e', 'partition', 8.5, -3.25, 2.4, 0.2, 1.5, 0x8a9096),
   solid('squad_board', 'partition', 4.4, -0.6, 2, 0.2, 1.8, 0x6d777a),
   solid('squad_boxes', 'crate', 11.8, -3.2, 0.8, 0.8, 1, 0x9a7a52),
+  solid('squad_desk_mid', 'counter', 5.4, -5.6, 2.8, 1.4, 1.25, 0x5a6066),
   solid('squad_copier', 'counter', 12, -6, 0.8, 0.8, 0.85, 0xb8b4a8),
   // upstairs: the security room's walls (open to the walkway at the north end), the locker room
   solid('up_sec_e', 'partition', -6, -5.75, 0.3, 9.5, TO_ROOF, WALL, UPPER),
@@ -94,8 +95,8 @@ const props: PropDef[] = [
   solid('interview_table', 'table', -10.5, 8, 2, 1.2, 0.8, 0x5a4a3a, UPPER),
   // railings: the west wing's edge over the lobby and squad room, the walkway's edge
   solid('rail_west_wing', 'railing', -6, 5.82, 0.15, 13.64, 1.1, 0x2f5fa0, UPPER),
-  solid('rail_walkway', 'railing', 3.3, -9.48, 18.6, 0.15, 1.1, 0x2f5fa0, UPPER),
-  solid('rail_walkway_e', 'railing', 12.52, -9.97, 0.15, 1.13, 1.1, 0x2f5fa0, UPPER),
+  solid('rail_walkway', 'railing', 3.3, -8.68, 18.6, 0.15, 1.1, 0x2f5fa0, UPPER),
+  solid('rail_walkway_e', 'railing', 12.52, -9.57, 0.15, 1.93, 1.1, 0x2f5fa0, UPPER),
   // the roof: plant units, a parapet open on the east where the fire stair's roof walk joins
   solid('roof_unit_a', 'crate', 4, 2, 2.6, 2, 1.4, 0xc4c9c6, H),
   solid('roof_unit_b', 'crate', -4, 6, 2.6, 2, 1.4, 0xc4c9c6, H),
@@ -130,7 +131,7 @@ const decks: DeckSlabDef[] = [
   // the upper floors stop at the walls' inner faces (0.36 m in), so their edges don't fight the facade
   deck('upper_west', 'Precinct upper floor', -15.64, -6, -12.64, 12.64, UPPER, 0.25, 0x6f655c),
   deck('walkway', 'Precinct walkway', -6, 15.64, -12.64, -10.5, UPPER, 0.25, 0x5f6466),
-  deck('walkway_wide', 'Precinct walkway', -6, 12.6, -10.5, -9.4, UPPER, 0.25, 0x5f6466),
+  deck('walkway_wide', 'Precinct walkway', -6, 12.6, -10.5, -8.6, UPPER, 0.25, 0x5f6466),
   // the roof, with a 2.5 m hatch over the security room
   deck('roof_west', 'Precinct roof', -16, -12.25, -13, 13, H, 0.35, 0x777e7a),
   deck('roof_east', 'Precinct roof', -9.75, 16, -13, 13, H, 0.35, 0x777e7a),

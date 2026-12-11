@@ -449,6 +449,7 @@ export function dressEvidenceLockup(group: THREE.Group): void {
     box(darkSteel, 0.1, 0.8, 0.4, 16.12, 6.4, z);
   }
   box(darkSteel, 0.1, 0.3, 2.4, 23.95, 8.72, -7.3);
+  box(steel, 0.26, 0.4, 2.8, 16.13, 8.45, -7.3);
   box(std(0x5f6466, 0.6, 0.4), 1.0, 0.04, 2.6, 15.7, 9.02, -7.3);
   for (const z of [-9, -4.8]) box(stone, 0.6, 0.9, 0.6, 15.85, 9.45, z);
   const HX = -11;
@@ -666,7 +667,7 @@ export function dressEvidenceLockup(group: THREE.Group): void {
 
   /* ---------------- the squad room ---------------- */
   box(std(0x5a5f62, 0.8), 21.4, 0.02, 17.4, 4.82, 0.06, -3.82);
-  for (const [x, z] of [[1, -4], [8.5, -1], [8.5, -5.5], [1, -8.5], [5, -8.5], [1.4, -1]] as const) {
+  for (const [x, z] of [[1, -4], [8.5, -1], [8.5, -5.5], [1, -8.5], [5, -8.5], [1.4, -1], [5.4, -5.6]] as const) {
     box(wood, 2.9, 0.06, 1.5, x, 1.28, z);
     for (let k = 0; k < 3; k++) box(k % 2 ? white : kraft, 0.34, 0.04, 0.26, x - 1.15, 1.33 + k * 0.045, z + 0.1);
     box(std(0xe8e6de, 0.5), 0.1, 0.12, 0.1, x + 0.55, 1.37, z - 0.15);
@@ -978,15 +979,19 @@ export function dressEvidenceLockup(group: THREE.Group): void {
     const plateB = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.04), steel);
     plateB.position.z = -0.36;
     back.add(arm, plateB);
-    group.add(back);
+    const outside = Math.abs(x) > 16 || Math.abs(z) > 13;
+    // wall plates only on the outside cameras, which hang off the walls; inside ones hang from their poles
+    if (outside) group.add(back);
+    const camScale = outside ? 2.0 : 1.35;
+    back.scale.setScalar(camScale);
     const cam = new THREE.Group();
     cam.position.set(x, y, z);
     cam.rotation.y = yaw * Math.PI;
     cam.rotation.x = -0.35;
-    cam.scale.setScalar(Math.abs(x) > 16 || Math.abs(z) > 13 ? 2.0 : 1.35);
+    cam.scale.setScalar(camScale);
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.8), camWhite);
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.95), darkSteel);
-    hood.position.set(0, 0.18, 0.06);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.9), darkSteel);
+    hood.position.set(0, 0.165, 0.04);
     cam.add(hood);
     const lens = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.06), std(0x111111, 0.2));
     lens.position.z = 0.42;
