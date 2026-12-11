@@ -76,6 +76,15 @@ const props: PropDef[] = [
   solid('squad_divider', 'partition', 4.8, -3, 0.2, 2.4, 1.5, 0x8a9096),
   solid('squad_divider_w', 'partition', -1.2, -6.2, 0.2, 2, 1.5, 0x8a9096),
   solid('squad_files', 'partition', 11.6, -8.6, 0.6, 2.4, 1.5, 0x7d8a8c),
+  // the front of the squad room: a desk pair and a filing row, a coffee bar on the cage wall, a divider between the east desks
+  solid('squad_desk_front', 'counter', 1.4, -1, 2.8, 1.4, 1.25, 0x5a6066),
+  solid('squad_files_front', 'partition', 10, 1.2, 3, 0.6, 1.5, 0x7d8a8c),
+  solid('squad_coffee', 'counter', -5.45, -3.6, 0.8, 2.4, 1, 0x4a3a2e),
+  solid('squad_divider_e', 'partition', 8.5, -3.25, 2.4, 0.2, 1.5, 0x8a9096),
+  solid('squad_board', 'partition', 4.4, -0.6, 2, 0.2, 1.8, 0x6d777a),
+  solid('squad_boxes', 'crate', 11.8, -3.2, 0.8, 0.8, 1, 0x9a7a52),
+  solid('squad_desk_mid', 'counter', 5.4, -5.6, 2.8, 1.4, 1.25, 0x5a6066),
+  solid('squad_copier', 'counter', 12, -6, 0.8, 0.8, 0.85, 0xb8b4a8),
   // upstairs: the security room's walls (open to the walkway at the north end), the locker room
   solid('up_sec_e', 'partition', -6, -5.75, 0.3, 9.5, TO_ROOF, WALL, UPPER),
   solid('up_sec_s_w', 'partition', -13.2, -1, 5.2, 0.3, TO_ROOF, WALL, UPPER),
@@ -86,7 +95,8 @@ const props: PropDef[] = [
   solid('interview_table', 'table', -10.5, 8, 2, 1.2, 0.8, 0x5a4a3a, UPPER),
   // railings: the west wing's edge over the lobby and squad room, the walkway's edge
   solid('rail_west_wing', 'railing', -6, 5.82, 0.15, 13.64, 1.1, 0x2f5fa0, UPPER),
-  solid('rail_walkway', 'railing', 3.5, -10.5, 19, 0.15, 1.1, 0x2f5fa0, UPPER),
+  solid('rail_walkway', 'railing', 3.3, -8.68, 18.6, 0.15, 1.1, 0x2f5fa0, UPPER),
+  solid('rail_walkway_e', 'railing', 12.52, -9.57, 0.15, 1.93, 1.1, 0x2f5fa0, UPPER),
   // the roof: plant units, a parapet open on the east where the fire stair's roof walk joins
   solid('roof_unit_a', 'crate', 4, 2, 2.6, 2, 1.4, 0xc4c9c6, H),
   solid('roof_unit_b', 'crate', -4, 6, 2.6, 2, 1.4, 0xc4c9c6, H),
@@ -98,6 +108,7 @@ const props: PropDef[] = [
   // the fire stair's railings
   solid('rail_stair_landing', 'railing', 20.75, 9.9, 6.5, 0.15, 1.1, 0x4b5153, UPPER),
   solid('rail_stair_walk', 'railing', 20, -8.5, 8, 0.15, 1.1, 0x4b5153, H),
+  solid('rail_stair_walk_s', 'railing', 18.5, -6.1, 5, 0.15, 1.1, 0x4b5153, H),
   // the sally port: a chain-link fence round the yard, the gate in the west fence off the alley; a patrol car (cover)
   solid('yard_fence_n', 'railing', -2, -40, 40, 0.12, 2.4, FENCE),
   solid('yard_fence_e', 'railing', 18, -26.5, 0.12, 27, 2.4, FENCE),
@@ -120,6 +131,7 @@ const decks: DeckSlabDef[] = [
   // the upper floors stop at the walls' inner faces (0.36 m in), so their edges don't fight the facade
   deck('upper_west', 'Precinct upper floor', -15.64, -6, -12.64, 12.64, UPPER, 0.25, 0x6f655c),
   deck('walkway', 'Precinct walkway', -6, 15.64, -12.64, -10.5, UPPER, 0.25, 0x5f6466),
+  deck('walkway_wide', 'Precinct walkway', -6, 12.6, -10.5, -8.6, UPPER, 0.25, 0x5f6466),
   // the roof, with a 2.5 m hatch over the security room
   deck('roof_west', 'Precinct roof', -16, -12.25, -13, 13, H, 0.35, 0x777e7a),
   deck('roof_east', 'Precinct roof', -9.75, 16, -13, 13, H, 0.35, 0x777e7a),
@@ -189,9 +201,9 @@ const site: Site = {
     camera_cage: node(-4.5, -12.3, -Math.PI * 0.25, 3.4),
     camera_cage_in: node(-15.3, -12.3, Math.PI * 0.25, 3.4),
     camera_records: node(-15.3, 12.3, Math.PI * 0.75, 3.2),
-    camera_front: node(4.2, 13.4, 0, 3.8),
-    camera_side_door: node(-16.4, 2.6, -Math.PI * 0.5, 3.4),
-    camera_back_door: node(2.6, -13.4, Math.PI, 3.6),
+    camera_front: node(4.8, 13.4, 0, 3.8),
+    camera_side_door: node(-16.4, 3.4, -Math.PI * 0.5, 3.4),
+    camera_back_door: node(3.4, -13.4, Math.PI, 3.6),
     camera_yard: node(-21.6, -39.6, Math.PI * 0.75, 2.8),
   },
 };
