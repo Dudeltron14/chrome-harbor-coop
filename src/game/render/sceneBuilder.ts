@@ -225,49 +225,51 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     group.add(m);
   };
 
-  const addDoorWallNS = (zPos: number, off = 0) => {
-    const leftW = hw + off - intr.doorWidth * 0.5;
-    const rightW = hw - off - intr.doorWidth * 0.5;
+  const addDoorWallNS = (zPos: number, off = 0, doorWidth = intr.doorWidth, doorHeight = intr.doorHeight) => {
+    const leftW = hw + off - doorWidth * 0.5;
+    const rightW = hw - off - doorWidth * 0.5;
     addWall(-hw + leftW * 0.5, h * 0.5, zPos, leftW, h, t);
     addWall(hw - rightW * 0.5, h * 0.5, zPos, rightW, h, t);
-    const lintelH = h - intr.doorHeight;
-    if (lintelH > 0.1) addWall(off, intr.doorHeight + lintelH * 0.5, zPos, intr.doorWidth, lintelH, t);
+    const lintelH = h - doorHeight;
+    if (lintelH > 0.1) addWall(off, doorHeight + lintelH * 0.5, zPos, doorWidth, lintelH, t);
     // Glowing doorway header strip
     const glow = new THREE.Mesh(
-      new THREE.BoxGeometry(intr.doorWidth + 0.4, 0.26, t + 0.15),
+      new THREE.BoxGeometry(doorWidth + 0.4, 0.26, t + 0.15),
       new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: detailed ? 1.15 : 2.6, flatShading: true })
     );
-    glow.position.set(off, intr.doorHeight + 0.16, zPos);
+    glow.position.set(off, doorHeight + 0.16, zPos);
     group.add(glow);
   };
 
-  const addDoorWallEW = (xPos: number, off = 0) => {
-    const northD = hd + off - intr.doorWidth * 0.5;
-    const southD = hd - off - intr.doorWidth * 0.5;
+  const addDoorWallEW = (xPos: number, off = 0, doorWidth = intr.doorWidth, doorHeight = intr.doorHeight) => {
+    const northD = hd + off - doorWidth * 0.5;
+    const southD = hd - off - doorWidth * 0.5;
     addWall(xPos, h * 0.5, -hd + northD * 0.5, t, h, northD);
     addWall(xPos, h * 0.5, hd - southD * 0.5, t, h, southD);
-    const lintelH = h - intr.doorHeight;
-    if (lintelH > 0.1) addWall(xPos, intr.doorHeight + lintelH * 0.5, off, t, lintelH, intr.doorWidth);
+    const lintelH = h - doorHeight;
+    if (lintelH > 0.1) addWall(xPos, doorHeight + lintelH * 0.5, off, t, lintelH, doorWidth);
     const glow = new THREE.Mesh(
-      new THREE.BoxGeometry(t + 0.15, 0.26, intr.doorWidth + 0.4),
+      new THREE.BoxGeometry(t + 0.15, 0.26, doorWidth + 0.4),
       new THREE.MeshStandardMaterial({ color: b.accentColor ?? 0xe6b43c, emissive: b.accentColor ?? 0xe6b43c, emissiveIntensity: detailed ? 1.15 : 2.6, flatShading: true })
     );
-    glow.position.set(xPos, intr.doorHeight + 0.16, off);
+    glow.position.set(xPos, doorHeight + 0.16, off);
     group.add(glow);
   };
 
   const doorOff = (side: DoorSide) => intr.doorOffsets?.[side] ?? 0;
+  const doorW = (side: DoorSide) => intr.doorSizes?.[side]?.width ?? intr.doorWidth;
+  const doorH = (side: DoorSide) => intr.doorSizes?.[side]?.height ?? intr.doorHeight;
   const openings = [intr.doorSide, intr.secondaryDoorSide, ...(intr.additionalDoorSides ?? [])];
-  if (openings.includes('north')) addDoorWallNS(-hd + t * 0.5, doorOff('north'));
+  if (openings.includes('north')) addDoorWallNS(-hd + t * 0.5, doorOff('north'), doorW('north'), doorH('north'));
   else addWall(0, h * 0.5, -hd + t * 0.5, b.width, h, t);
 
-  if (openings.includes('south')) addDoorWallNS(hd - t * 0.5, doorOff('south'));
+  if (openings.includes('south')) addDoorWallNS(hd - t * 0.5, doorOff('south'), doorW('south'), doorH('south'));
   else addWall(0, h * 0.5, hd - t * 0.5, b.width, h, t);
 
-  if (openings.includes('west')) addDoorWallEW(-hw + t * 0.5, doorOff('west'));
+  if (openings.includes('west')) addDoorWallEW(-hw + t * 0.5, doorOff('west'), doorW('west'), doorH('west'));
   else addWall(-hw + t * 0.5, h * 0.5, 0, t, h, b.depth);
 
-  if (openings.includes('east')) addDoorWallEW(hw - t * 0.5, doorOff('east'));
+  if (openings.includes('east')) addDoorWallEW(hw - t * 0.5, doorOff('east'), doorW('east'), doorH('east'));
   else addWall(hw - t * 0.5, h * 0.5, 0, t, h, b.depth);
 
   if (intr.role !== 'quick_stop' && !intr.dressing) addNeonDressing(group, b);

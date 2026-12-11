@@ -81,6 +81,9 @@ const props: PropDef[] = [
   solid('slots_centre_mid_s', 'partition', 4.6, 1.65, 2, 0.9, 1.9, 0x6b2a4e),
   solid('slots_centre_mid_n', 'partition', 5, -1.65, 2, 0.9, 1.9, 0x6b2a4e),
   ...[-5.5, 5.5].map((lz) => solid(`slots_${lz}`, 'partition', 11.5, lz, 4, 0.9, 1.9, 0x6b2a4e)),
+  // change booths in the gaps between the centre slot banks, either side of the aisle: standing cover (#182)
+  solid('change_booth_n', 'counter', 7, -1.75, 1.2, 1, 1.6, 0x5a2a36),
+  solid('change_booth_s', 'counter', 6.7, 1.75, 1, 1, 1.6, 0x5a2a36),
   solid('hotel_desk', 'counter', 14.5, -9.6, 3.6, 1, 1.1, 0x5a3f2e),
   solid('under_stair', 'partition', 0.3, STAIR_Z, 5.6, 2.4, 1.9, 0x7a5266),
   // the staff side: the cage's cash drawers and safes, the count room's tables, vault cash racks (cover)
@@ -109,12 +112,12 @@ const props: PropDef[] = [
   solid('rail_stair_landing', 'railing', -21.75, 9.9, 6.5, 0.15, 1.1, 0x4b5153, UPPER),
   solid('rail_stair_walk', 'railing', -21, -8.5, 8, 0.15, 1.1, 0x4b5153, H),
   solid('yard_dumpster', 'dumpster', -2, -12.7, 3.2, 1.6, 1.5, 0x3d6f8f),
-  // the service yard's chain-link fence on three sides, with the gate (lx -3..3) in the north fence where vans drive in
+  // the service yard's chain-link fence, with the gate (lx -3..3) in the north fence where vans drive in
   solid('yard_fence_n', 'railing', -12.5, -25, 19, 0.12, 2.2, 0x8a9396),
   solid('yard_fence_w', 'railing', -22, -18, 0.12, 14, 2.2, 0x8a9396),
-  solid('yard_fence_e', 'railing', 3, -18.15, 0.12, 13.5, 2.2, 0x8a9396),
   // east of the gate the same fence carries on to the building's north-east corner, so from the street the yard
-  // reads as one closed run either side of the gate (#164)
+  // reads as one closed run either side of the gate (#164); no inner fence east of the gate, so there is one
+  // enclosure and no doubled fence line (#182)
   solid('yard_fence_ne', 'railing', 10, -25, 14, 0.12, 2.2, 0x8a9396),
   solid('yard_fence_ne_e', 'railing', 17, -18.15, 0.12, 13.5, 2.2, 0x8a9396),
 ];
@@ -199,7 +202,7 @@ const site: Site = {
     camera_vault_door: node(-12.6, 0.5, -Math.PI * 0.5, 3.4),
     camera_vault: node(-16.4, 10.4, Math.PI * 0.75, 3.2),
     camera_side_door: node(12.3, 11.35, Math.PI * 0.25, 3.6),
-    camera_front: node(17.3, -5.2, Math.PI * 0.25, 3.7),
+    camera_front: node(17.3, -5.7, Math.PI * 0.25, 3.7),
     camera_service: node(-11.6, -11.3, -Math.PI * 0.75, 3.4),
   },
 };

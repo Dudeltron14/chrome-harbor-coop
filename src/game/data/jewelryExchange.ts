@@ -102,9 +102,10 @@ const deck = (id: string, label: string, lx0: number, lx1: number, lz0: number, 
   id: `gem_${id}`, label, ...at((lx0 + lx1) / 2, (lz0 + lz1) / 2), width: lx1 - lx0, depth: lz1 - lz0, topY, thickness, color,
 });
 const decks: DeckSlabDef[] = [
-  deck('upper_north', 'Gem Exchange upper floor', -14, 14, -11, -1, UPPER, 0.25, 0x6f655c),
-  deck('upper_manager', 'Gem Exchange manager office', 5, 14, -1, 11, UPPER, 0.25, 0x6f655c),
-  deck('upper_balcony', 'Gem Exchange balcony', -14, -11, -1, 11, UPPER, 0.25, 0x6f655c),
+  // the upper floors stop at the walls' inner faces (0.36 m in), so their edges don't fight the facade (#161)
+  deck('upper_north', 'Gem Exchange upper floor', -13.64, 13.64, -10.64, -1, UPPER, 0.25, 0x6f655c),
+  deck('upper_manager', 'Gem Exchange manager office', 5, 13.64, -1, 10.64, UPPER, 0.25, 0x6f655c),
+  deck('upper_balcony', 'Gem Exchange balcony', -13.64, -11, -1, 10.64, UPPER, 0.25, 0x6f655c),
   // the roof, with a hatch over the security room
   deck('roof_west', 'Gem Exchange roof', -14, 6.2, -11, 11, H, 0.35, 0x777e7a),
   deck('roof_east', 'Gem Exchange roof', 8.2, 14, -11, 11, H, 0.35, 0x777e7a),

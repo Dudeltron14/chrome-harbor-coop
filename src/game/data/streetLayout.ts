@@ -210,7 +210,7 @@ function buildLayout(city: CityConfig): StreetLayout {
       if (!side) continue;
       const [nx, nz] = DOOR_NORMAL[side];
       const off = bd.interior.doorOffsets?.[side] ?? 0; // along the wall: +x on north/south walls, +z on east/west
-      doorways.push({ buildingId: bd.id, x: bd.x + nx * (bd.width / 2 + 1.6) + (nz ? off : 0), z: bd.z + nz * (bd.depth / 2 + 1.6) + (nx ? off : 0), r: bd.interior.doorWidth / 2 + 2 });
+      doorways.push({ buildingId: bd.id, x: bd.x + nx * (bd.width / 2 + 1.6) + (nz ? off : 0), z: bd.z + nz * (bd.depth / 2 + 1.6) + (nx ? off : 0), r: (bd.interior.doorSizes?.[side]?.width ?? bd.interior.doorWidth) / 2 + 2 });
     }
   }
   const backs: { bd: BuildingDef; back: { nx: number; nz: number } }[] = [];
