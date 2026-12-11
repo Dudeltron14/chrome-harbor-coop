@@ -6,7 +6,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
 import type { CommandResponse, HarnessCommand } from '../commands';
 import type { VehicleArchetypeId } from '../../data/types';
-import { CITY_CONFIG } from '../../data/cityConfig';
+import { HARBOR_CITY } from '../../data/harborCity';
 import { resolveCityPlacementVec3 } from '../../data/sites';
 import { streetLayout } from '../../data/streetLayout';
 
@@ -352,7 +352,7 @@ async function streets(d: Driver): Promise<string[]> {
 async function garage(d: Driver): Promise<string[]> {
   const log: string[] = [];
   d.rec(false);
-  const start = resolveCityPlacementVec3(CITY_CONFIG, 'garage_drive_in');
+  const start = resolveCityPlacementVec3(HARBOR_CITY, 'garage_drive_in');
   await d.run({ cmd: 'cheat', teleport: { x: start.x, z: start.z } });
   await d.wait(0.5);
   d.rec(true);
@@ -380,10 +380,10 @@ async function props(d: Driver): Promise<string[]> {
   const log: string[] = [];
   d.rec(false);
   // the first lamp on a long north-south road: drive north to south along its kerb line, over the lamps
-  const lamp = streetLayout(CITY_CONFIG).props.find(
-    (p) => p.asset === 'street_lamp' && CITY_CONFIG.roads.some((r) => r.orientation === 'ns' && Math.abs(Math.abs(p.x - r.x) - (r.width / 2 + 0.7)) < 0.01 && Math.abs(p.z - r.z) < r.depth / 2 - 25)
+  const lamp = streetLayout(HARBOR_CITY).props.find(
+    (p) => p.asset === 'street_lamp' && HARBOR_CITY.roads.some((r) => r.orientation === 'ns' && Math.abs(Math.abs(p.x - r.x) - (r.width / 2 + 0.7)) < 0.01 && Math.abs(p.z - r.z) < r.depth / 2 - 25)
   )!;
-  const road = CITY_CONFIG.roads.find((r) => r.orientation === 'ns' && Math.abs(Math.abs(lamp.x - r.x) - (r.width / 2 + 0.7)) < 0.01)!;
+  const road = HARBOR_CITY.roads.find((r) => r.orientation === 'ns' && Math.abs(Math.abs(lamp.x - r.x) - (r.width / 2 + 0.7)) < 0.01)!;
   await d.run({ cmd: 'cheat', teleport: { x: lamp.x + Math.sign(road.x - lamp.x) * 0.9, z: lamp.z + 16 } });
   await d.wait(0.6);
   d.rec(true);
@@ -411,7 +411,7 @@ async function jumps(d: Driver): Promise<string[]> {
   ];
   await d.hud(false); // judge the car, not the HUD
   for (const [id, label, runUp, takeOff] of runs) {
-    const r = CITY_CONFIG.ramps.find((ramp) => ramp.id === id)!;
+    const r = HARBOR_CITY.ramps.find((ramp) => ramp.id === id)!;
     const back = r.length / 2 + runUp;
     // each jump twice: from the chase camera, then from the side. The side camera runs alongside the car at a
     // fixed height (it follows along the run, not up and down), so the rise, hang and drop read against the skyline.
