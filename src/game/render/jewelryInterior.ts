@@ -142,7 +142,7 @@ export function dressJewelryExchange(group: THREE.Group): void {
       for (const dx of [-0.9, 0.9]) box(brass, 0.5, 0.25, 0.04, lx + dx, 1.27, lz + 0.42);
     }
   }
-  for (const [x, z, w, d] of [[-13.6, -4.1, 0.05, 4.4], [-13.6, 6.4, 0.05, 9], [-4.525, 10.6, 18.15, 0.05], [4.55, 2.5625, 0.05, 16.125]] as const) {
+  for (const [x, z, w, d] of [[-13.6, -4.1, 0.05, 4.4], [-13.6, 6.4, 0.05, 9], [-6.3, 10.6, 14.6, 0.05], [4.55, 2.5625, 0.05, 16.125]] as const) {
     box(walnut, w, 1.15, d, x, 0.6, z);
     box(brass, w === 0.05 ? 0.06 : w, 0.05, w === 0.05 ? d : 0.06, x, 1.2, z);
   }
@@ -166,7 +166,7 @@ export function dressJewelryExchange(group: THREE.Group): void {
     light(0xffe6c0, 4, 6, x, 3.4, z);
   }
   placard('DIAMONDS', 'CERTIFIED  ·  APPRAISED', 3.2, -9, 2.6, 10.58, Math.PI);
-  placard('FINE GOLD', '14K  ·  18K  ·  24K', 3.2, 0, 2.6, 10.58, Math.PI);
+  placard('FINE GOLD', '14K  ·  18K  ·  24K', 3.2, -1, 2.6, 10.58, Math.PI); // clear of the side door (lx 1.1)
   for (const [x, y, z, yaw] of [[-13.6, 5.6, 4, Math.PI / 2], [-13.6, 5.6, 8.5, Math.PI / 2], [-4.5, 5.8, 10.6, Math.PI], [-10, 5.8, 10.6, Math.PI]] as const) {
     const frame = box(brass, yaw === Math.PI ? 2.2 : 0.06, 1.6, yaw === Math.PI ? 0.06 : 2.2, x, y, z);
     frame.rotation.y = 0;
@@ -223,7 +223,9 @@ export function dressJewelryExchange(group: THREE.Group): void {
   box(granite, 0.25, 0.7, 9.2, -14.12, 0.35, -6.4);
   box(granite, 0.25, 0.7, 9.2, -14.12, 0.35, 6.4);
   box(granite, 0.25, 0.7, 22.5, 14.12, 0.35, 0);
-  box(granite, 28.5, 0.7, 0.25, 0, 0.35, 11.12);
+  // the harbor face's granite base stops either side of the private side door (lx 1.1 to 4.7, #150)
+  box(granite, 15.35, 0.7, 0.25, -6.575, 0.35, 11.12);
+  box(granite, 9.55, 0.7, 0.25, 9.475, 0.35, 11.12);
   for (const x of [-8.2, 8.2]) box(granite, 12.2, 0.7, 0.25, x, 0.35, -11.12);
   box(stone, 0.6, 0.45, 22.8, -14.2, 8.3, 0);
   box(stone, 0.6, 0.45, 22.8, 14.2, 8.3, 0);
@@ -509,10 +511,23 @@ export function dressJewelryExchange(group: THREE.Group): void {
   light(0xfff4e0, 8, 10, -4, 7.3, -8.75);
   placard('ACCOUNTS', 'STAFF OFFICES', 2.6, -9, 6.6, -6.67, Math.PI);
 
+  // The private side door on the harbor face (#150): a brass frame, a keycard reader, a lamp and a plaque
+  // outside, so it reads as a locked way in; a camera inside on the strongroom wall watches it.
+  for (const x of [1.04, 4.76]) box(brass, 0.14, 3.06, 0.5, x, 1.53, 10.86);
+  box(brass, 3.86, 0.14, 0.5, 2.9, 3.0, 10.86);
+  box(std(0x1d2224, 0.5, 0.4), 0.3, 0.46, 0.08, 5.3, 1.4, 11.07);
+  box(readerGlow, 0.2, 0.05, 0.02, 5.3, 1.54, 11.12);
+  box(led, 0.05, 0.05, 0.02, 5.38, 1.28, 11.12);
+  box(std(0x0e0e0e, 0.4), 0.18, 0.16, 0.02, 5.3, 1.38, 11.12);
+  placard('PRIVATE ENTRANCE', 'BY APPOINTMENT  ·  KEYCARD', 2.8, 2.9, 3.75, 11.1);
+  box(brass, 0.5, 0.12, 0.35, 2.9, 4.3, 11.2);
+  box(opal, 0.36, 0.05, 0.22, 2.9, 4.23, 11.22);
+  light(0xffe0b0, 3, 7, 2.9, 4.0, 11.8);
+
   // Cameras watching the staff and strongroom doors.
   const camWhite = std(0xece8df, 0.45);
   for (const [x, y, z, yaw] of [[-13.2, 3.2, 10.2, -0.75], [-7.6, 3.2, -6.1, 0.85], [2.2, 3.2, -10.6, 0.5],
-    [13.2, 3.2, -10.2, -0.5], [5.6, 3.2, -5.9, 0.25], [13.2, 3.2, 10.2, 0.75]] as const) {
+    [13.2, 3.2, -10.2, -0.5], [5.6, 3.2, -5.9, 0.25], [13.2, 3.2, 10.2, 0.75], [4.6, 3.2, 7, -0.2]] as const) {
     box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
     const cam = new THREE.Group();
     cam.position.set(x, y, z);

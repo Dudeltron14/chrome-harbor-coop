@@ -12,7 +12,8 @@ type SiteNode = Site['nodes'][string];
  * framing workshop, a loading room and a climate vault. The service door (east) opens on a straight corridor
  * that ends at the vault door, so the carry-out route reads end to end, with a marked van bay just outside.
  * Upper floor (4 m): a public balcony on the north and west sides, up a grand stair; the security office and
- * the curator's office over the staff wing. Roof (8 m): a fire escape up the west wall from the promenade, and
+ * the curator's office over the staff wing. A harbor door on the south face opens off a boardwalk that runs along
+ * the water from the promenade, under the fire escape (#150). Roof (8 m): a fire escape up the west wall from the promenade, and
  * a big hatch into the security office. Lessons from #117 are built in: a large hatch, a straight carry-out.
  */
 const ID = 'bldg_art_gallery';
@@ -35,7 +36,7 @@ const building: BuildingDef = {
   id: ID, name: 'Tideline Art Gallery', district: 'Tideline Boardwalk', ...at(0, 0), baseY: 0,
   width: W, depth: D, height: H, color: 0xf3efe6, accentColor: 0x3aa7a3,
   interior: {
-    doorSide: 'north', secondaryDoorSide: 'east', doorWidth: 3.6, doorHeight: 3, wallThickness: 0.36,
+    doorSide: 'north', secondaryDoorSide: 'east', additionalDoorSides: ['south'], doorWidth: 3.6, doorHeight: 3, wallThickness: 0.36,
     floorColor: 0x8a8378, role: 'big_score', label: 'GALLERY & VAULT', dressing: 'art_gallery',
   },
 };
@@ -97,6 +98,10 @@ const props: PropDef[] = [
   // the fire escape's railings
   solid('rail_escape_landing', 'railing', -21.75, 9.9, 6.5, 0.15, 1.1, 0x4b5153, UPPER),
   solid('rail_escape_walk', 'railing', -21, -8.5, 8, 0.15, 1.1, 0x4b5153, H),
+  // the harbor walk's railings on the water side (#150)
+  solid('rail_harbor_walk_s', 'railing', -11, 12.4, 36, 0.15, 1.1, 0x4b5153, PROMENADE_Y),
+  solid('rail_harbor_walk_e', 'railing', 6.9, 10.25, 0.15, 4.3, 1.1, 0x4b5153, PROMENADE_Y),
+  solid('rail_harbor_link_w', 'railing', -28.9, 7.25, 0.15, 10.3, 1.1, 0x4b5153, PROMENADE_Y),
 ];
 
 const deck = (id: string, label: string, lx0: number, lx1: number, lz0: number, lz1: number, topY: number,
@@ -115,6 +120,9 @@ const decks: DeckSlabDef[] = [
   // west fire escape: a landing between the flights (over the shore), and a walk onto the roof
   deck('escape_landing', 'Gallery fire escape', -25, -18.5, 6, 10, UPPER, 0.25, 0x5f6466),
   deck('escape_roof_walk', 'Gallery fire escape', -25, -17, -8.6, -6, H, 0.35, 0x5f6466),
+  // the harbor walk (#150): off the promenade's south end, under the fire escape, along the south face to the harbor door
+  deck('harbor_link', 'Gallery harbor walk', -29, -25, 2, 12.5, PROMENADE_Y, 0.12, 0xb8a286),
+  deck('harbor_walk', 'Gallery harbor walk', -25, 7, 8, 12.5, PROMENADE_Y, 0.12, 0xb8a286),
 ];
 
 const stair = { category: 'return', width: 3, length: 12, approachClearance: 3.2, color: 0x6c7173, stripeColor: 0x3aa7a3,
@@ -138,6 +146,8 @@ const pillars: PillarDef[] = [
 
 // Routes from the road, walked step by step by the spatial validator: every entry and the carry-out route.
 const yard = [p3(29, -12), p3(29, 0)];
+// the harbor door: west along the parkway, down the promenade and the harbor walk, under the fire escape
+const harborWalk = [p3(-20, -11), p3(-27, -11), p3(-27, 11, PROMENADE_Y), p3(0, 11, PROMENADE_Y)];
 const roofPath = [
   p3(-20, -11), p3(-20, -6.1, PROMENADE_Y), p3(-20, 6.1, UPPER), p3(-20, 7.5, UPPER), p3(-23.5, 7.5, UPPER),
   p3(-23.5, 6.1, UPPER), p3(-23.5, -6.1, H), p3(-22, -7, H), p3(-16, -7, H), p3(10, -2.6, H), p3(14.25, -2.6, H),
@@ -149,6 +159,7 @@ const site: Site = {
   nodes: {
     front_entry: node(0, -8, 0, 0, { roadNodeId: ROAD, via: [p3(0, -12)] }),
     back_entry: node(17, 0, -Math.PI / 2, 0, { roadNodeId: ROAD, via: yard }),
+    side_entry: node(0, 8, Math.PI, PROMENADE_Y, { roadNodeId: ROAD, via: harborWalk }),
     roof_entry: node(14.25, -3.3, Math.PI, H, { roadNodeId: ROAD, via: roofPath }),
     getaway: node(25, 0, Math.PI, 0, { roadNodeId: ROAD, via: [yard[0], p3(25, -12)] }),
     breach: node(11, 0, -Math.PI / 2),
@@ -167,6 +178,7 @@ const site: Site = {
     camera_corridor: node(16.4, -1.4, -Math.PI / 2, 3.2),
     camera_vault_door: node(11.8, 1.6, -Math.PI / 2, 3.2),
     camera_vault: node(5.6, 7.4, Math.PI * 0.75, 3.2),
+    camera_harbor_door: node(-3.4, 7.4, Math.PI * 0.4, 3.2),
   },
 };
 
