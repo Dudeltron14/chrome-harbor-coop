@@ -3,6 +3,7 @@ import { dressJewelryExchange } from './jewelryInterior';
 import { dressArtGallery } from './galleryInterior';
 import { dressCasino } from './casinoInterior';
 import { dressArmoredDepot } from './depotInterior';
+import { dressEvidenceLockup } from './lockupInterior';
 import { streetLayout } from '../data/streetLayout';
 import { propPose, type PropFallState } from './propMeshes';
 import * as THREE from 'three';
@@ -313,6 +314,8 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     dressCasino(group);
   } else if (intr.dressing === 'armored_depot') {
     dressArmoredDepot(group);
+  } else if (intr.dressing === 'evidence_lockup') {
+    dressEvidenceLockup(group);
   } else if (intr.role === 'bank_vault') {
     const vaultDoor = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 0.6), flatMat(0x475569, 0.35, 0.75));
     vaultDoor.position.set(0, 1.7, -hd + 2.2);
