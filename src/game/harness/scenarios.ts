@@ -203,7 +203,7 @@ const scenarios: Scenario[] = [
       foot.vehicleId = null;
       const input = { ...createEmptyPlayerInput(), throttle: 1 };
       const shops = city.sites.filter((site) => site.district === 'North Exchange' && site.tierHint === 'quick_stop');
-      expect(shops.length === 3, 'North Exchange should have three walkable shops');
+      expect(shops.length === 4, 'North Exchange should have four walkable shops');
       for (const shop of shops) {
         const front = shop.nodes.front_entry;
         const rear = shop.nodes.back_entry;
@@ -419,7 +419,7 @@ const scenarios: Scenario[] = [
     run: (h) => {
       const city = h.sim.city;
       const shops = city.sites.filter((site) => site.district === 'Old Town' && site.tierHint === 'quick_stop');
-      expect(shops.length === 3, 'foundry street should have three walkable quick stops');
+      expect(shops.length === 4, 'foundry street should have four walkable quick stops');
       expect(city.placements.pawn_shop.siteId === 'old_town_pawn', 'pawn placement should resolve to the Old Town shop');
       const colliders = buildSolidColliders(city);
       const foot = h.sim.getLocalAgent();
@@ -437,6 +437,38 @@ const scenarios: Scenario[] = [
           entered ||= foot.insideBuildingId === shop.id;
         }
         expect(entered && foot.pos.z <= rear.z - 1 && foot.insideBuildingId === null, `should be able to walk through ${shop.id}`);
+      }
+    },
+  },
+  {
+    name: 'quick stops (#106): the financial core and Old Town have eight, and each counter is reachable from the front door',
+    run: (h) => {
+      const city = h.sim.city;
+      const shops = city.sites.filter((site) => site.tierHint === 'quick_stop' && (site.district === 'North Exchange' || site.district === 'Old Town'));
+      expect(shops.length === 8, `expected 8 Quick Stops in the financial core and Old Town, found ${shops.length}`);
+      const colliders = buildSolidColliders(city);
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      for (const shop of shops) {
+        for (const node of ['front_entry', 'back_entry', 'counter', 'back_room']) expect(!!shop.nodes[node], `${shop.id} needs a ${node} node`);
+        const front = shop.nodes.front_entry;
+        const counter = shop.nodes.counter;
+        foot.pos = { x: front.x, y: front.baseY, z: front.z + 1.5 };
+        foot.vel = { x: 0, y: 0, z: 0 };
+        // walk in through the front door, then across the shop floor to the counter
+        const waypoints = [{ x: front.x, z: counter.z }, { x: counter.x, z: counter.z }];
+        let reached = false;
+        for (const wp of waypoints) {
+          for (let tick = 0; tick < 480; tick++) {
+            const dx = wp.x - foot.pos.x;
+            const dz = wp.z - foot.pos.z;
+            if (Math.hypot(dx, dz) < 0.4) break;
+            foot.yaw = Math.atan2(dx, dz);
+            stepAgentOnFoot(foot, { ...createEmptyPlayerInput(), throttle: 1 }, city, colliders, 1 / 60);
+          }
+        }
+        reached = Math.hypot(counter.x - foot.pos.x, counter.z - foot.pos.z) < 0.8 && foot.insideBuildingId === shop.id;
+        expect(reached, `should reach the counter of ${shop.id} (stopped at ${foot.pos.x.toFixed(1)}, ${foot.pos.z.toFixed(1)})`);
       }
     },
   },
