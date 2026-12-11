@@ -30,6 +30,8 @@ export interface InteriorDef {
   /** Where a side's door sits along its wall, in metres from the wall's centre (+x on north/south walls, +z on
    *  east/west ones). Doors are centred when absent. */
   doorOffsets?: Partial<Record<DoorSide, number>>;
+  /** A side's own door size, e.g. a truck-sized loading dock; other sides use doorWidth x doorHeight */
+  doorSizes?: Partial<Record<DoorSide, { width: number; height: number }>>;
   detailedBank?: boolean;
   /** A hand-dressed Big Score (ADR-020): its roof is walkable decks and its detail comes from a dressing function */
   dressing?: 'jewelry_exchange' | 'art_gallery' | 'casino' | 'armored_depot' | 'evidence_lockup';
