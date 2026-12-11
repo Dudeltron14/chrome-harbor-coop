@@ -1,8 +1,7 @@
-import { CITY_CONFIG } from '../data/cityConfig';
-import { createNorthExchange } from '../data/northExchange';
+import { HARBOR_CITY } from '../data/harborCity';
 import { validateCitySpatialInvariants } from './spatialValidator';
 
-for (const city of [CITY_CONFIG, createNorthExchange()]) {
+for (const city of [HARBOR_CITY]) {
   const report = validateCitySpatialInvariants(city);
 
   console.log(`=== ${city.name} SPATIAL VALIDATION REPORT ===`);
