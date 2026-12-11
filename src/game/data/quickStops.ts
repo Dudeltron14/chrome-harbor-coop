@@ -78,10 +78,10 @@ export const QUICK_STOP_LOTS: QuickStopLot[] = [
     { id: 'lunch_table', kind: 'table', u: -4.4, v: 1.6, du: 2.4, dv: 1.4, height: 0.9, color: 0x8a6a4a },
   ]),
   {
-    id: 'marsh_gas', name: 'Marsh Road Gas', district: MARSH, x: 461, z: 142, face: 16, deep: 12, height: 5.4,
+    id: 'marsh_gas', name: 'Marsh Road Gas', district: MARSH, x: 468, z: 142, face: 16, deep: 12, height: 5.4,
     color: 0xd6d0c2, accentColor: 0xd0392b, front: 'west', road: 'county_airstrip_turnoff',
     frontVia: [[436, 142]],
-    backVia: [[436, 153], [468.5, 153], [468.5, 142]],
+    backVia: [[436, 153], [475.5, 153], [475.5, 142]],
     fixtures: [{ id: 'oil_rack', kind: 'counter', u: -6.4, v: 0.8, du: 1, dv: 3, height: 1.6, color: 0x2f5f8a }],
   },
   {
@@ -155,14 +155,14 @@ export function addQuickStops(city: CityConfig): CityConfig {
     props: [...city.props, ...shops.flatMap(({ props }) => props),
       // Marsh Road Gas: two pump islands under a forecourt canopy, either side of the walk to the door
       ...[137, 147].flatMap((z, i): PropDef[] => [
-        { id: `marsh_gas_pump_${i}`, kind: 'counter', x: 449, z, baseY: 0.03, yaw: 0, width: 0.8, depth: 1.2, height: 1.75, color: 0xe9e4d8, solid: true },
+        { id: `marsh_gas_pump_${i}`, kind: 'counter', x: 450, z, baseY: 0.03, yaw: 0, width: 0.8, depth: 1.2, height: 1.75, color: 0xe9e4d8, solid: true },
       ]),
     ],
     decks: [...city.decks,
-      { id: 'marsh_gas_forecourt', label: 'Marsh Road Gas forecourt', x: 450, z: 142, topY: 0.03, thickness: 0.03, width: 5, depth: 22, color: 0x9c978c, vehicleApron: true },
-      { id: 'marsh_gas_canopy', label: 'Marsh Road Gas canopy', x: 449, z: 142, topY: 6.3, thickness: 0.5, width: 8, depth: 19, color: 0xd0392b },
+      { id: 'marsh_gas_forecourt', label: 'Marsh Road Gas forecourt', x: 453, z: 142, topY: 0.03, thickness: 0.03, width: 11, depth: 22, color: 0x9c978c, vehicleApron: true },
+      { id: 'marsh_gas_canopy', label: 'Marsh Road Gas canopy', x: 450, z: 142, topY: 5.2, thickness: 0.5, width: 8, depth: 19, color: 0xd0392b },
     ],
-    pillars: [...city.pillars, ...[132.5, 151.5].map((z) => ({ id: `marsh_gas_canopy_post_${z}`, x: 449, z, baseY: 0.03, topY: 5.8, width: 0.45, depth: 0.45, color: 0xe9e4d8 }))],
+    pillars: [...city.pillars, ...[132.5, 151.5].map((z) => ({ id: `marsh_gas_canopy_post_${z}`, x: 450, z, baseY: 0.03, topY: 4.7, width: 0.45, depth: 0.45, color: 0xe9e4d8 }))],
     wayfindingSigns: [...(city.wayfindingSigns ?? []),
       { label: 'GAS', sublabel: 'REGULAR  UNLEADED', pos: { x: 440.5, y: 3, z: 128.5 }, baseY: 0, yaw: -Math.PI / 2, width: 2.4, color: '#7a1f17' },
     ],

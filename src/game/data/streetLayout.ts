@@ -269,7 +269,7 @@ function buildLayout(city: CityConfig): StreetLayout {
     const [nx, nz] = DOOR_NORMAL[bd.interior.doorSide];
     const hw = bd.width / 2;
     const hd = bd.depth / 2;
-    const reach = 14;
+    const reach = 22;
     const wing = 3; // past the corners too, so a pole beside the shop doesn't cut the sign from an angle
     if (nz) {
       const z0 = bd.z + nz * hd;
