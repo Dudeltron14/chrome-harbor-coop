@@ -278,7 +278,8 @@ function buildLayout(city: CityConfig): StreetLayout {
     const x0 = bd.x + nx * hw;
     return [{ x0: Math.min(x0, x0 + nx * reach), x1: Math.max(x0, x0 + nx * reach), z0: bd.z - hd - wing, z1: bd.z + hd + wing }];
   });
-  const inKeepOut = (x: number, z: number) => keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r) || shopFronts.some((r) => inRect(r, x, z));
+  const inHardKeepOut = (x: number, z: number) => keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
+  const inKeepOut = (x: number, z: number) => inHardKeepOut(x, z) || shopFronts.some((r) => inRect(r, x, z));
   for (let i = props.length - 1; i >= 0; i--) {
     const lamp = props[i];
     if (lamp.asset !== 'street_lamp' || !inKeepOut(lamp.x, lamp.z)) continue;
@@ -301,7 +302,9 @@ function buildLayout(city: CityConfig): StreetLayout {
         }
       }
     }
-    if (!moved) props.splice(i, 1);
+    // a lamp only in a shop front's view keeps its light where it stands if it can't slide clear;
+    // only a door or a route forces one out
+    if (!moved && inHardKeepOut(lamp.x, lamp.z)) props.splice(i, 1);
   }
 
   /* ---------------- street furniture along the sidewalks ---------------- */
