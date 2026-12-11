@@ -51,11 +51,11 @@ const TO_ROOF = H - 0.34 - UPPER;
 const props: PropDef[] = [
   // lobby | squad room (lz 5): the front desk, then the keycard gate (lx 3.6..6); lobby | cells and | records walls
   solid('front_desk', 'counter', -1.2, 5, 9.6, 0.6, 1.15, 0x4a3a2e),
-  solid('wall_lobby_e', 'partition', 6, 9, 0.3, 8, 3.2, WALL),
-  solid('wall_lobby_w', 'partition', -6, 9, 0.3, 8, UNDER_DECK, WALL),
+  solid('wall_lobby_e', 'partition', 6, 8.82, 0.3, 7.64, 3.2, WALL),
+  solid('wall_lobby_w', 'partition', -6, 8.82, 0.3, 7.64, UNDER_DECK, WALL),
   // holding cells: three cells east of the lobby, bars on the squad-room side, walls between them
   solid('cell_bars', 'railing', 10.82, 5, 9.64, 0.12, 3, 0x5b6266),
-  ...[9.2, 12.4].map((lx) => solid(`cell_wall_${lx}`, 'partition', lx, 9, 0.25, 8, 3, WALL)),
+  ...[9.2, 12.4].map((lx) => solid(`cell_wall_${lx}`, 'partition', lx, 8.82, 0.25, 7.64, 3, WALL)),
   ...[7.6, 10.8, 14].map((lx) => solid(`cell_bunk_${lx}`, 'table', lx, 11.9, 1.8, 0.7, 0.5, 0x6d6a62)),
   // records | evidence cage (lz -1, solid); the cage's wire east wall with its door (lz -9..-6.6), up to the floor above
   solid('wall_records_n', 'partition', -10.82, -1, 9.64, 0.3, UNDER_DECK, WALL),
@@ -69,9 +69,13 @@ const props: PropDef[] = [
   solid('records_files_s', 'partition', -11, 12.2, 8, 0.7, 1.9, 0x7d8a8c),
   solid('records_table', 'table', -11.5, 5, 3, 1.2, 0.85, 0x5a4a3a),
   // the squad room: desks with partitions (cover), a coffee bar, the sergeant's desk
-  ...[[1, -4], [8.5, -1], [8.5, -5.5]].map(([lx, lz]) => solid(`squad_desk_${lx}_${lz}`, 'counter', lx, lz, 2.8, 1.4, 1.25, 0x5a6066)),
+  ...[[1, -4], [8.5, -1], [8.5, -5.5], [1, -8.5], [5, -8.5]].map(([lx, lz]) => solid(`squad_desk_${lx}_${lz}`, 'counter', lx, lz, 2.8, 1.4, 1.25, 0x5a6066)),
   solid('squad_bench', 'counter', 4, -11.6, 4, 0.8, 1, 0x4a3a2e),
   solid('sergeant_desk', 'counter', -3.6, 2.6, 2.2, 1, 1.1, 0x4a3a2e),
+  // cubicle dividers and a filing-cabinet row (cover between the desks)
+  solid('squad_divider', 'partition', 4.8, -3, 0.2, 2.4, 1.5, 0x8a9096),
+  solid('squad_divider_w', 'partition', -1.2, -6.2, 0.2, 2, 1.5, 0x8a9096),
+  solid('squad_files', 'partition', 11.6, -8.6, 0.6, 2.4, 1.5, 0x7d8a8c),
   // upstairs: the security room's walls (open to the walkway at the north end), the locker room
   solid('up_sec_e', 'partition', -6, -5.75, 0.3, 9.5, TO_ROOF, WALL, UPPER),
   solid('up_sec_s_w', 'partition', -13.2, -1, 5.2, 0.3, TO_ROOF, WALL, UPPER),
@@ -101,7 +105,7 @@ const props: PropDef[] = [
   solid('yard_fence_w_s', 'railing', -22, -19, 0.12, 12, 2.4, FENCE),
   solid('yard_fence_s_w', 'railing', -19, -13, 6, 0.12, 2.4, FENCE),
   solid('yard_fence_s_e', 'railing', 17, -13, 2, 0.12, 2.4, FENCE),
-  solid('yard_cruiser', 'crate', 8, -28, 2, 4.6, 1.5, 0x2a2e3a),
+  solid('yard_cruiser', 'crate', 8, -28, 2, 4.6, 1.0, 0x1a1c22),
   solid('yard_dumpster', 'dumpster', 12, -15, 3.2, 1.6, 1.5, 0x3d6f8f),
   // paving under the sally port and the front steps' forecourt (walk-through)
   { ...solid('yard_paving', 'rack_pad', -2, -26.5, 39.8, 26.8, 0.04, 0x7c7d78), solid: false },
