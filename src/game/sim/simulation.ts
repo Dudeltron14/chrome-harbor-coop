@@ -1,7 +1,7 @@
 import { PropField, VEHICLE_KG } from './propCollision';
 import { findPlacement, resolveCityPlacementVec3 } from '../data/sites';
 import { starterBayPlacementIds } from '../data/starterGarages';
-import { CITY_CONFIG } from '../data/cityConfig';
+import { HARBOR_CITY } from '../data/harborCity';
 import { LITTER_PLACEMENTS } from '../data/placements';
 import { GANGS, ITEM_TEMPLATES, PLAYER_CREW_COLORS, RACK_CATALOG, UTILITY_TOOL_SHOP } from '../data/itemConfig';
 import type {
@@ -178,7 +178,7 @@ export class GameSimulation {
   constructor(
     roomId = 'harbor-heat-01',
     wsUrl?: string,
-    city = CITY_CONFIG,
+    city = HARBOR_CITY,
     private readonly careerProfile?: string,
     preferredBay?: number,
   ) {
