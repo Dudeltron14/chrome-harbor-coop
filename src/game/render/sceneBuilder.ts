@@ -298,7 +298,8 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     sign.position.set(0, canopy.position.y + 0.15 + signWidth / 8, hd + 0.15);
     group.add(sign);
     const windowWidth = (b.width - intr.doorWidth) * 0.5 - 1.1;
-    const glass = flatMat(0x263c46, 0.42, 0.25);
+    // shop windows show a lit interior (warm glow), so a Quick Stop reads as open at night
+    const glass = new THREE.MeshStandardMaterial({ color: 0x30495a, roughness: 0.2, metalness: 0.45, emissive: 0xffb36a, emissiveIntensity: 0.055, flatShading: true });
     for (const side of [-1, 1]) {
       const window = new THREE.Mesh(new THREE.BoxGeometry(windowWidth, 1.7, 0.14), glass);
       window.position.set(side * (intr.doorWidth / 2 + (windowWidth + 1.1) / 2), 1.7, hd + 0.02);

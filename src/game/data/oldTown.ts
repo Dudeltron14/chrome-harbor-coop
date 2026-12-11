@@ -69,8 +69,8 @@ const shops: BuildingDef[] = [
     width: 17, depth: 12, height: 5.3, color: 0xc6a48f, accentColor: 0xc6735d, interior: shopInterior, paintedShopSign: true },
   { id: 'old_town_corner_market', name: 'Iron Gate Market', district: DISTRICT, x: -361, z: -60, baseY: 0,
     width: 14, depth: 12, height: 5.4, color: 0xaba687, accentColor: 0x679ca1, interior: shopInterior, paintedShopSign: true },
-  { id: 'old_town_liquor', name: 'Last Call Liquors', district: DISTRICT, x: -385, z: -60, baseY: 0,
-    width: 12, depth: 12, height: 5.2, color: 0xa58f78, accentColor: 0xb85d4a, interior: shopInterior, paintedShopSign: true },
+  { id: 'old_town_liquor', name: 'Last Call Liquors', district: DISTRICT, x: -383, z: -60, baseY: 0,
+    width: 10, depth: 12, height: 5.2, color: 0xa58f78, accentColor: 0xb85d4a, interior: shopInterior, paintedShopSign: true },
 ];
 const shopSites: Site[] = shops.map(({ id, x, z, width, depth }) => {
   const rearZ = z - depth / 2;
@@ -90,8 +90,8 @@ const shopSites: Site[] = shops.map(({ id, x, z, width, depth }) => {
   };
 });
 const liquorShelves: PropDef[] = [
-  { id: 'last_call_wall_shelf', kind: 'counter', x: -390.3, z: -58.4, baseY: 0, width: 0.7, depth: 5, height: 2, yaw: 0, color: 0x6b4a32, solid: true },
-  { id: 'last_call_island', kind: 'counter', x: -387.8, z: -57.2, baseY: 0, width: 1, depth: 2.4, height: 1.3, yaw: 0, color: 0x7a5a3c, solid: true },
+  { id: 'last_call_bench', kind: 'table', x: -379.6, z: -52.6, baseY: 0, width: 2.4, depth: 0.65, height: 0.58, yaw: 0, color: 0x8a5a3a, solid: true },
+  { id: 'last_call_wall_shelf', kind: 'counter', x: -387.3, z: -58.4, baseY: 0, width: 0.7, depth: 5, height: 2, yaw: 0, color: 0x6b4a32, solid: true },
 ];
 const shopFixtures = shops.flatMap(({ id, x, z, width }): PropDef[] => [
   { id: `${id}_counter`, kind: 'counter', x: x + 3.6, z: z + 1.2, baseY: 0, width: 1.3, depth: 3.4,
@@ -102,6 +102,8 @@ const shopFixtures = shops.flatMap(({ id, x, z, width }): PropDef[] => [
     id: `${id}_stockroom_wall_${side}`, kind: 'partition', x: x + side * (width / 4 + 1),
     z: z - 2.6, baseY: 0, width: width / 2 - 2, depth: 0.24, height: 2.5, yaw: 0, color: 0xb2a18b, solid: true,
   })),
+  // a strip curtain across the stockroom doorway: walk-through, but it hides the back door from the street
+  { id: `${id}_stock_curtain`, kind: 'partition', x, z: z - 2.6, baseY: 0, width: 4, depth: 0.08, height: 2.5, yaw: 0, color: 0x7d8b86, solid: false },
 ]);
 
 export function addOldTown(city: CityConfig): CityConfig {
