@@ -205,8 +205,8 @@ export function dressCasino(group: THREE.Group): void {
     ctx.fillText('KEYCARD AFTER 2AM', 256, h * 0.88, 470);
   }, 2.0, 0.92, 11.1, 2.5, 11.2, 0);
   box(brass, 0.08, 0.08, 0.45, 11.1, 3.3, 11.35);
-  box(bulbs, 0.9, 0.1, 0.18, 11.1, 3.24, 11.55);
-  light(0xffe0b0, 3, 4, 11.1, 3.0, 11.9);
+  box(goldNeon, 0.9, 0.06, 0.14, 11.1, 3.25, 11.55);
+  light(0xffe0b0, 2, 4, 11.1, 3.0, 11.9);
   box(brass, 3.9, 0.12, 0.9, 14.6, 3.25, 11.45);
   box(pinkNeon, 3.9, 0.06, 0.06, 14.6, 3.18, 11.9);
   light(0xffe0b0, 3, 7, 14.6, 2.9, 12);
@@ -502,6 +502,7 @@ export function dressCasino(group: THREE.Group): void {
   }
   // people for scale: dealers behind the tables, players on the stools, a cashier at a change booth (#182)
   const skin = std(0xc89a78, 0.8);
+  const hair = std(0x2a1d14, 0.9);
   const person = (x: number, z: number, yaw: number, shirt: THREE.Material, seated = false) => {
     const p = new THREE.Group();
     p.position.set(x, 0, z);
@@ -518,10 +519,16 @@ export function dressCasino(group: THREE.Group): void {
         add(black, 0.15, 0.6, 0.15, sx, 0.4, 0.4);
       } else add(black, 0.16, 0.9, 0.18, sx, 0.45, 0);
     }
-    add(shirt, 0.46, 0.62, 0.26, 0, hip + 0.33, 0);
-    for (const sx of [-0.28, 0.28]) add(shirt, 0.1, 0.55, 0.12, sx, hip + 0.32, 0.08);
-    add(skin, 0.22, 0.24, 0.22, 0, hip + 0.8, 0);
-    add(black, 0.24, 0.07, 0.24, 0, hip + 0.94, 0);
+    add(shirt, 0.38, 0.3, 0.24, 0, hip + 0.17, 0);
+    add(shirt, 0.48, 0.34, 0.26, 0, hip + 0.48, 0);
+    for (const sx of [-0.29, 0.29]) {
+      add(shirt, 0.1, 0.5, 0.12, sx, hip + 0.38, 0.06);
+      add(skin, 0.09, 0.1, 0.1, sx, hip + 0.09, 0.1);
+    }
+    add(skin, 0.1, 0.08, 0.1, 0, hip + 0.69, 0);
+    add(skin, 0.22, 0.24, 0.22, 0, hip + 0.84, 0);
+    add(hair, 0.24, 0.08, 0.24, 0, hip + 0.98, -0.01);
+    add(hair, 0.24, 0.14, 0.05, 0, hip + 0.9, -0.11);
     group.add(p);
   };
   const dealerShirt = std(0xf1ede2, 0.8);
