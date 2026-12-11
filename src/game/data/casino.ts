@@ -75,9 +75,11 @@ const props: PropDef[] = [
   solid('slots_stair', 'partition', 1, 6.5, 4, 0.9, 1.9, 0x6b2a4e),
   solid('slots_pit', 'partition', 5.5, -7.2, 4, 0.9, 1.9, 0x6b2a4e),
   solid('slots_craps', 'partition', 6.2, 6.5, 3, 0.9, 1.9, 0x6b2a4e),
-  // two slot banks either side of the centre aisle: standing cover between the table rows (#164)
+  // slot banks either side of the centre aisle: standing cover between the table rows (#164)
   solid('slots_centre_w', 'partition', 1.2, -1.65, 3, 0.9, 1.9, 0x6b2a4e),
   solid('slots_centre_e', 'partition', 8.75, 1.65, 2, 0.9, 1.9, 0x6b2a4e),
+  solid('slots_centre_mid_s', 'partition', 4.6, 1.65, 2, 0.9, 1.9, 0x6b2a4e),
+  solid('slots_centre_mid_n', 'partition', 5, -1.65, 2, 0.9, 1.9, 0x6b2a4e),
   ...[-5.5, 5.5].map((lz) => solid(`slots_${lz}`, 'partition', 11.5, lz, 4, 0.9, 1.9, 0x6b2a4e)),
   solid('hotel_desk', 'counter', 14.5, -9.6, 3.6, 1, 1.1, 0x5a3f2e),
   solid('under_stair', 'partition', 0.3, STAIR_Z, 5.6, 2.4, 1.9, 0x7a5266),
@@ -190,7 +192,7 @@ const site: Site = {
     camera_vault_door: node(-12.6, 0.5, -Math.PI * 0.5, 3.4),
     camera_vault: node(-16.4, 10.4, Math.PI * 0.75, 3.2),
     camera_side_door: node(12.3, 11.35, Math.PI * 0.25, 3.6),
-    camera_front: node(17.3, -5.6, Math.PI * 0.25, 4.4),
+    camera_front: node(17.3, -6.8, Math.PI * 0.25, 4.0),
     camera_service: node(-11.6, -11.3, -Math.PI * 0.75, 3.4),
   },
 };
