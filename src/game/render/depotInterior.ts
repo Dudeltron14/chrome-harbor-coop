@@ -18,6 +18,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   const coinBag = std(0x8a7a5a, 0.9);
   const truckGreen = std(0x74806f, 0.6, 0.25);
   const glassDark = std(0x1c2a30, 0.15, 0.4);
+  const boxCream = std(0xd8d0bc, 0.6, 0.15);
   const hazard = [std(0xe0b429, 0.6), std(0x1d1d1d, 0.6)];
   const led = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
   const readerGlow = new THREE.MeshBasicMaterial({ color: 0x46ff8c });
@@ -191,51 +192,53 @@ export function dressArmoredDepot(group: THREE.Group): void {
   const truck = (cx: number, cz: number) => {
     const nose = cz + 3.25;
     const boxZ = cz - 1.05;
-    box(glassDark, 2.2, 0.62, 0.04, cx, 1.9, nose + 0.02);
-    box(darkSteel, 2.4, 0.08, 0.06, cx, 2.24, nose + 0.03);
-    box(darkSteel, 2.4, 0.08, 0.06, cx, 1.56, nose + 0.03);
-    box(darkSteel, 0.06, 0.7, 0.06, cx, 1.9, nose + 0.03);
-    box(darkSteel, 2.56, 0.06, 0.35, cx, 2.36, nose - 0.02);
+    box(glassDark, 2.1, 0.5, 0.04, cx, 1.78, nose + 0.02);
+    box(darkSteel, 2.3, 0.08, 0.06, cx, 2.06, nose + 0.03);
+    box(darkSteel, 2.3, 0.08, 0.06, cx, 1.5, nose + 0.03);
+    box(darkSteel, 0.06, 0.6, 0.06, cx, 1.78, nose + 0.03);
+    box(darkSteel, 2.46, 0.06, 0.35, cx, 2.17, nose - 0.02);
     box(truckGreen, 2.7, 0.5, 0.25, cx, 0.75, nose + 0.12);
     box(darkSteel, 2.75, 0.3, 0.2, cx, 0.45, nose + 0.22);
     for (let i = 0; i < 6; i++) box(darkSteel, 0.06, 0.3, 0.02, cx - 0.5 + i * 0.2, 1.15, nose + 0.02);
-    // the cash box's front face above the cab roof: a dark seam where the two meet, and a marker-lamp row
-    box(black, 2.62, 0.05, 0.12, cx, 2.42, cz + 1.18);
+    // the cash box: cream upper armour over the green, so it reads as its own body behind the cab; a dark seam
+    // where the two meet and a marker-lamp row on the box's front face above the cab roof
+    box(boxCream, 2.64, 0.95, 4.42, cx, 2.43, boxZ);
+    box(black, 2.66, 0.06, 4.44, cx, 1.96, boxZ);
     box(black, 2.62, 2.4, 0.1, cx, 1.2, cz + 1.2);
-    for (const dx of [-0.8, 0, 0.8]) box(amberLamp, 0.18, 0.08, 0.04, cx + dx, 2.72, cz + 1.17);
+    for (const dx of [-0.8, 0, 0.8]) box(amberLamp, 0.18, 0.08, 0.04, cx + dx, 2.62, cz + 1.17);
     for (const s of [-1, 1]) {
-      box(glassDark, 0.04, 0.5, 0.95, cx + s * 1.27, 1.9, nose - 0.75);
+      box(glassDark, 0.04, 0.42, 0.95, cx + s * 1.22, 1.78, nose - 0.75);
       box(headlamp, 0.32, 0.22, 0.04, cx + s * 0.95, 1.2, nose + 0.03);
       box(amberLamp, 0.14, 0.1, 0.04, cx + s * 1.18, 1.45, nose + 0.03);
       box(led, 0.2, 0.3, 0.04, cx + s * 1.05, 1.0, cz - 3.27);
-      for (const [az, side] of [[cz + 2.1, 1.26], [cz - 2.0, 1.31]] as const) {
+      for (const [az, side] of [[cz + 2.1, 1.21], [cz - 2.0, 1.31]] as const) {
         cyl(rubber, 0.52, 0.34, cx + s * 1.22, 0.52, az, 'x', 18);
         cyl(steel, 0.24, 0.36, cx + s * 1.24, 0.52, az, 'x', 10);
         box(black, 0.05, 0.25, 1.3, cx + s * side, 1.12, az);
       }
       box(amber, 0.03, 0.22, 4.3, cx + s * 1.315, 1.55, boxZ);
-      box(amber, 0.03, 0.22, 1.9, cx + s * 1.265, 1.35, cz + 2.25);
-      // the cab: its door seams, a door handle, a mirror on an arm; rivet rows along the box's armour
-      box(black, 0.03, 1.5, 0.04, cx + s * 1.265, 1.6, nose - 1.7);
-      box(black, 0.03, 1.5, 0.04, cx + s * 1.265, 1.6, nose - 0.2);
-      box(steel, 0.04, 0.05, 0.2, cx + s * 1.28, 1.5, nose - 1.4);
-      box(darkSteel, 0.35, 0.05, 0.05, cx + s * 1.42, 2.0, nose - 0.3);
-      box(black, 0.06, 0.35, 0.22, cx + s * 1.6, 1.9, nose - 0.3);
-      for (let r = 0; r < 8; r++) for (const ry of [0.9, 2.7]) box(steel, 0.03, 0.05, 0.05, cx + s * 1.315, ry, cz - 3 + r * 0.55);
+      box(amber, 0.03, 0.22, 1.9, cx + s * 1.215, 1.35, cz + 2.25);
+      // the cab: its door seams, a door handle, a mirror on an arm; rivets along the box's lower armour
+      box(black, 0.03, 1.4, 0.04, cx + s * 1.215, 1.5, nose - 1.7);
+      box(black, 0.03, 1.4, 0.04, cx + s * 1.215, 1.5, nose - 0.2);
+      box(steel, 0.04, 0.05, 0.2, cx + s * 1.23, 1.4, nose - 1.4);
+      box(darkSteel, 0.35, 0.05, 0.05, cx + s * 1.37, 1.85, nose - 0.3);
+      box(black, 0.06, 0.35, 0.22, cx + s * 1.55, 1.75, nose - 0.3);
+      for (let r = 0; r < 8; r++) box(steel, 0.03, 0.05, 0.05, cx + s * 1.315, 0.9, cz - 3 + r * 0.55);
       for (const dz of [-1.6, 0.2]) {
-        box(darkSteel, 0.03, 0.22, 0.42, cx + s * 1.315, 2.1, cz + dz);
-        box(black, 0.035, 0.08, 0.26, cx + s * 1.32, 2.1, cz + dz);
+        box(darkSteel, 0.03, 0.22, 0.42, cx + s * 1.325, 2.2, cz + dz);
+        box(black, 0.035, 0.08, 0.26, cx + s * 1.33, 2.2, cz + dz);
       }
       for (const dz of [-2.9, -1.0, 0.9]) box(amberLamp, 0.04, 0.1, 0.16, cx + s * 1.32, 0.95, cz + dz);
       for (const dz of [-2.2, -0.4]) box(darkSteel, 0.03, 1.8, 0.03, cx + s * 1.315, 1.85, cz + dz);
       canvasFace((ctx) => {
         const h = ctx.canvas.height;
         ctx.clearRect(0, 0, 512, h);
-        ctx.fillStyle = '#ffc46a';
+        ctx.fillStyle = '#1e2c44';
         ctx.font = `bold ${Math.round(h * 0.62)}px Arial Black, Arial`;
         ctx.textAlign = 'center';
         ctx.fillText('HARBORLINE', 256, h * 0.72, 490);
-      }, 3.4, 0.5, cx + s * 1.32, 2.45, cz - 1.05, s * Math.PI / 2, true);
+      }, 2.6, 0.45, cx + s * 1.335, 2.6, cz - 0.6, s * Math.PI / 2, true);
     }
     box(black, 0.04, 2.3, 0.02, cx, 1.55, cz - 3.26);
     for (const s of [-1, 1]) for (const y of [0.9, 2.2]) box(darkSteel, 0.12, 0.2, 0.05, cx + s * 1.2, y, cz - 3.27);
@@ -247,8 +250,8 @@ export function dressArmoredDepot(group: THREE.Group): void {
     for (const x of [-0.9, 0.9]) box(darkSteel, 0.1, 0.8, 0.1, cx + x, 0.7, nose + 0.4);
     box(darkSteel, 2.0, 0.1, 0.1, cx, 1.05, nose + 0.4);
     box(darkSteel, 2.0, 0.1, 0.1, cx, 0.6, nose + 0.4);
-    box(black, 1.8, 0.12, 0.25, cx, 2.46, nose - 0.4);
-    for (const s of [-1, 1]) box(amberLamp, 0.3, 0.1, 0.2, cx + s * 0.6, 2.54, nose - 0.4);
+    box(black, 1.8, 0.12, 0.25, cx, 2.26, nose - 0.4);
+    for (const s of [-1, 1]) box(amberLamp, 0.3, 0.1, 0.2, cx + s * 0.6, 2.34, nose - 0.4);
     box(steel, 0.03, 1.1, 0.03, cx + 1, 3.45, cz - 2.5);
   };
 
@@ -371,6 +374,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   // the dock leveller: a raised steel lip on a concrete edge, its hazard-painted nose and hinge, chequer plate
   // across the threshold, and big rubber bumpers at truck-bumper height either side
   box(concrete, 6.6, 0.14, 0.6, 0, 0.07, 12.3);
+  for (let i = 0; i < 14; i++) box(hazard[i % 2], 0.47, 0.16, 0.03, -3.06 + i * 0.47, 0.08, 13.67);
   box(steel, 5.8, 0.1, 1.5, 0, 0.12, 12.9);
   for (let i = 0; i < 12; i++) box(hazard[i % 2], 0.48, 0.1, 0.12, -2.64 + i * 0.48, 0.13, 13.66);
   cyl(darkSteel, 0.06, 5.8, 0, 0.14, 12.15, 'x', 8);
@@ -565,6 +569,11 @@ export function dressArmoredDepot(group: THREE.Group): void {
   }
   for (let i = 0; i < 12; i++) box(darkSteel, 2.5, 0.01, 0.05, -13.3, 9.005, -19.6 + i * 0.6);
   placard('ROOF', 'FIRE STAIR  ·  KEEP CLEAR', 1.6, -16.3, 9.35, -12.06, Math.PI, '#20282a');
+  for (const x of [4, 8]) {
+    cyl(black, 0.5, 0.06, x, 10.13, -7, 'y', 16);
+    for (let i = 0; i < 5; i++) box(steel, 1.5, 0.04, 0.04, x, 9.25 + i * 0.16, -6.28);
+  }
+  box(std(0x5a5f62, 0.6), 2.4, 0.2, 0.2, 6, 9.3, -7);
   // the plant units: fan tops and grilles
   for (const [x, z] of [[0, -2], [-8, 6]] as const) {
     cyl(black, 0.7, 0.08, x, 10.45, z, 'y', 20);
@@ -676,12 +685,12 @@ export function dressArmoredDepot(group: THREE.Group): void {
     }
     box(darkSteel, 0.3, 0.06, 0.1, x, 0.93, -8);
   }
-  for (const [x, z, h] of [[2.4, 4.6, 1.0], [4.0, 4.4, 1.3]] as const) {
+  for (const [x, z, h] of [[-1.8, -3.6, 1.0], [-1.8, -2.1, 1.3]] as const) {
     box(std(0x7a5f3e, 0.9), 1.34, 0.14, 1.14, x, 0.07, z);
     for (const dx of [-0.35, 0.35]) box(hazard[0], 0.08, h + 0.02, 1.14, x + dx, h / 2, z);
-    box(darkSteel, 0.9, 0.36, 0.02, x, h * 0.6, z + 0.56);
+    box(darkSteel, 0.02, 0.36, 0.9, x + 0.66, h * 0.6, z);
   }
-  for (let i = 0; i < 2; i++) sack(canvasBag, 2.15 + i * 0.5, 1.0, 4.6, 0.85);
+  for (let i = 0; i < 2; i++) sack(canvasBag, -2.05 + i * 0.5, 1.0, -3.6, 0.85);
   // a pallet of strongboxes, the bench's bag scale
   box(std(0x9a7a52, 0.9), 1.6, 0.14, 1.2, 5, 1.17, 8.5);
   for (let i = 0; i < 4; i++) box(darkSteel, 0.6, 0.4, 0.45, 4.6 + (i % 2) * 0.75, 1.44, 8.25 + Math.floor(i / 2) * 0.55);
@@ -764,12 +773,12 @@ export function dressArmoredDepot(group: THREE.Group): void {
     hinge.add(m);
     return m;
   };
-  const machined = std(0xc2c8ca, 0.3, 0.8);
-  doorPart(steel, 2.4, 2.9, 0.4, -1.2, 1.5, 0.2);
-  doorPart(machined, 2.1, 2.6, 0.4, -1.2, 1.5, 0.6);
-  doorPart(machined, 0.04, 2.9, 0.4, -2.42, 1.5, 0.2);
-  doorPart(darkSteel, 0.03, 2.6, 0.06, -2.27, 1.5, 0.42);
-  for (let i = 0; i < 5; i++) for (const z of [0.12, 0.52]) {
+  const machined = std(0x9aa2a6, 0.35, 0.7);
+  doorPart(steel, 2.4, 2.9, 0.8, -1.2, 1.5, 0.4);
+  doorPart(darkSteel, 0.03, 2.9, 0.8, -2.415, 1.5, 0.4);
+  doorPart(darkSteel, 2.42, 0.03, 0.82, -1.2, 2.95, 0.4);
+  doorPart(darkSteel, 2.2, 0.03, 0.02, -1.2, 2.7, 0.81);
+  for (let i = 0; i < 5; i++) for (const z of [0.2, 0.6]) {
     const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 10), machined);
     bolt.rotation.z = Math.PI / 2;
     bolt.position.set(-2.4, 0.55 + i * 0.45, z);
@@ -896,7 +905,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
     ctx.font = `bold ${Math.round(h * 0.55)}px Arial Black, Arial`;
     ctx.textAlign = 'center';
     ctx.fillText('COLD DRINKS', 256, h * 0.75, 480);
-  }, 0.85, 0.22, -16.62, 6.8, 1.2, Math.PI / 2);
+  }, 0.85, 0.22, -16.62, 6.2, 1.2, Math.PI / 2);
   box(black, 0.04, 0.3, 0.2, -16.63, 5.0, 1.5);
   box(std(0x7a4a32, 0.8), 3, 0.6, 0.25, -15.6, 5.6, 11.35);
   for (const dx of [-1.45, 1.45]) box(std(0x6a3e2a, 0.8), 0.2, 0.55, 0.9, -15.6 + dx, 5.35, 10.9);
@@ -928,9 +937,10 @@ export function dressArmoredDepot(group: THREE.Group): void {
     [-12.8, 3.4, 1.6, 1, UNDER], [-17.3, 3.6, 11.3, 0.75, UNDER], [4.3, 3.6, 12.4, 0, 4.76], [-3.9, 2.6, 37.3, 1, 0], [-18.4, 3.4, -2.6, -0.5, 0],
     [18.4, 3.9, -4.2, 0.5, 0]] as const) {
     if (ceiling) {
-      box(steel, 0.14, ceiling - y - 0.05, 0.14, x, (ceiling + y + 0.05) / 2, z);
-      box(darkSteel, 0.42, 0.06, 0.42, x, ceiling - 0.03, z);
-      cyl(darkSteel, 0.11, 0.12, x, ceiling - 0.12, z, 'y', 10);
+      box(darkSteel, 0.2, ceiling - y - 0.05, 0.2, x, (ceiling + y + 0.05) / 2, z);
+      box(darkSteel, 0.55, 0.08, 0.55, x, ceiling - 0.04, z);
+      for (const [dx, dz] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]] as const) box(steel, 0.06, 0.03, 0.06, x + dx, ceiling - 0.09, z + dz);
+      box(darkSteel, 0.3, 0.12, 0.3, x, y + 0.12, z);
     }
     const back = new THREE.Group();
     back.position.set(x, y + 0.5, z);

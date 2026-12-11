@@ -51,10 +51,10 @@ const FENCE = 0x8a9396;
 /** Partitions reach 1 cm into the slab above, so no light leaks along their tops */
 const UNDER_DECK = UPPER - 0.24;
 const TO_ROOF = H - 0.34 - UPPER;
-/** An armoured truck, nose to +z: a 4.4 m cash box behind a lower 2 m cab (render/depotInterior.ts dresses both) */
+/** An armoured truck, nose to +z: a 4.4 m cash box behind a lower, narrower 2 m cab (render/depotInterior.ts dresses both) */
 const truckProps = (id: string, lx: number, lz: number) => [
   solid(id, 'crate', lx, lz - 1.05, 2.6, 4.4, 2.9, TRUCK),
-  solid(`${id}_cab`, 'crate', lx, lz + 2.25, 2.5, 2, 2.4, TRUCK),
+  solid(`${id}_cab`, 'crate', lx, lz + 2.25, 2.4, 2, 2.2, TRUCK),
 ];
 const props: PropDef[] = [
   // lobby | truck bay (lx 12): a keycard door at the north end, the dispatch counter window, then solid wall
@@ -87,8 +87,8 @@ const props: PropDef[] = [
   solid('bay_bench', 'table', -1, 1.5, 2, 0.8, 0.9, 0x5a5f62),
   ...[2.1, 3.3, 4.5].map((lx) => solid(`bay_barrier_n_${lx}`, 'partition', lx, -8, 1.1, 0.6, 0.9, 0xb7b2a6)),
   solid('bay_pallets_n2', 'crate', 8.4, -7.8, 1.2, 1.0, 1.1, 0x9a7a52),
-  solid('bay_pallets_mid_a', 'crate', 2.4, 4.6, 1.3, 1.1, 1.0, 0x9a7a52),
-  solid('bay_pallets_mid_b', 'crate', 4.0, 4.4, 1.3, 1.1, 1.3, 0x9a7a52),
+  solid('bay_pallets_mid_a', 'crate', -1.8, -3.6, 1.3, 1.1, 1.0, 0x9a7a52),
+  solid('bay_pallets_mid_b', 'crate', -1.8, -2.1, 1.3, 1.1, 1.3, 0x9a7a52),
   // the lobby: a bench and a planter (cover); behind the counter, the dispatcher's desk
   solid('lobby_bench', 'counter', 16.2, 7.5, 0.7, 3, 0.5, 0x6b5a48),
   solid('lobby_cooler', 'crate', 16.9, -10.8, 0.5, 0.5, 1.05, 0xe8e6de),
@@ -123,6 +123,7 @@ const props: PropDef[] = [
   solid('roof_unit_b', 'crate', -8, 6, 2.6, 2, 1.4, 0xc4c9c6, H),
   ...[-4, 2, 8].map((lx) => solid(`roof_skylight_${lx}`, 'crate', lx, 2.5, 3, 1.6, 0.6, 0xa9b2b2, H)),
   solid('roof_tank', 'crate', -14.5, -3, 2.4, 2.4, 2.2, 0x8a7a62, H),
+  ...[[4, -7], [8, -7]].map(([lx, lz]) => solid(`roof_condenser_${lx}`, 'crate', lx, lz, 1.6, 1.4, 1.1, 0xc4c9c6, H)),
   solid('parapet_north_w', 'partition', -16.3, -11.85, 3.4, 0.3, 0.7, 0xc8c2b4, H),
   solid('parapet_north_e', 'partition', 3, -11.85, 30, 0.3, 0.7, 0xc8c2b4, H),
   solid('parapet_south', 'partition', 0, 11.85, 36, 0.3, 0.7, 0xc8c2b4, H),
