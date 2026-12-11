@@ -71,7 +71,9 @@ src/
     index.ts                  # Main loop, Three.js mount, keyboard/mouse input wiring
     data/
       types.ts                # Core state interfaces (SimState, Vehicles, Items, Economy)
-      cityConfig.ts           # Two-Zone Bay Map geometry, districts, bridges, ramps, interiors
+      harborCity.ts           # HARBOR_CITY: the game's one map (#176), built by northExchange.ts on cityConfig.ts
+      northExchange.ts        # Harbor City's districts, terrain, islands and Big Scores, layered on the foundation
+      cityConfig.ts           # Foundation layer of Harbor City (the original town): never loaded on its own
       vehicleConfig.ts        # Vehicle archetypes (Coupe, Sedan, Van, Box Truck, Police -> + Aircraft in M1)
       itemConfig.ts           # Physical carryable/loadable items & crates, rival gang placeholders, tool shop, racks
       economyConfig.ts        # Sandbox title, rent table, real-estate tiers, freight/night-cab job templates
