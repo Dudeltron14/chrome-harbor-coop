@@ -202,10 +202,10 @@ export function dressArmoredDepot(group: THREE.Group): void {
     for (let i = 0; i < 6; i++) box(darkSteel, 0.06, 0.3, 0.02, cx - 0.5 + i * 0.2, 1.15, nose + 0.02);
     // the cash box: cream upper armour over the green, so it reads as its own body behind the cab; a dark seam
     // where the two meet and a marker-lamp row on the box's front face above the cab roof
-    box(boxCream, 2.64, 0.95, 4.42, cx, 2.43, boxZ);
+    box(boxCream, 2.64, 1.25, 4.42, cx, 2.58, boxZ);
     box(black, 2.66, 0.06, 4.44, cx, 1.96, boxZ);
     box(black, 2.62, 2.4, 0.1, cx, 1.2, cz + 1.2);
-    for (const dx of [-0.8, 0, 0.8]) box(amberLamp, 0.18, 0.08, 0.04, cx + dx, 2.62, cz + 1.17);
+    for (const dx of [-0.8, 0, 0.8]) box(amberLamp, 0.18, 0.08, 0.04, cx + dx, 2.95, cz + 1.17);
     for (const s of [-1, 1]) {
       box(glassDark, 0.04, 0.42, 0.95, cx + s * 1.22, 1.78, nose - 0.75);
       box(headlamp, 0.32, 0.22, 0.04, cx + s * 0.95, 1.2, nose + 0.03);
@@ -230,7 +230,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
         box(black, 0.035, 0.08, 0.26, cx + s * 1.33, 2.2, cz + dz);
       }
       for (const dz of [-2.9, -1.0, 0.9]) box(amberLamp, 0.04, 0.1, 0.16, cx + s * 1.32, 0.95, cz + dz);
-      for (const dz of [-2.2, -0.4]) box(darkSteel, 0.03, 1.8, 0.03, cx + s * 1.315, 1.85, cz + dz);
+      for (const dz of [-2.2, -0.4]) box(darkSteel, 0.03, 1.8, 0.03, cx + s * 1.34, 1.85, cz + dz);
       canvasFace((ctx) => {
         const h = ctx.canvas.height;
         ctx.clearRect(0, 0, 512, h);
@@ -685,7 +685,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
     }
     box(darkSteel, 0.3, 0.06, 0.1, x, 0.93, -8);
   }
-  for (const [x, z, h] of [[-1.8, -3.6, 1.0], [-1.8, -2.1, 1.3]] as const) {
+  for (const [x, z, h] of [[-1.8, -3.6, 1.0], [-1.8, -2.1, 1.3], [5.75, -1.5, 1.2], [5.6, 4.0, 1.0]] as const) {
     box(std(0x7a5f3e, 0.9), 1.34, 0.14, 1.14, x, 0.07, z);
     for (const dx of [-0.35, 0.35]) box(hazard[0], 0.08, h + 0.02, 1.14, x + dx, h / 2, z);
     box(darkSteel, 0.02, 0.36, 0.9, x + 0.66, h * 0.6, z);

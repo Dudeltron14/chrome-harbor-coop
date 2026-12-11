@@ -53,7 +53,7 @@ const UNDER_DECK = UPPER - 0.24;
 const TO_ROOF = H - 0.34 - UPPER;
 /** An armoured truck, nose to +z: a 4.4 m cash box behind a lower, narrower 2 m cab (render/depotInterior.ts dresses both) */
 const truckProps = (id: string, lx: number, lz: number) => [
-  solid(id, 'crate', lx, lz - 1.05, 2.6, 4.4, 2.9, TRUCK),
+  solid(id, 'crate', lx, lz - 1.05, 2.6, 4.4, 3.2, TRUCK),
   solid(`${id}_cab`, 'crate', lx, lz + 2.25, 2.4, 2, 2.2, TRUCK),
 ];
 const props: PropDef[] = [
@@ -89,6 +89,8 @@ const props: PropDef[] = [
   solid('bay_pallets_n2', 'crate', 8.4, -7.8, 1.2, 1.0, 1.1, 0x9a7a52),
   solid('bay_pallets_mid_a', 'crate', -1.8, -3.6, 1.3, 1.1, 1.0, 0x9a7a52),
   solid('bay_pallets_mid_b', 'crate', -1.8, -2.1, 1.3, 1.1, 1.3, 0x9a7a52),
+  solid('bay_pallets_mid_c', 'crate', 5.75, -1.5, 1.3, 1.1, 1.2, 0x9a7a52),
+  solid('bay_pallets_mid_d', 'crate', 5.6, 4.0, 1.3, 1.1, 1.0, 0x9a7a52),
   // the lobby: a bench and a planter (cover); behind the counter, the dispatcher's desk
   solid('lobby_bench', 'counter', 16.2, 7.5, 0.7, 3, 0.5, 0x6b5a48),
   solid('lobby_cooler', 'crate', 16.9, -10.8, 0.5, 0.5, 1.05, 0xe8e6de),
