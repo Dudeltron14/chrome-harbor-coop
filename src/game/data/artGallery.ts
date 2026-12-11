@@ -52,7 +52,7 @@ const props: PropDef[] = [
   // hall | staff wing (lx 5): a keycard door on the ground floor and another upstairs off the north balcony
   solid('wall_wing_low_n', 'partition', 5, -7, 0.3, 2, UNDER_DECK, WALL),
   solid('wall_wing_low_s', 'partition', 5, 2.2, 0.3, 11.6, UNDER_DECK, WALL),
-  solid('wall_wing_high_n', 'partition', 5, -7.7, 0.3, 0.6, TO_ROOF, WALL, UPPER),
+  solid('wall_wing_high_n', 'partition', 5, -7.52, 0.3, 0.24, TO_ROOF, WALL, UPPER),
   solid('wall_wing_high_s', 'partition', 5, 1.2, 0.3, 13.6, TO_ROOF, WALL, UPPER),
   // staff wing: workshop | corridor (door), vault walls (door straight down the corridor), corridor | loading
   solid('wall_workshop_w', 'partition', 9, -2, 8, 0.3, UNDER_DECK, WALL),
@@ -110,9 +110,10 @@ const deck = (id: string, label: string, lx0: number, lx1: number, lz0: number, 
   id: `gal_${id}`, label, ...at((lx0 + lx1) / 2, (lz0 + lz1) / 2), width: lx1 - lx0, depth: lz1 - lz0, topY, thickness, color,
 });
 const decks: DeckSlabDef[] = [
-  deck('balcony_north', 'Gallery north balcony', -17, 5, -8, -5.5, UPPER, 0.25, 0x6f655c),
-  deck('balcony_west', 'Gallery west balcony', -17, -14, -5.5, 8, UPPER, 0.25, 0x6f655c),
-  deck('upper_wing', 'Gallery staff floor', 5, 17, -8, 8, UPPER, 0.25, 0x6f655c),
+  // the upper floors stop at the walls' inner faces (0.36 m in), so their edges don't fight the facade (#161)
+  deck('balcony_north', 'Gallery north balcony', -16.64, 5, -7.64, -5.5, UPPER, 0.25, 0x6f655c),
+  deck('balcony_west', 'Gallery west balcony', -16.64, -14, -5.5, 7.64, UPPER, 0.25, 0x6f655c),
+  deck('upper_wing', 'Gallery staff floor', 5, 16.64, -7.64, 7.64, UPPER, 0.25, 0x6f655c),
   // the roof, with a 2.5 m hatch over the security office
   deck('roof_west', 'Gallery roof', -17, 13, -8, 8, H, 0.35, 0x777e7a),
   deck('roof_east', 'Gallery roof', 15.5, 17, -8, 8, H, 0.35, 0x777e7a),
