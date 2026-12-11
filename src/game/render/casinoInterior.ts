@@ -220,7 +220,7 @@ export function dressCasino(group: THREE.Group): void {
   const mesh = new THREE.MeshStandardMaterial({ color: eraGrade(0x9aa3a6), roughness: 0.6, metalness: 0.4, transparent: true, opacity: 0.5, depthWrite: false });
   box(mesh, 19, 2.0, 0.03, -12.5, 1.1, -25);
   // one chain-link fence all round: the side runs back to the building, and east of the gate on to the corner
-  for (const x of [-22, 3, 17]) {
+  for (const x of [-22, 17]) {
     box(mesh, 0.03, 2.0, 13.6, x, 1.1, -18.1);
     for (const y of [0.12, 2.15]) box(steel, 0.08, 0.08, 13.7, x, y, -18.1);
     for (let z = -25; z <= -11.3; z += 2.28) box(steel, 0.1, 2.25, 0.1, x, 1.12, z);
@@ -230,7 +230,7 @@ export function dressCasino(group: THREE.Group): void {
   box(mesh, 14, 2.0, 0.03, 10, 1.1, -25);
   // barbed wire along the top of every run, so it reads as a secure yard rather than a railing
   // the runs that end at the building stop 1.4 m short of the wall, so the north-east corner stays clean (#182)
-  for (const [x0, x1, z0, z1] of [[-22, -3, -25, -25], [3, 17, -25, -25], [-22, -22, -25, -12.8], [3, 3, -25, -12.8], [17, 17, -25, -12.8]] as const) {
+  for (const [x0, x1, z0, z1] of [[-22, -3, -25, -25], [3, 17, -25, -25], [-22, -22, -25, -12.8], [17, 17, -25, -12.8]] as const) {
     const len = Math.hypot(x1 - x0, z1 - z0);
     const alongX = x1 !== x0;
     for (let i = 0; i < 3; i++) box(steel, alongX ? len : 0.03, 0.03, alongX ? 0.03 : len, (x0 + x1) / 2, 2.3 + i * 0.13, (z0 + z1) / 2);
@@ -241,7 +241,7 @@ export function dressCasino(group: THREE.Group): void {
   for (let x = -22; x <= -3; x += 2.375) box(steel, 0.08, 2.2, 0.08, x, 1.1, -25);
   // top and bottom rails tie the chain-link run together, so it reads as one continuous line from the street
   for (const y of [0.12, 2.15]) box(steel, 19.1, 0.08, 0.08, -12.5, y, -25);
-  const gatePaint = std(0xd8a62a, 0.55, 0.2);
+  const gatePaint = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xd8a62a), emissive: 0x6a4a10, roughness: 0.55, metalness: 0.2 }), 'emissiveIntensity', 0, 0.9);
   // the gate's two framed leaves, swung inward against the posts: a steel frame, a diagonal brace, a chain-link infill
   for (const side of [-1, 1]) {
     const leaf = new THREE.Group();
@@ -270,6 +270,7 @@ export function dressCasino(group: THREE.Group): void {
   }
   light(0xffe2b8, 7, 16, -6, 3.6, -15.5);
   for (const x of [-3, 3]) box(bulbs, 0.3, 0.3, 0.3, x, 4.85, -25);
+  for (const x of [-2.8, 2.8]) light(0xffd9a0, 4, 6, x, 2.6, -23.5);
   light(0xffe2b8, 7, 12, 0, 4.6, -23.5);
   // the dumpster: a hinged lid, side ribs, wheels and a stencilled name
   box(std(0x2d5a76, 0.6, 0.2), 3.3, 0.1, 1.7, -2, 1.56, -12.7);
@@ -484,7 +485,6 @@ export function dressCasino(group: THREE.Group): void {
   for (const [x, z, w] of [[7, -1.75, 1.2], [6.7, 1.75, 1]] as const) {
     box(brass, w + 0.06, 0.08, 1.06, x, 1.62, z);
     box(warmGlow, w - 0.2, 0.5, 1.02, x, 1.2, z);
-    box(pinkNeon, w + 0.1, 0.06, 1.1, x, 0.1, z);
     canvasFace((ctx) => {
       const h = ctx.canvas.height;
       ctx.fillStyle = '#140a12';
@@ -738,6 +738,14 @@ export function dressCasino(group: THREE.Group): void {
   box(brass, 0.03, 0.3, 0.03, -11.7, 5.52, -10.0);
   box(std(0x1f5a3c, 0.4, 0.2), 0.42, 0.1, 0.16, -11.7, 5.7, -9.92);
   box(goldNeon, 0.36, 0.02, 0.1, -11.7, 5.645, -9.92);
+  // the console desk (data/casino.ts hub_console): a sloped control panel of switches and lamps, a keyboard, a
+  // kick panel and a phone, so it reads as a security desk rather than a block (#182)
+  const panelTop = box(std(0x2f3438, 0.5, 0.3), 0.9, 0.08, 3.8, -16.25, 5.44, -6);
+  panelTop.rotation.z = 0.35;
+  for (let i = 0; i < 14; i++) box(i % 4 ? std([0xd9475f, 0x46c46a, 0xe3a72d][i % 3], 0.4) : readerGlow, 0.08, 0.05, 0.08, -16.3 + (i % 2) * 0.25, 5.52 - (i % 2) * 0.09, -7.6 + Math.floor(i / 2) * 0.45);
+  box(std(0x2a2a2a, 0.5), 0.3, 0.04, 1.2, -15.6, 5.42, -5.6);
+  box(walnut, 0.04, 0.7, 3.9, -15.38, 4.85, -6);
+  box(std(0x3a3a3a, 0.5), 0.25, 0.1, 0.2, -15.7, 5.45, -7.4);
   placard('SECURITY', 'AUTHORIZED STAFF ONLY', 2.2, -6.17, 7.6, -5, -Math.PI / 2, '#20282a');
   // the operator's chair
   box(black, 0.6, 0.12, 0.6, -14.6, 5.05, -6.6);

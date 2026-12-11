@@ -112,12 +112,12 @@ const props: PropDef[] = [
   solid('rail_stair_landing', 'railing', -21.75, 9.9, 6.5, 0.15, 1.1, 0x4b5153, UPPER),
   solid('rail_stair_walk', 'railing', -21, -8.5, 8, 0.15, 1.1, 0x4b5153, H),
   solid('yard_dumpster', 'dumpster', -2, -12.7, 3.2, 1.6, 1.5, 0x3d6f8f),
-  // the service yard's chain-link fence on three sides, with the gate (lx -3..3) in the north fence where vans drive in
+  // the service yard's chain-link fence, with the gate (lx -3..3) in the north fence where vans drive in
   solid('yard_fence_n', 'railing', -12.5, -25, 19, 0.12, 2.2, 0x8a9396),
   solid('yard_fence_w', 'railing', -22, -18, 0.12, 14, 2.2, 0x8a9396),
-  solid('yard_fence_e', 'railing', 3, -18.15, 0.12, 13.5, 2.2, 0x8a9396),
   // east of the gate the same fence carries on to the building's north-east corner, so from the street the yard
-  // reads as one closed run either side of the gate (#164)
+  // reads as one closed run either side of the gate (#164); no inner fence east of the gate, so there is one
+  // enclosure and no doubled fence line (#182)
   solid('yard_fence_ne', 'railing', 10, -25, 14, 0.12, 2.2, 0x8a9396),
   solid('yard_fence_ne_e', 'railing', 17, -18.15, 0.12, 13.5, 2.2, 0x8a9396),
 ];
