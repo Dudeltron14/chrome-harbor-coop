@@ -457,6 +457,10 @@ export function dressArmoredDepot(group: THREE.Group): void {
   frame(darkSteel, false, -1.86, 1.86, -17.86);
   for (const z of [-1.86, 1.86]) jambStripes(8, 2.8, -18.12, 1.5, z, 0.04, 0.14);
   reader(-18.25, 1.4, -2.4, -1, 0);
+  // the steel door, held open inward against the corridor wall
+  const leaf = box(std(0x56606a, 0.5, 0.5), 0.07, 2.9, 1.7, -17.2, 1.45, 1.0);
+  leaf.rotation.y = -1.1;
+  box(steel, 0.12, 0.05, 0.3, -17.0, 1.2, 0.6);
   placard('STAFF ENTRANCE', 'KEYCARD ONLY  ·  NO TAILGATING', 3, -18.24, 3.7, 0, -Math.PI / 2);
   box(darkSteel, 0.5, 0.1, 1.2, -18.45, 3.25, 0);
   box(amberLamp, 0.3, 0.08, 0.5, -18.6, 3.17, 0);
@@ -601,6 +605,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   };
   cage(8.5, 5, 1.2, 3);
   cage(-4.5, 7.5, 3, 1.2);
+  cage(7, 9.8, 3, 1.2);
   placard('CAGE A', 'SEALED BAGS ONLY', 1.8, 9.14, 2.6, 5, Math.PI / 2);
   for (const [x, z] of [[0.5, -7.8], [6, -7.8]] as const) {
     box(std(0x9a7a52, 0.9), 1.3, 0.14, 1.1, x, 0.07, z);
@@ -770,7 +775,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   /* ---------------- cameras (data/armoredDepot.ts camera_* nodes) ---------------- */
   const camWhite = std(0xece8df, 0.45);
   for (const [x, y, z, yaw] of [[17.3, 3.4, -11.3, -0.75], [11.6, 3.2, -11.3, -0.25], [-17.3, 3.2, -1.6, 0.5],
-    [-12.8, 3.4, 1.6, 1], [-17.3, 3.2, 11.3, 0.75], [2.6, 3.6, 12.4, 0], [-3.9, 2.6, 37.3, 1], [-18.4, 3.4, -2.6, -0.5],
+    [-12.8, 3.4, 1.6, 1], [-17.3, 3.85, 11.3, 0.75], [2.6, 3.6, 12.4, 0], [-3.9, 2.6, 37.3, 1], [-18.4, 3.4, -2.6, -0.5],
     [18.4, 3.9, -4.2, 0.5]] as const) {
     box(steel, 0.1, 1.1, 0.1, x, y + 0.6, z);
     const back = new THREE.Group();
@@ -786,6 +791,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
     cam.position.set(x, y, z);
     cam.rotation.y = yaw * Math.PI;
     cam.rotation.x = -0.35;
+    cam.scale.setScalar(1.35);
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.8), camWhite);
     const camLens = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.06), std(0x111111, 0.2));
     camLens.position.z = 0.42;
