@@ -72,6 +72,10 @@ const props: PropDef[] = [
   ...[[1, -4], [8.5, -1], [8.5, -5.5], [1, -8.5], [5, -8.5]].map(([lx, lz]) => solid(`squad_desk_${lx}_${lz}`, 'counter', lx, lz, 2.8, 1.4, 1.25, 0x5a6066)),
   solid('squad_bench', 'counter', 4, -11.6, 4, 0.8, 1, 0x4a3a2e),
   solid('sergeant_desk', 'counter', -3.6, 2.6, 2.2, 1, 1.1, 0x4a3a2e),
+  // cubicle dividers and a filing-cabinet row (cover between the desks)
+  solid('squad_divider', 'partition', 4.8, -3, 0.2, 2.4, 1.5, 0x8a9096),
+  solid('squad_divider_w', 'partition', -1.2, -6.2, 0.2, 2, 1.5, 0x8a9096),
+  solid('squad_files', 'partition', 11.6, -8.6, 0.6, 2.4, 1.5, 0x7d8a8c),
   // upstairs: the security room's walls (open to the walkway at the north end), the locker room
   solid('up_sec_e', 'partition', -6, -5.75, 0.3, 9.5, TO_ROOF, WALL, UPPER),
   solid('up_sec_s_w', 'partition', -13.2, -1, 5.2, 0.3, TO_ROOF, WALL, UPPER),
