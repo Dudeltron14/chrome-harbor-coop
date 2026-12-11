@@ -1,6 +1,7 @@
 import { dressHarborBank } from './bankInterior';
 import { dressJewelryExchange } from './jewelryInterior';
 import { dressArtGallery } from './galleryInterior';
+import { dressCasino } from './casinoInterior';
 import { dressArmoredDepot } from './depotInterior';
 import { streetLayout } from '../data/streetLayout';
 import { propPose, type PropFallState } from './propMeshes';
@@ -308,6 +309,8 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     dressJewelryExchange(group);
   } else if (intr.dressing === 'art_gallery') {
     dressArtGallery(group);
+  } else if (intr.dressing === 'casino') {
+    dressCasino(group);
   } else if (intr.dressing === 'armored_depot') {
     dressArmoredDepot(group);
   } else if (intr.role === 'bank_vault') {
