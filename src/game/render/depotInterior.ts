@@ -376,7 +376,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   box(concrete, 6.6, 0.14, 0.6, 0, 0.07, 12.3);
   for (let i = 0; i < 14; i++) box(hazard[i % 2], 0.47, 0.16, 0.03, -3.06 + i * 0.47, 0.08, 13.67);
   box(steel, 5.8, 0.1, 1.5, 0, 0.12, 12.9);
-  for (let i = 0; i < 12; i++) box(hazard[i % 2], 0.48, 0.1, 0.12, -2.64 + i * 0.48, 0.13, 13.66);
+  for (let i = 0; i < 12; i++) box(hazard[i % 2], 0.48, 0.16, 0.16, -2.64 + i * 0.48, 0.16, 13.66);
   cyl(darkSteel, 0.06, 5.8, 0, 0.14, 12.15, 'x', 8);
   for (let i = 0; i < 8; i++) box(darkSteel, 5.7, 0.012, 0.04, 0, 0.175, 12.3 + i * 0.18);
   for (const x of [-DW - 0.1, DW + 0.1]) {
