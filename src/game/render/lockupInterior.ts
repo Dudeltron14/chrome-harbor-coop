@@ -280,9 +280,10 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   }
 
   for (const [x, z] of [[-14, 12.62], [9, 12.62], [14, 12.62], [-9, -12.62], [-3, -12.62]] as const) {
-    box(winGlasses[1], 2.2, 2.2, 0.03, x, 6.6, z);
+    const zi = z > 0 ? z - 0.06 : z + 0.06;
+    box(winGlasses[1], 2.2, 2.2, 0.03, x, 6.6, zi);
     for (const [w, h, dx, dy] of [[2.5, 0.16, 0, -1.18], [2.5, 0.16, 0, 1.18], [0.16, 2.5, -1.18, 0], [0.16, 2.5, 1.18, 0], [0.08, 2.2, 0, 0]] as const) {
-      box(stone, w, h, 0.1, x + dx, 6.6 + dy, z);
+      box(stone, w, h, 0.1, x + dx, 6.6 + dy, zi);
     }
   }
 
@@ -469,7 +470,7 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   group.add(lid);
   for (const dx of [-0.9, 0.9]) cyl(darkSteel, 0.08, 0.3, HX + dx, 9.62, HZ + 1.35, 'x', 10);
   for (const [w, d, dx, dz] of [[2.8, 0.16, 0, -1.33], [2.8, 0.16, 0, 1.33], [0.16, 2.8, -1.33, 0], [0.16, 2.8, 1.33, 0]] as const) box(darkSteel, w, 0.03, d, HX + dx, 8.635, HZ + dz);
-  for (const [w, d, dx, dz] of [[2.5, 0.03, 0, -1.235], [2.5, 0.03, 0, 1.235], [0.03, 2.5, -1.235, 0], [0.03, 2.5, 1.235, 0]] as const) box(steel, w, 0.36, d, HX + dx, 8.83, HZ + dz);
+  for (const [w, d, dx, dz] of [[2.5, 0.03, 0, -1.235], [2.5, 0.03, 0, 1.235], [0.03, 2.5, -1.235, 0], [0.03, 2.5, 1.235, 0]] as const) box(darkSteel, w, 0.36, d, HX + dx, 8.83, HZ + dz);
   box(beacon, 0.3, 0.3, 0.3, HX - 1.6, 9.6, HZ - 2);
   for (const dx of [-1, 1]) box(steel, 0.1, 1.6, 0.1, HX + dx, 9.8, HZ - 1.65);
   sign('ROOF HATCH', 'SECURITY BELOW  ·  ALARMED', 2.6, 1.0, HX, 10.9, HZ - 1.67, 0);
@@ -698,6 +699,10 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   }
   for (const dx of [-0.95, 0.95]) for (const dz of [-0.25, 0.25]) cyl(rubber, 0.06, 0.05, 4.4 + dx, 0.06, -0.6 + dz, 'x', 8);
   for (let k = 0; k < 3; k++) box(tagged(0x9a7a52), 0.84, 0.32, 0.84, 11.8, 0.17 + k * 0.33, -3.2);
+  box(std(0xd8d4c8, 0.6), 0.84, 0.3, 0.84, 12, 0.98, -6);
+  box(std(0x3a3a3a, 0.5), 0.6, 0.05, 0.5, 12, 1.15, -6);
+  box(white, 0.3, 0.04, 0.4, 11.5, 0.9, -6);
+  for (let k = 0; k < 3; k++) box(kraft, 0.36, 0.26, 0.26, 12, 0.14 + k * 0.27, -6.6);
   box(darkSteel, 0.4, 0.5, 0.35, -5.5, 1.25, -4.2);
   box(std(0x3a2a1a, 0.3, 0.2), 0.16, 0.18, 0.16, -5.5, 1.1, -4.0);
   for (let i = 0; i < 4; i++) box(std([0xe8e6de, 0xc0281e, 0x2f5fa0, 0xe8e6de][i], 0.5), 0.1, 0.12, 0.1, -5.5, 1.06, -3.5 + i * 0.16);
@@ -941,8 +946,8 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   box(black, 0.12, 0.7, 0.6, -13.75, 5.45, -7);
   box(std(0x3a3a3a, 0.5), 0.3, 0.12, 0.2, -12, 5.36, -3.4);
   box(white, 0.3, 0.02, 0.4, -12.7, 5.31, -3.4);
-  for (const dx of [-0.4, 0.4]) box(steel, 0.06, 4.4, 0.06, HX + dx, 6.7, HZ - 1.15);
-  for (let i = 0; i < 8; i++) box(steel, 0.8, 0.05, 0.05, HX, 4.9 + i * 0.5, HZ - 1.15);
+  for (const dx of [-0.4, 0.4]) box(steel, 0.06, 5.1, 0.06, HX + dx, 7.05, HZ - 1.15);
+  for (let i = 0; i < 10; i++) box(steel, 0.8, 0.05, 0.05, HX, 4.9 + i * 0.5, HZ - 1.15);
   placard('SECURITY', 'AUTHORIZED STAFF ONLY', 2.2, -5.83, 7.6, -6, Math.PI / 2, '#20282a');
   box(new THREE.MeshBasicMaterial({ color: 0xa8c8d8 }), 0.04, 1.3, 2.8, -5.84, 6.3, -3.2);
   for (let i = 0; i < 4; i++) box(std(0xd8d2c0, 0.7), 0.03, 0.05, 2.7, -5.81, 6.85 - i * 0.12, -3.2);
@@ -963,7 +968,7 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   /* ---------------- cameras (data/evidenceLockup.ts camera_* nodes) ---------------- */
   const camWhite = std(0xece8df, 0.45);
   for (const [x, y, z, yaw] of [[5.4, 3.2, 12.3, -0.75], [1.9, 3.3, 5.5, 0.25], [-4.5, 3.4, -12.3, -0.25], [-15.3, 3.4, -12.3, 0.25],
-    [-15.3, 3.2, 12.3, 0.75], [4.2, 3.8, 13.4, 0], [-16.4, 3.4, 3.4, -0.5], [3.4, 3.6, -13.4, 1], [-21.6, 2.8, -39.6, 0.75]] as const) {
+    [-15.3, 3.2, 12.3, 0.75], [4.8, 3.8, 13.4, 0], [-16.4, 3.4, 3.4, -0.5], [3.4, 3.6, -13.4, 1], [-21.6, 2.8, -39.6, 0.75]] as const) {
     box(steel, 0.1, 1.1, 0.1, x, y + 0.6, z);
     const back = new THREE.Group();
     back.position.set(x, y + 0.5, z);
@@ -978,7 +983,7 @@ export function dressEvidenceLockup(group: THREE.Group): void {
     cam.position.set(x, y, z);
     cam.rotation.y = yaw * Math.PI;
     cam.rotation.x = -0.35;
-    cam.scale.setScalar(Math.abs(x) > 16 || Math.abs(z) > 13 ? 1.8 : 1.2);
+    cam.scale.setScalar(Math.abs(x) > 16 || Math.abs(z) > 13 ? 2.0 : 1.35);
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.8), camWhite);
     const hood = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.95), darkSteel);
     hood.position.set(0, 0.18, 0.06);

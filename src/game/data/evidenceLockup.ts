@@ -83,6 +83,7 @@ const props: PropDef[] = [
   solid('squad_divider_e', 'partition', 8.5, -3.25, 2.4, 0.2, 1.5, 0x8a9096),
   solid('squad_board', 'partition', 4.4, -0.6, 2, 0.2, 1.8, 0x6d777a),
   solid('squad_boxes', 'crate', 11.8, -3.2, 0.8, 0.8, 1, 0x9a7a52),
+  solid('squad_copier', 'counter', 12, -6, 0.8, 0.8, 0.85, 0xb8b4a8),
   // upstairs: the security room's walls (open to the walkway at the north end), the locker room
   solid('up_sec_e', 'partition', -6, -5.75, 0.3, 9.5, TO_ROOF, WALL, UPPER),
   solid('up_sec_s_w', 'partition', -13.2, -1, 5.2, 0.3, TO_ROOF, WALL, UPPER),
@@ -199,7 +200,7 @@ const site: Site = {
     camera_cage: node(-4.5, -12.3, -Math.PI * 0.25, 3.4),
     camera_cage_in: node(-15.3, -12.3, Math.PI * 0.25, 3.4),
     camera_records: node(-15.3, 12.3, Math.PI * 0.75, 3.2),
-    camera_front: node(4.2, 13.4, 0, 3.8),
+    camera_front: node(4.8, 13.4, 0, 3.8),
     camera_side_door: node(-16.4, 3.4, -Math.PI * 0.5, 3.4),
     camera_back_door: node(3.4, -13.4, Math.PI, 3.6),
     camera_yard: node(-21.6, -39.6, Math.PI * 0.75, 2.8),
