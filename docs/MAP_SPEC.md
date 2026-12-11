@@ -58,6 +58,26 @@ Put eight individual starter garages on one row. Provide three to four neighbour
 
 Author districts, road graphs, blocks and landmarks by hand. Generate meshes, colliders, Sites and validator input deterministically from parameterized building archetypes and authored lots. Give each elevated network a distinct destination and every jump a drop-down recovery.
 
+## Vehicle vertical movement
+
+Cars follow real gravity (9.8 m/s², ADR-021). A grounded car rides its surface. Where the surface turns away under it at a ramp's lip, a crest or a deck edge, the car's springs soak up the first 5 m/s of upward speed. Only half of any excess becomes air. Design every slope, crest and jump against this rule:
+
+- **Driveable ramps** (garage, deck, terrace and return ramps): keep them at about 15° or less, so a car stays planted over the top at normal speed and only hops at high speed. Make each ramp's top meet its deck or roof flush, with no step.
+- **Hills and road crests** follow the same rule. A gentle crest keeps cars down, and a sharp break-over at speed throws them a little. Shape terrain crests on purpose where a hop is wanted.
+- **Stunt jumps** are free-standing kickers that curve up into a steep lip (#168). The lip angle decides the jump: 35° catches some air, and 45–55° makes the big jumps. Each jump has a real gap, a named landing target and a minimum clearing speed. A car below that speed falls into a drop-down recovery.
+- **Landings:** cars land on their wheels, bounce once on the springs and keep most of their speed. Size each landing zone for the arc at full throttle with no nitro.
+
+Coupe time in the air and rise above the lip, by lip angle and speed:
+
+| Lip angle | 54 km/h | 90 km/h | 122 km/h |
+| --- | --- | --- | --- |
+| 14° (garage ramp) | stays planted | 0.2 s, +0.1 m | 0.4 s, +0.2 m |
+| 35° | 1.6 s, +0.8 m | 2.1 s, +2.3 m | 2.4 s, +4.4 m |
+| 45° | 2.2 s, +2.3 m | 2.8 s, +6.0 m | 3.5 s, +10.7 m |
+| 55° | 3.1 s, +5.9 m | 4.0 s, +14.3 m | 5.0 s, +24.4 m |
+
+Check a jump with the scenario in `test:scenarios` and the `npm run record -- jumps` recording. The table above is measured from a 1 m run-up at the stated speed with a light throttle.
+
 ## Navigation and acceptance
 
 The corner GPS shipped on the current map (#66), replacing the folded-paper Scouting Map and the waypoint beam under ADR-011. Extend it with the new map's authored data and road graph for waypoint pinning and route drawing. Carry over Clutch Up's legible road hierarchy and zoom-dependent detail. Keep the compass, skyline gantries and neon landmarks.

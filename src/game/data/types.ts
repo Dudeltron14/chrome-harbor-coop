@@ -318,7 +318,6 @@ export interface VehicleArchetypeSpec {
   height: number;
   radius: number;
   maxSpeed: number;
-  boostSpeed: number;
   accelForce: number;
   mass: number;
   maxHealth: number;
@@ -377,8 +376,11 @@ export interface VehicleState {
   wheelSpin: number;
   gear: number;
   rpm: number;
-  boost: number;
-  boosting: boolean;
+  /** Air control: the player's W/S nose tilt while airborne (radians, + = nose down); 0 on the ground (#135) */
+  airTilt: number;
+  /** Landing thump: suspension compression (m, + = body sunk) and its rate; visual only (#135) */
+  suspension: number;
+  suspensionVel: number;
   drifting: boolean;
   grounded: boolean;
   health: number;
@@ -528,7 +530,6 @@ export interface PlayerInput {
   lookDeltaX: number;
   lookDeltaY: number;
   handbrake: boolean;
-  boost: boolean;
   sprint: boolean;
   shiftUp: boolean;
   shiftDown: boolean;
