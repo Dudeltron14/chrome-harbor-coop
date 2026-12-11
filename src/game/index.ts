@@ -340,8 +340,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       inp.lookDeltaY = mouseLookY;
       // Driving, the chase camera follows the car; hold Alt to swing it around with the mouse (#138)
       cameraRig.setVehicleFreeLook(Boolean(sim.getLocalVehicle()) && (keys.has('AltLeft') || keys.has('AltRight')), mouseLookX, mouseLookY);
-      inp.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
-      inp.sprint = inp.boost;
+      // Shift sprints on foot; in a car it does nothing (no nitro, #135)
+      inp.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
       inp.shiftUp = edgePress.has('KeyQ');
       inp.shiftDown = edgePress.has('KeyZ');
       inp.enterExitVehicle = edgePress.has('KeyF');

@@ -252,7 +252,6 @@ class PuffField {
 }
 
 const EXHAUST = new THREE.Color(0xd9d3cc);
-const BOOST_SMOKE = new THREE.Color(0xb3aba2);
 const TYRE_SMOKE = new THREE.Color(0xf4f1ec);
 const ROAD_DUST = new THREE.Color(0xe6dac4);
 
@@ -404,7 +403,6 @@ export class FeedbackFx {
   private worldBills: WorldBill[] = [];
   private flash: { at: THREE.Vector3; t0: number } | null = null;
   private speedK = 0;
-  private speedBoost = 0;
   private localCar: { pos: THREE.Vector3; yaw: number } | null = null;
   private tmp = new THREE.Vector3();
   private tmp2 = new THREE.Vector3();
@@ -514,7 +512,6 @@ export class FeedbackFx {
     const target = car ? vehicleSpeedK(car) : 0;
     const k = dt > 0 ? 1 - Math.exp(-2.5 * dt) : 1;
     this.speedK += (target - this.speedK) * k;
-    this.speedBoost += ((car?.boosting ? 1 : 0) - this.speedBoost) * k;
     this.localCar = car ? { pos: new THREE.Vector3(car.pos.x, car.pos.y, car.pos.z), yaw: car.yaw } : null;
     this.detectPayout(snap, simSec);
     // an unloaded delivery pays out as the load touches down, not while it is still in the hold
@@ -1302,10 +1299,10 @@ export class FeedbackFx {
       const sk = vehicleSpeedK(v);
 
       if (running) {
-        // Exhaust: a lazy idle trickle, a fat burst on hard throttle, a steady stream at speed, a dark plume while
-        // boosting. At speed the puffs are dragged along in the car's slipstream, so they hang just off the
+        // Exhaust: a lazy idle trickle, a fat burst on hard throttle, a steady stream at speed.
+        // At speed the puffs are dragged along in the car's slipstream, so they hang just off the
         // tailpipe instead of being left behind under the lens.
-        const rate = 5 + Math.min(10, Math.max(0, accel)) * 2.6 + 14 * sk + (v.boosting ? 26 : 0);
+        const rate = 5 + Math.min(10, Math.max(0, accel)) * 2.6 + 14 * sk;
         const n = emitCount(rate, dt);
         for (let k = 0; k < n; k++) {
           const pre = Math.random() * dt;
@@ -1319,9 +1316,9 @@ export class FeedbackFx {
             0.3 + Math.random() * 0.3,
             -fz * 1.1 + v.vel.z * (0.15 + 0.5 * sk) + (Math.random() - 0.5) * 0.4,
             0.8 + Math.random() * 0.5,
-            0.14, (v.boosting ? 0.8 : 0.5) + 0.45 * sk,
-            v.boosting ? BOOST_SMOKE : EXHAUST,
-            (v.boosting ? 0.55 : 0.4) + 0.1 * sk,
+            0.14, 0.5 + 0.45 * sk,
+            EXHAUST,
+            0.4 + 0.1 * sk,
             pre,
             0.35,
             2.6 - 1.1 * sk

@@ -37,7 +37,7 @@ Raw HTTP works too: `curl -s 127.0.0.1:4180 -d '{"cmd":"goto","target":"hideout"
 | `pois` | `pois` | All named destinations |
 | `goto` | `goto <target> [--fast] [timeout=90] [radius=] [--stay-in-car]` | Road-graph autopilot (walks or drives). Targets: POI id, alias (`hideout`, `fence`, `bank`, `lab`, `laundromat`, `chop_shop`, `recycling`), `job`, `waypoint`, a vehicle/item id, or `x,z`. Driving to a narrow-door interior parks at the door, hops out, and walks in. Returns `arrived`/`timeout`/`stuck`/`busted` |
 | `press` | `press <button>` | `interact` (E), `enter_exit` (F), `drop` (G), `hand_off` (T), `toggle_mask` (X), `fire`, `recover` (R, heat 0 only), `lock` (K), `shift_up`, `shift_down`, `slot_1..3` |
-| `hold` | `hold throttle=1 steer=0.3 for=2 [--boost] [--handbrake] [--sprint] [turn=90]` | Raw driving/walking. `steer>0` = right; `turn>0` = turn right on foot |
+| `hold` | `hold throttle=1 steer=0.3 for=2 [--handbrake] [--sprint] [turn=90]` | Raw driving/walking. `steer>0` = right; `turn>0` = turn right on foot |
 | `wait` | `wait <seconds>` | Heists progress while you stay close; heat cools in the Outskirts |
 | `menu` | `menu <action>` | HUD buttons: `accept_freight`, `buy_sidearm`, `pay_debt`, `take_stash`, `end_day`, `repair_respray`, `ram_bumper`, `upgrade_estate`, `hire_ai_fleet`, `toggle_smuggling`, `buy_tool:<tool>`, `buy_rack:<rack>`, `buy_front:<id>` |
 | `reset` | `reset [seed]` | Fresh career and world |
