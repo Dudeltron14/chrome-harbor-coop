@@ -69,6 +69,8 @@ const shops: BuildingDef[] = [
     width: 17, depth: 12, height: 5.3, color: 0xc6a48f, accentColor: 0xc6735d, interior: shopInterior, paintedShopSign: true },
   { id: 'old_town_corner_market', name: 'Iron Gate Market', district: DISTRICT, x: -361, z: -60, baseY: 0,
     width: 14, depth: 12, height: 5.4, color: 0xaba687, accentColor: 0x679ca1, interior: shopInterior, paintedShopSign: true },
+  { id: 'old_town_liquor', name: 'Last Call Liquors', district: DISTRICT, x: -385, z: -60, baseY: 0,
+    width: 12, depth: 12, height: 5.2, color: 0xa58f78, accentColor: 0xb85d4a, interior: shopInterior, paintedShopSign: true },
 ];
 const shopSites: Site[] = shops.map(({ id, x, z, width, depth }) => {
   const rearZ = z - depth / 2;
@@ -87,6 +89,10 @@ const shopSites: Site[] = shops.map(({ id, x, z, width, depth }) => {
     },
   };
 });
+const liquorShelves: PropDef[] = [
+  { id: 'last_call_wall_shelf', kind: 'counter', x: -390.3, z: -58.4, baseY: 0, width: 0.7, depth: 5, height: 2, yaw: 0, color: 0x6b4a32, solid: true },
+  { id: 'last_call_island', kind: 'counter', x: -387.8, z: -57.2, baseY: 0, width: 1, depth: 2.4, height: 1.3, yaw: 0, color: 0x7a5a3c, solid: true },
+];
 const shopFixtures = shops.flatMap(({ id, x, z, width }): PropDef[] => [
   { id: `${id}_counter`, kind: 'counter', x: x + 3.6, z: z + 1.2, baseY: 0, width: 1.3, depth: 3.4,
     height: 1.08, yaw: 0, color: 0x927053, solid: true },
@@ -134,7 +140,7 @@ export function addOldTown(city: CityConfig): CityConfig {
       id: `old_town_garage_pier_${x}_${z}`, x, z, baseY: 0, topY: roofY - garage.thickness,
       width: 1.1, depth: 1.1, color: 0x827669,
     })))],
-    props: [...city.props, ...shopFixtures,
+    props: [...city.props, ...shopFixtures, ...liquorShelves,
       { id: 'old_town_foundry_west_rail', kind: 'partition', yaw: 0, solid: true, x: -352.7, z: deckZ, baseY: roofY, height: 0.9, width: 0.45, depth: 24, color: 0x7d776a },
       { id: 'old_town_foundry_north_rail', kind: 'partition', yaw: 0, solid: true, x: foundry.x, z: -94.75, baseY: roofY, height: 0.9, width: 30, depth: 0.45, color: 0x7d776a },
     ],

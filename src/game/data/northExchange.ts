@@ -32,6 +32,7 @@ const archetypes = {
   arcade: { width: 17, depth: 18, height: 9, color: 0xa096b8, accentColor: 0xd35aab, hasRoofDetails: true },
   cinema: { width: 27, depth: 20, height: 10, color: 0xbc8c80, accentColor: 0xe5a142, hasRoofDetails: true },
   officeAnnex: { width: 17, depth: 15, height: 12, color: 0x94a6a5, accentColor: 0x52b8ae },
+  convenience: { width: 16, depth: 14, height: 5.6, color: 0xd8cfb8, accentColor: 0x3fae6a },
   garageOffice: { width: 10, depth: 15, height: 6, color: 0xc0ac87, accentColor: 0xdbb551 },
   rooftop: { width: 14, depth: 20, height: 4, color: 0xb8aea0, accentColor: 0xdbb551, roofDriveable: true },
 } satisfies Record<string, Partial<BuildingDef>>;
@@ -43,6 +44,8 @@ interface Lot {
   x: number;
   z: number;
   quickStop?: true;
+  /** the back door's route runs round this side to the front street (when another building stands behind) */
+  backAround?: 'east';
 }
 
 const lots: Lot[] = [
@@ -54,6 +57,7 @@ const lots: Lot[] = [
   { id: 'exchange_annex', name: 'Telegraph Annex', archetype: 'officeAnnex', x: 145, z: SOUTH - 63 },
   { id: 'exchange_courtyard', name: 'Exchange Court', archetype: 'tenement', x: 124, z: SOUTH - 133 },
   { id: 'exchange_video', name: 'Rewind Video', archetype: 'videoShop', x: 147, z: SOUTH - 148, quickStop: true },
+  { id: 'exchange_mart', name: 'Night Owl Mart', archetype: 'convenience', x: 128, z: SOUTH - 110, quickStop: true, backAround: 'east' },
   { id: 'exchange_garage_office', name: 'EXCHANGE GARAGE', archetype: 'garageOffice', x: 20, z: SOUTH - 126 },
   { id: 'exchange_maintenance', name: 'Exchange Maintenance', archetype: 'officeAnnex', x: 107, z: SOUTH - 102 },
   { id: 'exchange_roof', name: 'Exchange Roof Terrace', archetype: 'rooftop', x: 65, z: SOUTH - 134 },
@@ -68,7 +72,7 @@ const buildings: BuildingDef[] = lots.map(({ archetype, quickStop, ...lot }) => 
   ...(quickStop ? { interior: quickStopInterior } : {}),
 }));
 
-const sites = lots.map(({ id, x, z, archetype, quickStop }): Site => {
+const sites = lots.map(({ id, x, z, archetype, quickStop, backAround }): Site => {
   const nodes: Site['nodes'] = {};
   if (archetype === 'rooftop') {
     nodes.terrace = { x, z, baseY: archetypes.rooftop.height, yaw: 0 };
@@ -83,9 +87,15 @@ const sites = lots.map(({ id, x, z, archetype, quickStop }): Site => {
       x, z: z + halfDepth, baseY: 0, yaw: Math.PI,
       approach: { roadNodeId: `exchange_${nearestAvenue}_${frontStreet}`, via: [{ x, y: 0, z: SOUTH - frontStreet * PITCH }] },
     };
+    const frontZ = SOUTH - frontStreet * PITCH;
+    const sideX = x + archetypes[archetype].width / 2 + 1.5;
     nodes.back_entry = {
       x, z: z - halfDepth, baseY: 0, yaw: 0,
-      approach: { roadNodeId: `exchange_${nearestAvenue}_${backStreet}`, via: [{ x, y: 0, z: SOUTH - backStreet * PITCH }] },
+      approach: backAround
+        ? { roadNodeId: `exchange_${nearestAvenue}_${frontStreet}`, via: [
+          { x: sideX, y: 0, z: frontZ }, { x: sideX, y: 0, z: z - halfDepth - 1.5 }, { x, y: 0, z: z - halfDepth - 1.5 },
+        ] }
+        : { roadNodeId: `exchange_${nearestAvenue}_${backStreet}`, via: [{ x, y: 0, z: SOUTH - backStreet * PITCH }] },
     };
     nodes.counter = { x: x + 2.6, z: z + 1, baseY: 0, yaw: Math.PI / 2 };
     nodes.back_room = { x, z: z - halfDepth * 0.65, baseY: 0, yaw: Math.PI };
@@ -114,6 +124,9 @@ const storefrontProps: PropDef[] = [
   { id: 'sunrise_diner_booth_seat', kind: 'counter', x: 19.4, z: SOUTH - 31.4, baseY: 0, width: 1.2, depth: 2.3, yaw: 0, height: 0.85, color: 0x9c4841, solid: true },
   { id: 'flip_side_record_bin', kind: 'counter', x: 101.2, z: SOUTH - 53, baseY: 0, width: 2.2, depth: 2.4, yaw: 0, height: 1.15, color: 0x6a4f69, solid: true },
   { id: 'rewind_video_display', kind: 'counter', x: 142, z: SOUTH - 145.4, baseY: 0, width: 1.3, depth: 3.5, yaw: 0, height: 1.8, color: 0xb38d4c, solid: true },
+  { id: 'night_owl_cooler', kind: 'counter', x: 120.8, z: SOUTH - 107.8, baseY: 0, width: 0.9, depth: 5.6, yaw: 0, height: 2.1, color: 0xcfe0e4, solid: true },
+  { id: 'night_owl_aisle', kind: 'counter', x: 124.6, z: SOUTH - 107.4, baseY: 0, width: 1, depth: 4, yaw: 0, height: 1.5, color: 0xb94f3d, solid: true },
+  { id: 'night_owl_atm', kind: 'counter', x: 135.1, z: SOUTH - 102.6, baseY: 0, width: 1, depth: 0.7, yaw: 0, height: 1.9, color: 0x52616a, solid: true },
 ];
 
 const rampStyle = { width: 7, dirX: 0, dirZ: -1, baseY: 0, topY: 4, launchImpulse: 1, solidBase: true, color: 0x908981, stripeColor: 0xe7b849, approachClearance: 7 };
@@ -205,6 +218,7 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
       { label: 'HARBOR LOOKOUT', sublabel: 'ROOFTOP TERRACE', pos: { x: 59.5, y: 6.4, z: SOUTH - 141 }, baseY: 4, yaw: -Math.PI / 2, width: 5.2, color: '#20434b' },
       { label: 'STUNT DROP', sublabel: 'RECOVERY LANE BELOW', pos: { x: 36, y: 5.65, z: SOUTH - 144 }, baseY: 4, yaw: 0, width: 3.25, color: '#664121' },
       { label: '↓  STREET EXIT', sublabel: 'EXCHANGE CROSS STREET', pos: { x: 68.9, y: 5.8, z: SOUTH - 124.7 }, baseY: 4, yaw: Math.PI, width: 4.2, color: '#20434b' },
+      { label: 'ATM', sublabel: '24 HOUR CASH', pos: { x: 135.1, y: 2.75, z: SOUTH - 102.2 }, baseY: 0, yaw: 0, width: 1.5, color: '#1f5a3c' },
       { label: 'HARBOR LOOKOUT', sublabel: 'EXCHANGE ROOF TERRACE', pos: { x: 65, y: 5.65, z: SOUTH - 143.1 }, baseY: 4, yaw: 0, width: 4.4, color: '#5f462a' },
     ],
     buildings: [...city.buildings, ...buildings],
