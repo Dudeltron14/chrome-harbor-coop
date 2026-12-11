@@ -151,7 +151,7 @@ const ramps: RampDef[] = [
 
 const pillars: PillarDef[] = [
   // columns under the mezzanine and gallery edges (cover on the floor), and the fire stair's posts
-  ...[[1.5, -7.75], [9.5, -7.75], [-2.75, 1.5]].map(([lx, lz], i): PillarDef =>
+  ...[[1.5, -7.75], [9.5, -7.75], [-2.75, 1.5], [-2.75, -4], [-2.75, 5.5]].map(([lx, lz], i): PillarDef =>
     ({ id: `cas_column_${i}`, ...at(lx, lz), baseY: 0, topY: UPPER - 0.25, width: 0.6, depth: 0.6, color: 0xe2c98f })),
   // two full-height columns either side of the front aisle: standing cover just inside the doors (#164)
   ...[-3.6, 3.6].map((lz, i): PillarDef =>
@@ -199,7 +199,7 @@ const site: Site = {
     camera_vault_door: node(-12.6, 0.5, -Math.PI * 0.5, 3.4),
     camera_vault: node(-16.4, 10.4, Math.PI * 0.75, 3.2),
     camera_side_door: node(12.3, 11.35, Math.PI * 0.25, 3.6),
-    camera_front: node(17.3, -5.2, Math.PI * 0.25, 3.7),
+    camera_front: node(17.3, -5.2, Math.PI * 0.1, 3.7),
     camera_service: node(-11.6, -11.3, -Math.PI * 0.75, 3.4),
   },
 };

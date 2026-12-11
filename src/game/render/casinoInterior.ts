@@ -294,7 +294,7 @@ export function dressCasino(group: THREE.Group): void {
   // the lid: hinged on the north kerb and propped open, a steel plate in a raised frame with cross stiffeners,
   // three hinge knuckles along its foot, a grab handle on each face and a yellow hold-open strut
   const lid = new THREE.Group();
-  lid.position.set(-9.75, 9.66, -9.62);
+  lid.position.set(-9.75, 9.78, -9.62);
   lid.rotation.x = -0.22;
   const lidPart = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -311,7 +311,7 @@ export function dressCasino(group: THREE.Group): void {
     lidPart(steel, 2.2, 0.1, 0.08, 0, 1.25, face * 0.07);
   }
   for (const x of [-0.9, 0, 0.9]) {
-    const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.55, 12), brass);
+    const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.6, 12), black);
     knuckle.rotation.z = Math.PI / 2;
     knuckle.position.set(x, 0, 0);
     lid.add(knuckle);
@@ -612,7 +612,7 @@ export function dressCasino(group: THREE.Group): void {
   /* ---------------- cameras ---------------- */
   const camWhite = std(0xece8df, 0.45);
   for (const [x, y, z, yaw] of [[16.4, 3.6, -10.4, -0.75], [-5.6, 3.2, -10.4, -0.25], [-16.4, 3.2, -10.4, 0.25],
-    [-12.6, 3.4, 0.5, -0.5], [-16.4, 3.2, 10.4, 0.75], [12.3, 3.6, 11.35, 0.25], [17.3, 3.7, -5.2, 0.25], [-11.6, 3.4, -11.3, -0.75]] as const) {
+    [-12.6, 3.4, 0.5, -0.5], [-16.4, 3.2, 10.4, 0.75], [12.3, 3.6, 11.35, 0.25], [17.3, 3.7, -5.2, 0.1], [-11.6, 3.4, -11.3, -0.75]] as const) {
     const big = x > 17 ? 1.3 : Math.abs(z) > 11 ? 1.3 : 1;
     if (x > 17) {
       box(black, 0.12, 0.8, 0.6, 17.06, y + 0.15, z);
