@@ -338,8 +338,12 @@ export function dressCasino(group: THREE.Group): void {
     for (const x of [-0.45, 0.45]) lidPart(steel, 0.1, 2.2, 0.08, x, 1.25, face * 0.15);
     lidPart(steel, 2.2, 0.1, 0.08, 0, 1.25, face * 0.15);
   }
+  // the hinge pin: one rod right across the foot of the lid, through the three knuckles (#182)
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.5, 10), steel);
+  pin.rotation.z = Math.PI / 2;
+  lid.add(pin);
   for (const x of [-0.9, 0, 0.9]) {
-    const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.6, 12), black);
+    const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.6, 12), brass);
     knuckle.rotation.z = Math.PI / 2;
     knuckle.position.set(x, 0, 0);
     lid.add(knuckle);
@@ -357,20 +361,20 @@ export function dressCasino(group: THREE.Group): void {
   group.add(lid);
   // the gas struts holding it open, one each side: a black cylinder from the kerb, a chrome rod up to the lid
   const chrome = std(0xdfe4e6, 0.2, 0.9);
-  for (const sx of [-1.32, 1.32]) {
+  for (const sx of [-1.12, 1.12]) {
     const foot = new THREE.Vector3(-9.75 + sx, 9.62, -8.0);
     const top = new THREE.Vector3(-9.75 + sx, 9.78 + Math.cos(-0.22) * 1.6, -9.62 + Math.sin(-0.22) * 1.6 + 0.15);
     const dir = top.clone().sub(foot);
     const len = dir.length();
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    for (const [r, from, to, mat] of [[0.11, 0, 0.55, black], [0.05, 0.5, 1, chrome]] as const) {
+    for (const [r, from, to, mat] of [[0.075, 0, 0.55, black], [0.035, 0.5, 1, chrome]] as const) {
       const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len * (to - from), 10), mat);
       c.quaternion.copy(q);
       c.position.copy(foot.clone().addScaledVector(dir, (from + to) / 2));
       group.add(c);
     }
-    box(steel, 0.14, 0.14, 0.14, foot.x, foot.y, foot.z);
-    box(steel, 0.12, 0.12, 0.12, top.x, top.y, top.z);
+    box(steel, 0.12, 0.1, 0.12, foot.x, foot.y, foot.z);
+    box(steel, 0.1, 0.1, 0.1, top.x, top.y, top.z);
   }
   box(black, 2.3, 0.02, 2.3, -9.75, 8.66, -8.25); // the shaft below reads dark from the roof
   for (const dx of [-0.4, 0.4]) {
@@ -771,7 +775,7 @@ export function dressCasino(group: THREE.Group): void {
   /* ---------------- cameras ---------------- */
   const camWhite = std(0xece8df, 0.45);
   for (const [x, y, z, yaw] of [[16.4, 3.6, -10.4, -0.75], [-5.6, 3.2, -10.4, -0.25], [-16.4, 3.2, -10.4, 0.25],
-    [-12.6, 3.4, 0.5, -0.5], [-16.4, 3.2, 10.4, 0.75], [12.3, 3.6, 11.35, 0.25], [17.3, 3.7, -5.2, 0.25], [-11.6, 3.4, -11.3, -0.75]] as const) {
+    [-12.6, 3.4, 0.5, -0.5], [-16.4, 3.2, 10.4, 0.75], [12.3, 3.6, 11.35, 0.25], [17.3, 3.7, -5.7, 0.25], [-11.6, 3.4, -11.3, -0.75]] as const) {
     const big = x > 17 ? 1.3 : Math.abs(z) > 11 ? 1.3 : 1;
     if (x > 17) {
       // the front camera (#182): a wall plate and an L bracket down to a swivel, so it reads as a CCTV camera

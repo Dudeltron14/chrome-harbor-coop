@@ -202,7 +202,7 @@ const site: Site = {
     camera_vault_door: node(-12.6, 0.5, -Math.PI * 0.5, 3.4),
     camera_vault: node(-16.4, 10.4, Math.PI * 0.75, 3.2),
     camera_side_door: node(12.3, 11.35, Math.PI * 0.25, 3.6),
-    camera_front: node(17.3, -5.2, Math.PI * 0.25, 3.7),
+    camera_front: node(17.3, -5.7, Math.PI * 0.25, 3.7),
     camera_service: node(-11.6, -11.3, -Math.PI * 0.75, 3.4),
   },
 };
