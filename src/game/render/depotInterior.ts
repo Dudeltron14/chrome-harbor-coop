@@ -26,6 +26,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   const warmGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xe8e2c8), emissive: 0xffe2a8, roughness: 0.9 }), 'emissiveIntensity', 0.35, 1.1);
   const beacon = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff2010, roughness: 0.4 }), 'emissiveIntensity', 0.8, 3);
   const headlamp = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xfff6dc, emissive: 0xfff0c0, roughness: 0.3 }), 'emissiveIntensity', 0.3, 1.4);
+  const signTube = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xffb040, emissive: 0xff9a20, roughness: 0.3 }), 'emissiveIntensity', 0.5, 1.1);
   const amberLamp = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xffb040, emissive: 0xff9a20, roughness: 0.3 }), 'emissiveIntensity', 0.6, 2.4);
   const bulkGlass = new THREE.MeshStandardMaterial({ color: 0xbfe3e8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false });
   const lobbyGlass = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0x30404a), emissive: 0xffe6b0, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.55, depthWrite: false }), 'emissiveIntensity', 0.04, 0.55);
@@ -183,42 +184,50 @@ export function dressArmoredDepot(group: THREE.Group): void {
   };
 
   /**
-   * An armoured truck over a 2.6 x 6.5 x 2.9 m solid box (data/armoredDepot.ts), nose towards +z: a windscreen and
-   * side windows, gun-port slits, wheels, bumpers, lamps, a light bar, the company stripe and name, rear doors.
+   * An armoured truck over its two solid boxes (data/armoredDepot.ts), nose towards +z: a 2.5 x 2 x 2.4 m cab in
+   * front of the 2.6 x 4.4 x 2.9 m cash box, so the roof steps down at the cab. A windscreen and side windows,
+   * gun-port slits, wheels, bumpers, lamps, a light bar on the cab, the company stripe and name, rear doors.
    */
   const truck = (cx: number, cz: number) => {
     const nose = cz + 3.25;
-    box(glassDark, 2.3, 0.75, 0.04, cx, 2.15, nose + 0.02);
-    box(darkSteel, 2.5, 0.08, 0.06, cx, 2.56, nose + 0.03);
-    box(darkSteel, 2.5, 0.08, 0.06, cx, 1.74, nose + 0.03);
-    box(darkSteel, 0.06, 0.8, 0.06, cx, 2.15, nose + 0.03);
+    const boxZ = cz - 1.05;
+    box(glassDark, 2.2, 0.62, 0.04, cx, 1.9, nose + 0.02);
+    box(darkSteel, 2.4, 0.08, 0.06, cx, 2.24, nose + 0.03);
+    box(darkSteel, 2.4, 0.08, 0.06, cx, 1.56, nose + 0.03);
+    box(darkSteel, 0.06, 0.7, 0.06, cx, 1.9, nose + 0.03);
+    box(darkSteel, 2.56, 0.06, 0.35, cx, 2.36, nose - 0.02);
     box(truckGreen, 2.7, 0.5, 0.25, cx, 0.75, nose + 0.12);
     box(darkSteel, 2.75, 0.3, 0.2, cx, 0.45, nose + 0.22);
     for (let i = 0; i < 6; i++) box(darkSteel, 0.06, 0.3, 0.02, cx - 0.5 + i * 0.2, 1.15, nose + 0.02);
+    // the cash box's front face above the cab roof: a dark seam where the two meet, and a marker-lamp row
+    box(black, 2.62, 0.05, 0.12, cx, 2.42, cz + 1.18);
+    box(black, 2.62, 2.4, 0.1, cx, 1.2, cz + 1.2);
+    for (const dx of [-0.8, 0, 0.8]) box(amberLamp, 0.18, 0.08, 0.04, cx + dx, 2.72, cz + 1.17);
     for (const s of [-1, 1]) {
-      box(glassDark, 0.04, 0.6, 1.1, cx + s * 1.32, 2.15, nose - 0.8);
+      box(glassDark, 0.04, 0.5, 0.95, cx + s * 1.27, 1.9, nose - 0.75);
       box(headlamp, 0.32, 0.22, 0.04, cx + s * 0.95, 1.2, nose + 0.03);
       box(amberLamp, 0.14, 0.1, 0.04, cx + s * 1.18, 1.45, nose + 0.03);
       box(led, 0.2, 0.3, 0.04, cx + s * 1.05, 1.0, cz - 3.27);
-      for (const az of [cz + 2.1, cz - 2.0]) {
+      for (const [az, side] of [[cz + 2.1, 1.26], [cz - 2.0, 1.31]] as const) {
         cyl(rubber, 0.52, 0.34, cx + s * 1.22, 0.52, az, 'x', 18);
         cyl(steel, 0.24, 0.36, cx + s * 1.24, 0.52, az, 'x', 10);
-        box(black, 0.05, 0.25, 1.3, cx + s * 1.31, 1.12, az);
+        box(black, 0.05, 0.25, 1.3, cx + s * side, 1.12, az);
       }
-      box(amber, 0.03, 0.22, 6.2, cx + s * 1.315, 1.55, cz);
-      // the cab: a seam behind the doors, a door handle, a mirror on an arm; rivet rows along the armour
-      box(black, 0.03, 1.9, 0.04, cx + s * 1.315, 1.85, nose - 1.55);
-      box(black, 0.03, 0.04, 1.5, cx + s * 1.315, 2.85, nose - 0.8);
-      box(steel, 0.04, 0.05, 0.2, cx + s * 1.33, 1.75, nose - 1.25);
-      box(darkSteel, 0.35, 0.05, 0.05, cx + s * 1.45, 2.3, nose - 0.3);
-      box(black, 0.06, 0.35, 0.22, cx + s * 1.62, 2.2, nose - 0.3);
-      for (let r = 0; r < 9; r++) for (const ry of [0.9, 2.7]) box(steel, 0.03, 0.05, 0.05, cx + s * 1.315, ry, cz - 3 + r * 0.55);
+      box(amber, 0.03, 0.22, 4.3, cx + s * 1.315, 1.55, boxZ);
+      box(amber, 0.03, 0.22, 1.9, cx + s * 1.265, 1.35, cz + 2.25);
+      // the cab: its door seams, a door handle, a mirror on an arm; rivet rows along the box's armour
+      box(black, 0.03, 1.5, 0.04, cx + s * 1.265, 1.6, nose - 1.7);
+      box(black, 0.03, 1.5, 0.04, cx + s * 1.265, 1.6, nose - 0.2);
+      box(steel, 0.04, 0.05, 0.2, cx + s * 1.28, 1.5, nose - 1.4);
+      box(darkSteel, 0.35, 0.05, 0.05, cx + s * 1.42, 2.0, nose - 0.3);
+      box(black, 0.06, 0.35, 0.22, cx + s * 1.6, 1.9, nose - 0.3);
+      for (let r = 0; r < 8; r++) for (const ry of [0.9, 2.7]) box(steel, 0.03, 0.05, 0.05, cx + s * 1.315, ry, cz - 3 + r * 0.55);
       for (const dz of [-1.6, 0.2]) {
         box(darkSteel, 0.03, 0.22, 0.42, cx + s * 1.315, 2.1, cz + dz);
         box(black, 0.035, 0.08, 0.26, cx + s * 1.32, 2.1, cz + dz);
       }
       for (const dz of [-2.9, -1.0, 0.9]) box(amberLamp, 0.04, 0.1, 0.16, cx + s * 1.32, 0.95, cz + dz);
-      for (const dz of [-2.2, -0.4, 1.3]) box(darkSteel, 0.03, 1.8, 0.03, cx + s * 1.315, 1.85, cz + dz);
+      for (const dz of [-2.2, -0.4]) box(darkSteel, 0.03, 1.8, 0.03, cx + s * 1.315, 1.85, cz + dz);
       canvasFace((ctx) => {
         const h = ctx.canvas.height;
         ctx.clearRect(0, 0, 512, h);
@@ -226,7 +235,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
         ctx.font = `bold ${Math.round(h * 0.62)}px Arial Black, Arial`;
         ctx.textAlign = 'center';
         ctx.fillText('HARBORLINE', 256, h * 0.72, 490);
-      }, 3.4, 0.5, cx + s * 1.32, 2.45, cz - 0.9, s * Math.PI / 2, true);
+      }, 3.4, 0.5, cx + s * 1.32, 2.45, cz - 1.05, s * Math.PI / 2, true);
     }
     box(black, 0.04, 2.3, 0.02, cx, 1.55, cz - 3.26);
     for (const s of [-1, 1]) for (const y of [0.9, 2.2]) box(darkSteel, 0.12, 0.2, 0.05, cx + s * 1.2, y, cz - 3.27);
@@ -238,8 +247,8 @@ export function dressArmoredDepot(group: THREE.Group): void {
     for (const x of [-0.9, 0.9]) box(darkSteel, 0.1, 0.8, 0.1, cx + x, 0.7, nose + 0.4);
     box(darkSteel, 2.0, 0.1, 0.1, cx, 1.05, nose + 0.4);
     box(darkSteel, 2.0, 0.1, 0.1, cx, 0.6, nose + 0.4);
-    box(black, 1.8, 0.12, 0.25, cx, 2.96, nose - 0.4);
-    for (const s of [-1, 1]) box(amberLamp, 0.3, 0.1, 0.2, cx + s * 0.6, 3.04, nose - 0.4);
+    box(black, 1.8, 0.12, 0.25, cx, 2.46, nose - 0.4);
+    for (const s of [-1, 1]) box(amberLamp, 0.3, 0.1, 0.2, cx + s * 0.6, 2.54, nose - 0.4);
     box(steel, 0.03, 1.1, 0.03, cx + 1, 3.45, cz - 2.5);
   };
 
@@ -247,7 +256,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   // a concrete plinth (broken at the doorways) and a capping all round, the company's amber band at the floor line
   const PLINTH: [number, number, number, number][] = [
     [36.4, 0.3, 0, -12.12],
-    [16.3, 0.3, -10.05, 12.12], [16.3, 0.3, 10.05, 12.12],
+    [14.8, 0.3, -10.8, 12.12], [14.8, 0.3, 10.8, 12.12],
     [0.3, 10.3, 18.12, -7.05], [0.3, 10.3, 18.12, 7.05],
     [0.3, 10.3, -18.12, -7.05], [0.3, 10.3, -18.12, 7.05],
   ];
@@ -259,7 +268,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   }
   // pilasters every 6 m, so the long faces read as a framed shed rather than a box
   for (const z of [-12.2, 12.2]) for (const x of [-15, -9, -3, 3, 9, 15]) {
-    if (z > 0 && Math.abs(x) < 3.5) continue;
+    if (z > 0 && Math.abs(x) < 4) continue;
     box(concrete, 0.5, 8.6, 0.2, x, 4.3, z);
   }
   for (const x of [-18.2, 18.2]) for (const z of [-9, 9]) box(concrete, 0.2, 8.6, 0.5, x, 4.3, z);
@@ -273,6 +282,16 @@ export function dressArmoredDepot(group: THREE.Group): void {
   /* ---------------- the front (east): the dispatch lobby ---------------- */
   // the company board across the top, lit from below; a canopy over the door; the door's steel frame
   sign('HARBORLINE', 'ARMORED TRANSPORT  ·  CASH IN TRANSIT', 14, 2.4, 18.22, 6.6, 0, Math.PI / 2);
+  // the board's own light: a lit amber tube frame round it, and gooseneck floods over it washing the face
+  for (const y of [5.32, 7.88]) box(signTube, 0.08, 0.08, 14.3, 18.33, y, 0);
+  for (const z of [-7.12, 7.12]) box(signTube, 0.08, 2.64, 0.08, 18.33, 6.6, z);
+  for (const z of [-5.5, -1.8, 1.8, 5.5]) {
+    box(darkSteel, 0.9, 0.06, 0.06, 18.7, 8.15, z);
+    box(darkSteel, 0.06, 0.3, 0.06, 19.12, 8.0, z);
+    box(headlamp, 0.3, 0.1, 0.4, 19.12, 7.84, z);
+  }
+  light(0xfff0d8, 5, 7, 20.2, 6.6, -3.5);
+  light(0xfff0d8, 5, 7, 20.2, 6.6, 3.5);
   for (const z of [-5, 0, 5]) {
     box(darkSteel, 0.6, 0.08, 0.08, 18.5, 5.25, z);
     box(amberLamp, 0.2, 0.1, 0.3, 18.75, 5.2, z);
@@ -298,7 +317,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
       ctx.font = `bold ${Math.round(h * 0.6)}px Arial Black, Arial`;
       ctx.textAlign = 'center';
       ctx.fillText(t, 256, h * 0.74, 480);
-    }, 3.4, 0.45, 18.26, 2.45, z, Math.PI / 2, true);
+    }, 3.9, 0.75, 18.26, 2.3, z, Math.PI / 2, true);
   }
   // anti-ram bollards along the forecourt, the walk to the door left clear
   for (const z of [-9, -7, -5, -3, 3, 5, 7, 9]) {
@@ -308,25 +327,27 @@ export function dressArmoredDepot(group: THREE.Group): void {
   decal('NO PARKING', '#e0b429', 4, 1, 24.5, -6, Math.PI / 2, 'bold 120px Arial');
 
   /* ---------------- the loading dock (south, onto the yard) ---------------- */
-  // the roll-up door rolled up into its drum, hazard-striped jambs, rubber bumpers, a dock lamp and the DOCK board
-  box(darkSteel, 4.4, 0.7, 0.7, 0, 3.45, 12.45);
-  for (let i = 0; i < 4; i++) box(steel, 3.8, 0.08, 0.04, 0, 3.0 - i * 0.1, 12.2);
-  for (const x of [-2.05, 2.05]) {
-    box(darkSteel, 0.3, 3.1, 0.4, x, 1.55, 12.25);
-    jambStripes(8, 2.8, x, 1.5, 12.47, 0.3, 0.04);
-    box(rubber, 0.5, 0.9, 0.35, x + Math.sign(x) * 0.6, 0.85, 12.35);
+  // a truck-sized opening (6 x 4 m, data/armoredDepot.ts doorSizes): the roll-up door rolled up into its hood,
+  // hazard-striped jambs, a dock shelter's rubber curtains, truck-height bumpers, a dock lamp and the DOCK board
+  const DW = 3;
+  const DH = 4;
+  box(darkSteel, 6.7, 0.5, 0.6, 0, 4.3, 12.5);
+  box(amber, 6.7, 0.08, 0.02, 0, 4.12, 12.81);
+  for (const x of [-DW - 0.15, DW + 0.15]) {
+    box(darkSteel, 0.3, DH + 0.1, 0.4, x, (DH + 0.1) / 2, 12.25);
+    jambStripes(10, 3.7, x, 1.95, 12.47, 0.3, 0.04);
+    box(darkSteel, 0.12, DH - 0.2, 0.12, x - Math.sign(x) * 0.2, DH / 2, 12.08);
   }
-  for (let i = 0; i < 6; i++) box(i % 2 ? steel : std(0x8d969a, 0.5, 0.5), 3.7, 0.1, 0.05, 0, 2.97 - i * 0.1, 12.12);
-  box(darkSteel, 3.7, 0.08, 0.08, 0, 2.38, 12.14);
-  for (const x of [-2.45, 2.45]) box(rubber, 0.35, 3.9, 0.3, x, 1.95, 12.3);
-  box(rubber, 5.25, 0.35, 0.3, 0, 3.95, 12.3);
-  box(navy, 6.2, 0.18, 2.4, 0, 4.55, 13.25);
-  box(amber, 6.2, 0.18, 0.05, 0, 4.55, 14.46);
-  for (const x of [-3, 3]) box(darkSteel, 0.08, 0.08, 2.4, x, 4.75, 13.25);
-  box(amberLamp, 0.5, 0.18, 0.25, 0, 4.38, 13.8);
-  light(0xffe0b0, 7, 11, 0, 4.1, 13.8);
-  sign('DOCK 1', 'ARMORED VEHICLES ONLY  ·  ENGINE OFF', 4.6, 1.1, 0, 5.4, 12.22, 0);
-  floorStripes(10, 5, 0, 12.6, 0.5);
+  for (let i = 0; i < 5; i++) box(i % 2 ? steel : std(0x8d969a, 0.5, 0.5), 5.9, 0.1, 0.05, 0, DH - 0.06 - i * 0.1, 12.12);
+  box(darkSteel, 5.9, 0.08, 0.08, 0, DH - 0.54, 12.14);
+  for (const x of [-DW - 0.55, DW + 0.55]) box(rubber, 0.45, 4.05, 0.35, x, 2.03, 12.3);
+  box(navy, 7.6, 0.18, 2.4, 0, 4.85, 13.25);
+  box(amber, 7.6, 0.18, 0.05, 0, 4.85, 14.46);
+  for (const x of [-3.7, 3.7]) box(darkSteel, 0.08, 0.08, 2.4, x, 5.0, 13.25);
+  box(amberLamp, 0.5, 0.18, 0.25, 0, 4.68, 13.8);
+  light(0xffe0b0, 7, 11, 0, 4.3, 13.8);
+  sign('DOCK 1', 'ARMORED VEHICLES ONLY  ·  ENGINE OFF', 4.6, 1.1, 0, 5.8, 12.22, 0);
+  floorStripes(12, 6.4, 0, 12.6, 0.5);
   // the company's name painted big across the yard face, either side of the dock
   for (const x of [-10.5, 10.5]) {
     canvasFace((ctx) => {
@@ -347,9 +368,17 @@ export function dressArmoredDepot(group: THREE.Group): void {
   }
   decal('VAN LOADING', '#e0b429', 3.4, 0.7, 0, 19.2, Math.PI, 'bold 80px Arial');
   decal('KEEP CLEAR', '#e0b429', 3.4, 0.6, 0, 21.2, Math.PI, 'bold 80px Arial');
-  // a dock leveller plate and big rubber bumpers either side of the dock
-  box(steel, 3.4, 0.05, 1.2, 0, 0.09, 12.8);
-  for (const x of [-2.6, 2.6]) box(rubber, 0.6, 0.6, 0.3, x, 1.1, 12.3);
+  // the dock leveller: a raised steel lip on a concrete edge, its hazard-painted nose and hinge, chequer plate
+  // across the threshold, and big rubber bumpers at truck-bumper height either side
+  box(concrete, 6.6, 0.14, 0.6, 0, 0.07, 12.3);
+  box(steel, 5.8, 0.1, 1.5, 0, 0.12, 12.9);
+  for (let i = 0; i < 12; i++) box(hazard[i % 2], 0.48, 0.1, 0.12, -2.64 + i * 0.48, 0.13, 13.66);
+  cyl(darkSteel, 0.06, 5.8, 0, 0.14, 12.15, 'x', 8);
+  for (let i = 0; i < 8; i++) box(darkSteel, 5.7, 0.012, 0.04, 0, 0.175, 12.3 + i * 0.18);
+  for (const x of [-DW - 0.1, DW + 0.1]) {
+    box(rubber, 0.5, 0.55, 0.35, x, 0.95, 12.45);
+    box(darkSteel, 0.6, 0.65, 0.06, x, 0.95, 12.26);
+  }
 
   /* ---------------- the yard: fence, gate, guard tower, trucks ---------------- */
   // chain-link panels on the fence lines, posts every ~2.3 m, two strands of barbed wire along the top
@@ -510,6 +539,32 @@ export function dressArmoredDepot(group: THREE.Group): void {
   }
   for (let i = 0; i < 4; i++) box(std(0x5a5f62, 0.6), 0.25, 0.25, 0.25, -6 + i * 3, 9.12, -9);
   box(std(0x5a5f62, 0.6), 9.5, 0.1, 0.1, -1.5, 9.25, -9);
+  // skylights over the truck bay: wired glass on a kerb, the bay's tubes glowing through at night
+  const skyGlass = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0x5d7480), emissive: 0xe8f0ff, roughness: 0.15, metalness: 0.3 }), 'emissiveIntensity', 0.02, 0.8);
+  for (const x of [-4, 2, 8]) {
+    box(skyGlass, 2.7, 0.06, 1.3, x, 9.63, 2.5);
+    for (let i = 0; i < 4; i++) box(darkSteel, 0.05, 0.08, 1.4, x - 1.05 + i * 0.7, 9.66, 2.5);
+    box(darkSteel, 3.04, 0.06, 0.08, x, 9.62, 1.72);
+    box(darkSteel, 3.04, 0.06, 0.08, x, 9.62, 3.28);
+  }
+  // the water tank: hoops round it, a gauge and a ladder
+  for (const y of [9.4, 10.3, 11.0]) box(darkSteel, 2.46, 0.08, 2.46, -14.5, y, -3);
+  for (let i = 0; i < 6; i++) box(steel, 0.5, 0.04, 0.04, -14.5, 9.3 + i * 0.35, -1.74);
+  for (const dx of [-0.25, 0.25]) box(steel, 0.04, 2.3, 0.04, -14.5 + dx, 10.15, -1.74);
+  // a paver walk across the roof from the fire stair to the hatch, so the route reads
+  const paver = std(0xa7a59c, 0.9);
+  for (let z = -11.3; z <= -10.4; z += 0.9) for (let x = -12.9; x <= -0.5; x += 1) box(paver, 0.9, 0.03, 0.8, x, 9.015, z);
+  for (let z = -10.5; z <= -5.6; z += 1) box(paver, 0.9, 0.03, 0.9, 11, 9.015, z);
+  // where the fire stair's walk meets the roof: a hazard-nosed threshold plate, gate posts with lamps either
+  // side of the parapet gap, and the walk's grating
+  box(steel, 2.6, 0.04, 0.7, -13.3, 9.02, -12);
+  for (let i = 0; i < 8; i++) box(hazard[i % 2], 0.325, 0.045, 0.12, -14.44 + i * 0.325, 9.045, -12.3);
+  for (const x of [-14.75, -11.85]) {
+    box(amber, 0.22, 1.3, 0.22, x, 9.65, -12);
+    box(amberLamp, 0.26, 0.12, 0.26, x, 10.36, -12);
+  }
+  for (let i = 0; i < 12; i++) box(darkSteel, 2.5, 0.01, 0.05, -13.3, 9.005, -19.6 + i * 0.6);
+  placard('ROOF', 'FIRE STAIR  ·  KEEP CLEAR', 1.6, -16.3, 9.35, -12.06, Math.PI, '#20282a');
   // the plant units: fan tops and grilles
   for (const [x, z] of [[0, -2], [-8, 6]] as const) {
     cyl(black, 0.7, 0.08, x, 10.45, z, 'y', 20);
@@ -575,7 +630,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   decal('BAY 4', '#e0b429', 2.2, 0.7, 8.5, 3.0, Math.PI);
   floorStripes(8, 3, -4.5, -10.2, 2.6);
   box(amber, 18.6, 0.3, 0.03, 2.5, 1.0, -11.62);
-  for (const [x0, x1] of [[-6.8, -1.95], [1.95, 11.8]] as const) box(amber, x1 - x0, 0.3, 0.03, (x0 + x1) / 2, 1.0, 11.62);
+  for (const [x0, x1] of [[-6.8, -3.15], [3.15, 11.8]] as const) box(amber, x1 - x0, 0.3, 0.03, (x0 + x1) / 2, 1.0, 11.62);
   truck(3, -2);
   truck(8.5, -1.3);
   for (const x of [7, 10]) box(white, 0.12, 0.012, 8, x, 0.08, -1.3);
@@ -612,6 +667,21 @@ export function dressArmoredDepot(group: THREE.Group): void {
     for (let i = 0; i < 4; i++) sack(canvasBag, x - 0.3 + (i % 2) * 0.6, 1.1, z - 0.22 + Math.floor(i / 2) * 0.44, 0.85);
   }
   box(std(0x9a7a52, 0.9), 1.3, 0.14, 1.3, 10.6, 0.07, 8.6);
+  // the jersey barriers between the trucks and the stair: hazard bands, a stencil, a lifting eye; and two
+  // pallet stacks mid-floor, strapped strongboxes on one, sealed cash boxes on the other
+  for (const x of [2.1, 3.3, 4.5]) {
+    for (const zf of [-8.31, -7.69]) {
+      box(hazard[0], 1.08, 0.12, 0.02, x, 0.75, zf);
+      box(hazard[1], 1.08, 0.06, 0.02, x, 0.64, zf);
+    }
+    box(darkSteel, 0.3, 0.06, 0.1, x, 0.93, -8);
+  }
+  for (const [x, z, h] of [[2.4, 4.6, 1.0], [4.0, 4.4, 1.3]] as const) {
+    box(std(0x7a5f3e, 0.9), 1.34, 0.14, 1.14, x, 0.07, z);
+    for (const dx of [-0.35, 0.35]) box(hazard[0], 0.08, h + 0.02, 1.14, x + dx, h / 2, z);
+    box(darkSteel, 0.9, 0.36, 0.02, x, h * 0.6, z + 0.56);
+  }
+  for (let i = 0; i < 2; i++) sack(canvasBag, 2.15 + i * 0.5, 1.0, 4.6, 0.85);
   // a pallet of strongboxes, the bench's bag scale
   box(std(0x9a7a52, 0.9), 1.6, 0.14, 1.2, 5, 1.17, 8.5);
   for (let i = 0; i < 4; i++) box(darkSteel, 0.6, 0.4, 0.45, 4.6 + (i % 2) * 0.75, 1.44, 8.25 + Math.floor(i / 2) * 0.55);
@@ -623,10 +693,12 @@ export function dressArmoredDepot(group: THREE.Group): void {
     box(tubeGlow, 0.14, 0.04, 2.2, x, 8.34, z);
   }
   for (const [x, z] of [[-1, -3], [6, 4]] as const) light(0xf4f8ff, 20, 18, x, 7.6, z);
-  box(beacon, 0.3, 0.3, 0.3, 2.6, 3.4, 11.4);
-  box(darkSteel, 0.36, 0.1, 0.36, 2.6, 3.2, 11.45);
-  box(darkSteel, 0.1, 0.1, 0.25, 2.6, 3.2, 11.6);
-  placard('LOAD BAY', 'NO UNAUTHORIZED PERSONNEL', 3, 0, 3.75, 11.58, Math.PI, '#20282a');
+  box(beacon, 0.3, 0.3, 0.3, 3.9, 3.4, 11.4);
+  box(darkSteel, 0.36, 0.1, 0.36, 3.9, 3.2, 11.45);
+  box(darkSteel, 0.1, 0.1, 0.25, 3.9, 3.2, 11.6);
+  // the LOAD BAY board hangs from the catwalk's edge over the dock, on two straps
+  placard('LOAD BAY', 'NO UNAUTHORIZED PERSONNEL', 3, 0, 3.85, 8.95, Math.PI, '#20282a');
+  for (const x of [-1.2, 1.2]) box(darkSteel, 0.05, 0.2, 0.05, x, 4.18, 8.98);
   // the staff keycard door from the bay into the corridor
   frame(darkSteel, false, -1.2, 1.2, -7, 0, 0.45);
   reader(-6.73, 1.4, 1.6, 1, 0);
@@ -654,6 +726,22 @@ export function dressArmoredDepot(group: THREE.Group): void {
   hand.rotation.z = -2.1;
   placard('COUNT RULES', 'TWO STAFF  ·  NO BAGS  ·  NO PHONES', 2.8, -17.58, 2.4, -7, Math.PI / 2, '#20282a');
   box(std(0x5a6a7a, 0.5, 0.3), 0.6, 0.5, 0.6, -15.5, 1.15, -5.45);
+  // the banding table: a strapping machine, stacks of strapped bricks and a cash tray; the shelving of cassette
+  // bins on the east wall; a pallet of coin bags by the door
+  box(std(0xd8d2c0, 0.6), 0.6, 0.35, 0.5, -13.3, 1.08, -6.6);
+  box(black, 0.4, 0.05, 0.3, -13.3, 1.27, -6.6);
+  box(amberLamp, 0.08, 0.06, 0.02, -13.1, 1.15, -6.34);
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 2 + (i % 2); k++) brick(-12.4 + i * 0.4, 0.9 + k * 0.1, -6.8, false);
+  box(std(0x3b4246, 0.5), 0.6, 0.06, 0.4, -11.6, 0.93, -6.4);
+  for (let i = 0; i < 4; i++) brick(-11.75 + (i % 2) * 0.3, 0.96, -6.5 + Math.floor(i / 2) * 0.2);
+  for (let row = 0; row < 4; row++) {
+    box(steel, 0.62, 0.04, 3.6, -7.55, 0.3 + row * 0.6, -8.8);
+    for (let i = 0; i < 5; i++) {
+      box(std(row % 2 ? 0x2f6fb4 : 0x8a9396, 0.6, 0.3), 0.04, 0.32, 0.55, -7.88, 0.5 + row * 0.6, -10.2 + i * 0.7);
+      if (row % 2 === 0) brick(-7.6, 0.33 + row * 0.6, -10.2 + i * 0.7, true);
+    }
+  }
+  for (let i = 0; i < 6; i++) sack(coinBag, -17 + (i % 3) * 0.4, 0.6, -3.5 + Math.floor(i / 3) * 0.5, 0.85);
   frame(darkSteel, true, -12.2, -9.8, -2, 0, 0.4);
   placard('COUNT ROOM', 'CAMERAS RECORDING', 2.2, -11, 3.45, -1.78, 0, '#20282a');
   box(opal, 2.4, 0.03, 0.2, -12.5, 4.2, -7);
@@ -665,25 +753,44 @@ export function dressArmoredDepot(group: THREE.Group): void {
   for (const x of [VA - 0.16, VB + 0.16]) box(darkSteel, 0.34, 3.3, 0.62, x, 1.65, 2);
   box(darkSteel, VB - VA + 0.6, 0.35, 0.6, (VA + VB) / 2, 3.3, 2);
   for (let i = 0; i < 8; i++) box(hazard[i % 2], 0.04, 0.4, 0.3, VA - 0.32, 0.2 + i * 0.4, 1.75);
+  // the door: a 0.8 m slab, a stepped plug on its inner face, a lighter machined edge band so its thickness shows
+  // edge-on, two columns of locking bolts out of the free edge and a row out of the top, a hinge barrel
   const hinge = new THREE.Group();
   hinge.position.set(VB - 0.05, 0, 2.3);
   hinge.rotation.y = 1.35;
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.9, 0.4), steel);
-  slab.position.set(-1.2, 1.5, 0.2);
+  const doorPart = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    hinge.add(m);
+    return m;
+  };
+  const machined = std(0xc2c8ca, 0.3, 0.8);
+  doorPart(steel, 2.4, 2.9, 0.4, -1.2, 1.5, 0.2);
+  doorPart(machined, 2.1, 2.6, 0.4, -1.2, 1.5, 0.6);
+  doorPart(machined, 0.04, 2.9, 0.4, -2.42, 1.5, 0.2);
+  doorPart(darkSteel, 0.03, 2.6, 0.06, -2.27, 1.5, 0.42);
+  for (let i = 0; i < 5; i++) for (const z of [0.12, 0.52]) {
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 10), machined);
+    bolt.rotation.z = Math.PI / 2;
+    bolt.position.set(-2.4, 0.55 + i * 0.45, z);
+    hinge.add(bolt);
+  }
+  for (const x of [-1.9, -1.2, -0.5]) {
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.4, 10), machined);
+    bolt.position.set(x, 2.95, 0.6);
+    hinge.add(bolt);
+  }
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 2.6, 14), darkSteel);
+  barrel.position.set(0.02, 1.5, 0.45);
+  hinge.add(barrel);
   const wheelV = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 8, 20), amber);
   wheelV.position.set(-1.2, 1.5, -0.04);
-  hinge.add(slab, wheelV);
+  hinge.add(wheelV);
   for (let i = 0; i < 3; i++) {
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.05, 0.05), amber);
     spoke.position.set(-1.2, 1.5, -0.04);
     spoke.rotation.z = (i * Math.PI) / 3;
     hinge.add(spoke);
-  }
-  for (let i = 0; i < 5; i++) {
-    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.35, 8), steel);
-    bolt.rotation.z = Math.PI / 2;
-    bolt.position.set(-2.5, 0.5 + i * 0.5, 0.2);
-    hinge.add(bolt);
   }
   group.add(hinge);
   placard('VAULT', 'TIME LOCK  ·  AUTHORIZED ONLY', 2.6, -9.3, 3.2, 1.72, Math.PI, '#20282a');
@@ -771,13 +878,60 @@ export function dressArmoredDepot(group: THREE.Group): void {
   for (let i = 0; i < 5; i++) box(white, 0.35, 0.45, 0.01, -12.8 + i * 0.4, 6.35, 11.57);
   box(opal, 1.6, 0.03, 0.2, -12, 8.2, -2);
   light(0xfff0d0, 6, 9, -12, 7.6, 0);
+  // the second locker bank on the north wall, facing the floor, with a bench in front
+  for (let i = 0; i < 6; i++) {
+    box(std(0x5d6a5a, 0.6, 0.2), 0.66, 1.9, 0.04, -14.75 + i * 0.7, 5.5, -10.93);
+    for (let k = 0; k < 3; k++) box(black, 0.4, 0.03, 0.02, -14.75 + i * 0.7, 6.2 + k * 0.08, -10.9);
+    box(steel, 0.04, 0.12, 0.02, -14.5 + i * 0.7, 5.6, -10.9);
+  }
+  box(std(0x6b5a48, 0.7), 3.6, 0.08, 0.4, -12, 4.95, -10.3);
+  for (const dx of [-1.5, 1.5]) box(darkSteel, 0.08, 0.45, 0.35, -12 + dx, 4.72, -10.3);
+  // the break area: a lit drinks machine, a sofa under a notice board, a TV on the south wall, a coffee table
+  box(warmGlow, 0.04, 1.2, 0.8, -16.63, 6.0, 1.1);
+  canvasFace((ctx) => {
+    const h = ctx.canvas.height;
+    ctx.fillStyle = '#b03a2e';
+    ctx.fillRect(0, 0, 512, h);
+    ctx.fillStyle = '#f1efe8';
+    ctx.font = `bold ${Math.round(h * 0.55)}px Arial Black, Arial`;
+    ctx.textAlign = 'center';
+    ctx.fillText('COLD DRINKS', 256, h * 0.75, 480);
+  }, 0.85, 0.22, -16.62, 6.8, 1.2, Math.PI / 2);
+  box(black, 0.04, 0.3, 0.2, -16.63, 5.0, 1.5);
+  box(std(0x7a4a32, 0.8), 3, 0.6, 0.25, -15.6, 5.6, 11.35);
+  for (const dx of [-1.45, 1.45]) box(std(0x6a3e2a, 0.8), 0.2, 0.55, 0.9, -15.6 + dx, 5.35, 10.9);
+  for (const dx of [-0.75, 0.75]) box(std(0x8a5a3e, 0.85), 1.4, 0.12, 0.7, -15.6 + dx, 5.36, 10.8);
+  box(std(0x6b5a48, 0.7), 1.2, 0.06, 0.6, -15.6, 4.9, 9.6);
+  for (const [dx, dz] of [[-0.5, -0.25], [0.5, -0.25], [-0.5, 0.25], [0.5, 0.25]] as const) box(darkSteel, 0.05, 0.4, 0.05, -15.6 + dx, 4.7, 9.6 + dz);
+  box(white, 0.1, 0.12, 0.1, -15.4, 4.99, 9.6);
+  box(black, 1.1, 0.75, 0.5, -10.3, 6.4, 11.3);
+  box(std(0x2a5a4a, 0.3), 0.95, 0.6, 0.02, -10.3, 6.4, 11.04);
+  box(darkSteel, 0.3, 0.06, 0.6, -10.3, 6.0, 11.35);
+  box(darkSteel, 0.06, 0.4, 0.06, -10.3, 5.8, 11.55);
+  // stacked stores by the bay rail: a crate with a stencil, a strapped steel case, a hand truck
+  box(darkSteel, 1.22, 0.06, 1.22, -8.2, 5.6, -8.8);
+  for (const dz of [-0.35, 0.35]) box(hazard[0], 1.24, 0.06, 0.08, -8.2, 5.0, -8.8 + dz);
+  for (const dz of [-0.3, 0.3]) box(amber, 1.24, 0.82, 0.08, -8.2, 4.9, -7.4 + dz);
+  for (const dx of [-0.2, 0.2]) box(steel, 0.04, 1.3, 0.04, -9.1 + dx, 5.15, -6.4);
+  box(steel, 0.5, 0.04, 0.3, -9.1, 4.52, -6.3);
+  // on the catwalk: equipment cases against the south wall, hazard straps and handles
+  for (const [lx, h] of [[-2.5, 1.0], [2.5, 0.8], [6.2, 1.0]] as const) {
+    for (const dx of [-0.4, 0.4]) box(hazard[0], 0.08, h + 0.02, 0.77, lx + dx, UPPER_Y + h / 2, 11.2);
+    box(steel, 0.4, 0.05, 0.08, lx, UPPER_Y + h * 0.6, 10.8);
+  }
 
   /* ---------------- cameras (data/armoredDepot.ts camera_* nodes) ---------------- */
   const camWhite = std(0xece8df, 0.45);
-  for (const [x, y, z, yaw] of [[17.3, 3.4, -11.3, -0.75], [11.6, 3.2, -11.3, -0.25], [-17.3, 3.2, -1.6, 0.5],
-    [-12.8, 3.4, 1.6, 1], [-17.3, 3.85, 11.3, 0.75], [2.6, 3.6, 12.4, 0], [-3.9, 2.6, 37.3, 1], [-18.4, 3.4, -2.6, -0.5],
-    [18.4, 3.9, -4.2, 0.5]] as const) {
-    box(steel, 0.1, 1.1, 0.1, x, y + 0.6, z);
+  // the ceiling each one hangs from (the upper floors' underside, the dock canopy), or 0 for a wall bracket only
+  const UNDER = UPPER_Y - 0.25;
+  for (const [x, y, z, yaw, ceiling] of [[17.3, 3.4, -11.3, -0.75, UNDER], [11.6, 3.2, -11.3, -0.25, UNDER], [-17.3, 3.2, -1.6, 0.5, UNDER],
+    [-12.8, 3.4, 1.6, 1, UNDER], [-17.3, 3.6, 11.3, 0.75, UNDER], [4.3, 3.6, 12.4, 0, 4.76], [-3.9, 2.6, 37.3, 1, 0], [-18.4, 3.4, -2.6, -0.5, 0],
+    [18.4, 3.9, -4.2, 0.5, 0]] as const) {
+    if (ceiling) {
+      box(steel, 0.14, ceiling - y - 0.05, 0.14, x, (ceiling + y + 0.05) / 2, z);
+      box(darkSteel, 0.42, 0.06, 0.42, x, ceiling - 0.03, z);
+      cyl(darkSteel, 0.11, 0.12, x, ceiling - 0.12, z, 'y', 10);
+    }
     const back = new THREE.Group();
     back.position.set(x, y + 0.5, z);
     back.rotation.y = yaw * Math.PI;

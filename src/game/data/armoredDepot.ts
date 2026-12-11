@@ -37,6 +37,7 @@ const building: BuildingDef = {
   width: W, depth: D, height: H, color: 0xb9b4a8, accentColor: 0xc18d38,
   interior: {
     doorSide: 'east', secondaryDoorSide: 'south', additionalDoorSides: ['west'], doorWidth: 3.6, doorHeight: 3,
+    doorSizes: { south: { width: 6, height: 4 } },
     wallThickness: 0.36, floorColor: 0x5c5f5a, role: 'big_score', label: 'DEPOT & VAULT', dressing: 'armored_depot',
   },
 };
@@ -50,6 +51,11 @@ const FENCE = 0x8a9396;
 /** Partitions reach 1 cm into the slab above, so no light leaks along their tops */
 const UNDER_DECK = UPPER - 0.24;
 const TO_ROOF = H - 0.34 - UPPER;
+/** An armoured truck, nose to +z: a 4.4 m cash box behind a lower 2 m cab (render/depotInterior.ts dresses both) */
+const truckProps = (id: string, lx: number, lz: number) => [
+  solid(id, 'crate', lx, lz - 1.05, 2.6, 4.4, 2.9, TRUCK),
+  solid(`${id}_cab`, 'crate', lx, lz + 2.25, 2.5, 2, 2.4, TRUCK),
+];
 const props: PropDef[] = [
   // lobby | truck bay (lx 12): a keycard door at the north end, the dispatch counter window, then solid wall
   solid('wall_lobby_n', 'partition', 12, -11, 0.3, 1.4, UNDER_DECK, WALL),
@@ -69,8 +75,8 @@ const props: PropDef[] = [
   solid('up_sec_w_s', 'partition', 12.5, -1.5, 0.3, 5, TO_ROOF, WALL, UPPER),
   solid('up_sec_s', 'partition', 15.075, 1, 5.45, 0.3, TO_ROOF, WALL, UPPER),
   // the truck bay: an armoured truck at the bay, cash cages and pallets (cover)
-  solid('bay_truck', 'crate', 3, -2, 2.6, 6.5, 2.9, TRUCK),
-  solid('bay_truck_b', 'crate', 8.5, -1.3, 2.6, 6.5, 2.9, TRUCK),
+  ...truckProps('bay_truck', 3, -2),
+  ...truckProps('bay_truck_b', 8.5, -1.3),
   solid('bay_cage_a', 'railing', 8.5, 5, 1.2, 3, 2.2, 0x8a9394),
   solid('bay_cage_b', 'railing', -4.5, 7.5, 3, 1.2, 2.2, 0x8a9394),
   solid('bay_cage_c', 'railing', 7, 9.8, 3, 1.2, 2.2, 0x8a9394),
@@ -79,6 +85,10 @@ const props: PropDef[] = [
   solid('bay_pallets_ne', 'crate', 6, -7.8, 1.2, 1.0, 1.1, 0x9a7a52),
   solid('bay_crates_se', 'crate', 10.6, 8.6, 1.2, 1.2, 1.3, 0x9a7a52),
   solid('bay_bench', 'table', -1, 1.5, 2, 0.8, 0.9, 0x5a5f62),
+  ...[2.1, 3.3, 4.5].map((lx) => solid(`bay_barrier_n_${lx}`, 'partition', lx, -8, 1.1, 0.6, 0.9, 0xb7b2a6)),
+  solid('bay_pallets_n2', 'crate', 8.4, -7.8, 1.2, 1.0, 1.1, 0x9a7a52),
+  solid('bay_pallets_mid_a', 'crate', 2.4, 4.6, 1.3, 1.1, 1.0, 0x9a7a52),
+  solid('bay_pallets_mid_b', 'crate', 4.0, 4.4, 1.3, 1.1, 1.3, 0x9a7a52),
   // the lobby: a bench and a planter (cover); behind the counter, the dispatcher's desk
   solid('lobby_bench', 'counter', 16.2, 7.5, 0.7, 3, 0.5, 0x6b5a48),
   solid('lobby_cooler', 'crate', 16.9, -10.8, 0.5, 0.5, 1.05, 0xe8e6de),
@@ -87,6 +97,9 @@ const props: PropDef[] = [
   solid('count_bench', 'counter', -12.5, -10.8, 5, 0.9, 1, 0x7d8a8c),
   solid('count_table', 'table', -15.5, -6.5, 1, 3, 0.9, 0x5a5f62),
   solid('count_cart', 'crate', -9.5, -7, 0.9, 1.2, 1.1, 0x7d8a8c),
+  solid('count_band_table', 'table', -12.5, -6.6, 2.4, 1.2, 0.9, 0x5a5f62),
+  solid('count_shelf', 'partition', -7.55, -8.8, 0.6, 3.6, 2.2, 0x6d777a),
+  solid('count_coin_bags', 'crate', -16.6, -3.2, 1.2, 1.0, 0.6, 0x8a7a5a),
   ...[-16, -9.6].map((lx) => solid(`vault_rack_${lx}`, 'railing', lx, 7, 1, 5, 2.4, 0x8a9394)),
   solid('vault_cart', 'crate', -12.8, 10.3, 1.4, 0.9, 1, 0x7d8a8c),
   // upstairs: the security console and desk, the supervisor's desk, the crew floor's lockers and table
@@ -95,6 +108,12 @@ const props: PropDef[] = [
   solid('super_desk', 'table', 15, 6, 2.4, 1, 0.8, 0x5a4a3a, UPPER),
   solid('crew_lockers', 'partition', -17, -5, 0.6, 6, 2, 0x6d7a6a, UPPER),
   solid('crew_table', 'table', -12, 5, 2.4, 1.2, 0.8, 0x6b5a48, UPPER),
+  solid('crew_lockers_n', 'partition', -12, -11.25, 4.2, 0.6, 2, 0x6d7a6a, UPPER),
+  solid('crew_vending', 'crate', -17.1, 1.2, 0.9, 1.1, 1.9, 0xb03a2e, UPPER),
+  solid('crew_sofa', 'counter', -15.6, 10.9, 3, 0.9, 0.8, 0x7a4a32, UPPER),
+  solid('crew_crates_a', 'crate', -8.2, -8.8, 1.2, 1.2, 1.1, 0x9a7a52, UPPER),
+  solid('crew_crates_b', 'crate', -8.2, -7.4, 1.2, 1.2, 0.8, 0x7d8a8c, UPPER),
+  ...[[-2.5, 1.0], [2.5, 0.8], [6.2, 1.0]].map(([lx, h]) => solid(`catwalk_case_${lx}`, 'crate', lx, 11.2, 1.3, 0.75, h, 0x5a6266, UPPER)),
   // railings over the truck bay: the crew floor's edge, the catwalk over the dock, the security floor's edge
   solid('rail_crew', 'railing', -7, -1.32, 0.15, 20.64, 1.1, 0xc18d38, UPPER),
   solid('rail_catwalk', 'railing', 1, 9, 16, 0.15, 1.1, 0xc18d38, UPPER),
@@ -102,6 +121,8 @@ const props: PropDef[] = [
   // the roof: plant units, and a parapet open on the north where the fire stair's roof walk joins
   solid('roof_unit_a', 'crate', 0, -2, 2.6, 2, 1.4, 0xc4c9c6, H),
   solid('roof_unit_b', 'crate', -8, 6, 2.6, 2, 1.4, 0xc4c9c6, H),
+  ...[-4, 2, 8].map((lx) => solid(`roof_skylight_${lx}`, 'crate', lx, 2.5, 3, 1.6, 0.6, 0xa9b2b2, H)),
+  solid('roof_tank', 'crate', -14.5, -3, 2.4, 2.4, 2.2, 0x8a7a62, H),
   solid('parapet_north_w', 'partition', -16.3, -11.85, 3.4, 0.3, 0.7, 0xc8c2b4, H),
   solid('parapet_north_e', 'partition', 3, -11.85, 30, 0.3, 0.7, 0xc8c2b4, H),
   solid('parapet_south', 'partition', 0, 11.85, 36, 0.3, 0.7, 0xc8c2b4, H),
@@ -110,10 +131,11 @@ const props: PropDef[] = [
   // the fire stair's railings
   solid('rail_stair_landing', 'railing', 4.4, -16.75, 0.15, 6.5, 1.1, 0x4b5153, UPPER),
   solid('rail_stair_walk', 'railing', -14.5, -16, 0.15, 8, 1.1, 0x4b5153, H),
+  solid('rail_stair_walk_e', 'railing', -12.1, -14.5, 0.15, 5, 1.1, 0x4b5153, H),
   // the yard: two armoured trucks and a dumpster by the dock (cover), and the chain-link fence, with the gate
   // (lx -3.5..3.5) in the road fence where the trucks drive in
-  solid('yard_truck_a', 'crate', -13, 23, 2.6, 6.5, 2.9, TRUCK),
-  solid('yard_truck_b', 'crate', -8, 23, 2.6, 6.5, 2.9, TRUCK),
+  ...truckProps('yard_truck_a', -13, 23),
+  ...truckProps('yard_truck_b', -8, 23),
   // the port round the depot: stacked containers east, north and west of it
   ...[[34, -10, 0], [34, -10, 3], [-5, -27, 0], [-34, 10, 0], [-34, 10, 3]].map(([lx, lz, y], i) =>
     solid(`port_container_${i}`, 'container', lx, lz, 11, 3, 3, [0xb05b44, 0x3d6f8f, 0x789982, 0xc18d38, 0x946a4e][i], y)),
@@ -212,8 +234,8 @@ const site: Site = {
     camera_keycard: node(11.6, -11.3, -Math.PI * 0.25, 3.2),
     camera_corridor: node(-17.3, -1.6, Math.PI * 0.5, 3.2),
     camera_vault_door: node(-12.8, 1.6, Math.PI, 3.4),
-    camera_vault: node(-17.3, 11.3, Math.PI * 0.75, 3.85),
-    camera_dock: node(2.6, 12.4, 0, 3.6),
+    camera_vault: node(-17.3, 11.3, Math.PI * 0.75, 3.6),
+    camera_dock: node(4.3, 12.4, 0, 3.6),
     camera_gate: node(-3.9, 37.3, Math.PI, 2.6),
     camera_side_door: node(-18.4, -2.6, -Math.PI * 0.5, 3.4),
     camera_front: node(18.4, -4.2, Math.PI * 0.5, 3.9),
