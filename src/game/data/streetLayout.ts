@@ -263,19 +263,20 @@ function buildLayout(city: CityConfig): StreetLayout {
   // route slides along its kerb until it's clear (keeping the light), and only goes if no spot nearby works.
   const keepOut = [...doorways, ...routeClear];
   // ...and lamps also stay out of the view of a Quick Stop's shop front: the strip as wide as its front,
-  // from the front wall out across the kerb, so no pole stands in front of the sign
+  // (and a little past each corner) from the front wall out across the kerb, so no pole stands in front of the sign
   const shopFronts: Rect[] = city.buildings.flatMap((bd) => {
     if (bd.interior?.role !== 'quick_stop' || bd.baseY > 0.5) return [];
     const [nx, nz] = DOOR_NORMAL[bd.interior.doorSide];
     const hw = bd.width / 2;
     const hd = bd.depth / 2;
     const reach = 14;
+    const wing = 3; // past the corners too, so a pole beside the shop doesn't cut the sign from an angle
     if (nz) {
       const z0 = bd.z + nz * hd;
-      return [{ x0: bd.x - hw, x1: bd.x + hw, z0: Math.min(z0, z0 + nz * reach), z1: Math.max(z0, z0 + nz * reach) }];
+      return [{ x0: bd.x - hw - wing, x1: bd.x + hw + wing, z0: Math.min(z0, z0 + nz * reach), z1: Math.max(z0, z0 + nz * reach) }];
     }
     const x0 = bd.x + nx * hw;
-    return [{ x0: Math.min(x0, x0 + nx * reach), x1: Math.max(x0, x0 + nx * reach), z0: bd.z - hd, z1: bd.z + hd }];
+    return [{ x0: Math.min(x0, x0 + nx * reach), x1: Math.max(x0, x0 + nx * reach), z0: bd.z - hd - wing, z1: bd.z + hd + wing }];
   });
   const inKeepOut = (x: number, z: number) => keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r) || shopFronts.some((r) => inRect(r, x, z));
   for (let i = props.length - 1; i >= 0; i--) {
