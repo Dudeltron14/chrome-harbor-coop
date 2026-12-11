@@ -99,7 +99,6 @@ const props: PropDef[] = [
   // the fire escape's railings
   solid('rail_escape_landing', 'railing', -21.75, 9.9, 6.5, 0.15, 1.1, 0x4b5153, UPPER),
   solid('rail_escape_walk', 'railing', -21, -8.5, 8, 0.15, 1.1, 0x4b5153, H),
-  solid('escape_parapet_s', 'partition', -19.45, -6.15, 4.9, 0.3, 0.7, 0xd8d0bf, H),
   // the harbor walk's railings on the water side (#150)
   solid('rail_harbor_walk_s', 'railing', -11, 12.4, 36, 0.15, 1.1, 0x4b5153, PROMENADE_Y),
   solid('rail_harbor_walk_e', 'railing', 6.9, 10.25, 0.15, 4.3, 1.1, 0x4b5153, PROMENADE_Y),

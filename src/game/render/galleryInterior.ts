@@ -212,8 +212,12 @@ export function dressArtGallery(group: THREE.Group): void {
     const brace = box(steel, 2.7, 0.22, 0.2, -18.15, 6.85, z);
     brace.rotation.z = -0.65;
   }
-  // the walk's south side is the roof's parapet carried out to the stair head, with the same coping
-  box(stone, 5.1, 0.08, 0.5, -19.45, 8.74, -6.15);
+  for (let x = -21.6; x <= -17.4; x += 1.4) box(steel, 0.08, 1.1, 0.08, x, 8.55, -6.08);
+  box(steel, 4.6, 0.08, 0.08, -19.6, 9.08, -6.08);
+  box(steel, 4.6, 0.06, 0.06, -19.6, 8.6, -6.08);
+  // both railings stand on a curb with the roof parapet's coping, so the walk reads as the roof carried out
+  box(stone, 4.9, 0.2, 0.3, -19.45, 8.1, -6.15);
+  box(stone, 8, 0.2, 0.3, -21, 8.1, -8.45);
   for (const z of [-7.82, -4.98]) box(steel, 0.22, 2.6, 0.22, -16.85, 9.3, z);
   box(steel, 0.26, 0.3, 3.06, -16.85, 10.75, -6.4);
   placard('ROOF', 'FIRE ESCAPE', 2.2, -17.05, 10.75, -6.4, -Math.PI / 2);
