@@ -9,9 +9,9 @@ Proposed for [issue #40](https://github.com/Dudeltron14/harbor-heat-86/issues/40
 - Make spatial verification fail on unresolved references, blocked entries or unreachable approaches. Describe each approach by travel mode, connected surfaces and elevations. Give validation and GPS an explicit unreachable result and preserve the current AI fallback. Make the location check fail on hard-coded world locations in simulation, modes and the harness while permitting physics vectors, local offsets and synthetic fixtures.
 - Before the new-map cutover, verify that saves still resolve owned fronts by stable ID and that active raids resolve to their Site on the new map. Supply an explicit migration wherever a saved ID or coordinate needs to change.
 
-## North Exchange preview
+## Harbor City (the default map)
 
-Run `npm run dev` and open `/?district=north-exchange`. This loads the current town with an added district north of North Ring Street. The preview uses a separate career save and local session. The base URL opens the current town.
+Run `npm run dev` and open the base URL. Harbor City, which started as the North Exchange preview, is the default map (#176). It uses the `north-exchange` career save, so preview progress carries over. Old-town careers aren't migrated. `?room=` and `?ws=` work as before. `?bay=<1-8>` picks your starter bay. The old town is still at `/?district=legacy` (solo, on its old save) until it's removed. `?district=north-exchange` still works as an alias for the default.
 
 Start at the Exchange Garage apron. Take the ramp to the garage deck, cross the connector to Harbor Lookout and descend to Exchange Cross Street. The stunt ramp drops into a lower recovery lane. Sunrise Diner, Flip Side Records and Rewind Video each have street and stockroom doors. Press `M` to expand the corner GPS.
 

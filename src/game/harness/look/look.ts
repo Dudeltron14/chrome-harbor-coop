@@ -20,7 +20,7 @@ import { parseWords } from '../commands';
  *
  * Options: --size 1280x720  --do "<harness cmd>" (repeatable, runs before ui/scene captures)
  *          --view <target>:<angle> (scene, repeatable)  --hour <0-24> (pin lighting clock)  --hide-hud  --out <dir>  --headed
- *          --district north-exchange (load the opt-in North Exchange map)
+ *          --district legacy (load the old town; Harbor City is the default map, #176)
  *          --browser chromium|msedge|chrome
  *          --gpu (render on the machine's GPU instead of SwiftShader: SwiftShader leaks far geometry through near walls, #118)
  *          --query <k=v> (repeatable: extra game URL query, e.g. sessions=3 for a returning player's HUD)

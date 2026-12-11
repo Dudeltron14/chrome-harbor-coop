@@ -26,7 +26,7 @@ npm install
 npm run dev
 ```
 
-Open two browser tabs to the local Vite URL to test local multiplayer room sync (`BroadcastChannel`), or pass `?ws=ws://your-relay:port` for online sync.
+The base URL loads Harbor City, the default map (see [`docs/MAP_SPEC.md`](docs/MAP_SPEC.md)); the old town is at `?district=legacy` until it's removed. Open two browser tabs to the local Vite URL to test local multiplayer room sync (`BroadcastChannel`), or pass `?ws=ws://your-relay:port` for online sync.
 
 ### Verification Commands (Run Before Opening a PR)
 
