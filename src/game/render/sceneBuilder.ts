@@ -293,7 +293,8 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     const signWidth = Math.min(7.2, b.width - 2);
     const paintedTexture = b.paintedShopSign ? createSignTexture(b.name.toUpperCase(), undefined, '#39312a', 54) : null;
     const sign = paintedTexture
-      ? new THREE.Mesh(new THREE.PlaneGeometry(signWidth, signWidth / 4), new THREE.MeshBasicMaterial({ map: paintedTexture }))
+      // lit from inside: the colour lifts above 1 so the painted sign glows at night like its neighbours' neon
+      ? new THREE.Mesh(new THREE.PlaneGeometry(signWidth, signWidth / 4), new THREE.MeshBasicMaterial({ map: paintedTexture, color: new THREE.Color(1.4, 1.4, 1.4) }))
       : createNeonSign(b.name, b.accentColor ?? b.color, signWidth);
     sign.position.set(0, canopy.position.y + 0.15 + signWidth / 8, hd + 0.15);
     group.add(sign);
@@ -303,6 +304,13 @@ function createHollowInteriorBuilding(b: BuildingDef): THREE.Group {
     for (const side of [-1, 1]) {
       const window = new THREE.Mesh(new THREE.BoxGeometry(windowWidth, 1.7, 0.14), glass);
       window.position.set(side * (intr.doorWidth / 2 + (windowWidth + 1.1) / 2), 1.7, hd + 0.02);
+      group.add(window);
+    }
+    // a side window toward the front of each side wall, so a Quick Stop seen down the street isn't a blank box
+    const sideDepth = Math.min(4, b.depth * 0.35);
+    for (const side of [-1, 1]) {
+      const window = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5, sideDepth), glass);
+      window.position.set(side * (hw + 0.02), 1.8, hd - 1.2 - sideDepth / 2);
       group.add(window);
     }
   } else if (intr.detailedBank) {
