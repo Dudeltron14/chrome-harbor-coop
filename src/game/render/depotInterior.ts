@@ -896,7 +896,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   box(std(0x6b5a48, 0.7), 3.6, 0.08, 0.4, -12, 4.95, -10.3);
   for (const dx of [-1.5, 1.5]) box(darkSteel, 0.08, 0.45, 0.35, -12 + dx, 4.72, -10.3);
   // the break area: a lit drinks machine, a sofa under a notice board, a TV on the south wall, a coffee table
-  box(warmGlow, 0.04, 1.2, 0.8, -16.63, 6.0, 1.1);
+  box(warmGlow, 0.04, 1.0, 0.7, -16.63, 5.8, 1.05);
   canvasFace((ctx) => {
     const h = ctx.canvas.height;
     ctx.fillStyle = '#b03a2e';
