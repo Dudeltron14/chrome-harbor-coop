@@ -279,7 +279,7 @@ export function dressEvidenceLockup(group: THREE.Group): void {
     box(stone, 2.3, 0.14, 0.3, x, 1.05, 13.1);
   }
 
-  for (const [x, z] of [[-14, 12.62], [9, 12.62], [14, 12.62], [-9, -12.62], [-3, -12.62], [9, -12.62]] as const) {
+  for (const [x, z] of [[-14, 12.62], [9, 12.62], [14, 12.62], [-9, -12.62], [-3, -12.62]] as const) {
     box(winGlasses[1], 2.2, 2.2, 0.03, x, 6.6, z);
     for (const [w, h, dx, dy] of [[2.5, 0.16, 0, -1.18], [2.5, 0.16, 0, 1.18], [0.16, 2.5, -1.18, 0], [0.16, 2.5, 1.18, 0], [0.08, 2.2, 0, 0]] as const) {
       box(stone, w, h, 0.1, x + dx, 6.6 + dy, z);
@@ -376,26 +376,27 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   const PZ = -28;
   const carBlack = std(0x1a1c22, 0.4, 0.3);
   const carGlass = std(0x2a3a48, 0.1, 0.4);
-  box(carBlack, 1.98, 0.5, 4.5, PX, 0.68, PZ);
-  box(white, 2.02, 0.48, 2.2, PX, 0.68, PZ + 0.05);
-  box(carBlack, 1.9, 0.08, 1.4, PX, 0.96, PZ + 1.55);
-  box(carBlack, 1.9, 0.08, 1.0, PX, 0.96, PZ - 1.75);
-  box(carGlass, 1.74, 0.46, 2.0, PX, 1.18, PZ - 0.15);
-  for (const z of [-0.6, 0.3]) box(white, 1.78, 0.44, 0.1, PX, 1.18, PZ + z);
-  box(white, 1.8, 0.07, 1.85, PX, 1.44, PZ - 0.15);
-  const shield = box(carGlass, 1.7, 0.06, 0.62, PX, 1.18, PZ + 1.03);
+  // the body wraps the solid box (2 x 4.6, 1 m tall); hood and trunk sit low, the cabin rises above them
+  box(carBlack, 2.06, 0.66, 4.66, PX, 0.69, PZ);
+  box(white, 2.1, 0.5, 2.2, PX, 0.72, PZ + 0.05);
+  box(carBlack, 1.96, 0.06, 1.4, PX, 1.04, PZ + 1.55);
+  box(carBlack, 1.96, 0.06, 1.0, PX, 1.04, PZ - 1.75);
+  box(carGlass, 1.74, 0.46, 2.0, PX, 1.26, PZ - 0.15);
+  for (const z of [-0.6, 0.3]) box(white, 1.78, 0.44, 0.1, PX, 1.26, PZ + z);
+  box(white, 1.8, 0.07, 1.85, PX, 1.52, PZ - 0.15);
+  const shield = box(carGlass, 1.7, 0.06, 0.62, PX, 1.26, PZ + 1.03);
   shield.rotation.x = -0.95;
-  const rear = box(carGlass, 1.7, 0.06, 0.5, PX, 1.18, PZ - 1.32);
+  const rear = box(carGlass, 1.7, 0.06, 0.5, PX, 1.26, PZ - 1.32);
   rear.rotation.x = 1.0;
-  box(black, 1.5, 0.1, 0.36, PX, 1.52, PZ - 0.15);
-  box(redLamp, 0.7, 0.16, 0.32, PX - 0.38, 1.63, PZ - 0.15);
-  box(blueLamp, 0.7, 0.16, 0.32, PX + 0.38, 1.63, PZ - 0.15);
-  box(darkSteel, 1.4, 0.4, 0.08, PX, 0.62, PZ + 2.45);
-  for (const sx of [-1, 1]) box(redLamp, 0.4, 0.14, 0.04, PX + sx * 0.7, 0.8, PZ - 2.27);
-  box(darkSteel, 2.1, 0.18, 0.2, PX, 0.4, PZ + 2.35);
-  box(darkSteel, 2.1, 0.18, 0.2, PX, 0.4, PZ - 2.35);
-  for (const sx of [-1, 1]) for (const dz of [-1.5, 1.5]) cyl(rubber, 0.38, 0.28, PX + sx * 0.95, 0.38, PZ + dz, 'x', 14);
-  for (const sx of [-1, 1]) box(headlamp, 0.3, 0.15, 0.04, PX + sx * 0.6, 0.75, PZ + 2.32);
+  box(black, 1.5, 0.1, 0.36, PX, 1.6, PZ - 0.15);
+  box(redLamp, 0.7, 0.16, 0.32, PX - 0.38, 1.71, PZ - 0.15);
+  box(blueLamp, 0.7, 0.16, 0.32, PX + 0.38, 1.71, PZ - 0.15);
+  box(darkSteel, 1.4, 0.4, 0.08, PX, 0.6, PZ + 2.4);
+  for (const sx of [-1, 1]) box(redLamp, 0.4, 0.14, 0.04, PX + sx * 0.7, 0.85, PZ - 2.345);
+  box(darkSteel, 2.14, 0.18, 0.2, PX, 0.42, PZ + 2.38);
+  box(darkSteel, 2.14, 0.18, 0.2, PX, 0.42, PZ - 2.38);
+  for (const sx of [-1, 1]) for (const dz of [-1.5, 1.5]) cyl(rubber, 0.38, 0.3, PX + sx * 1.0, 0.38, PZ + dz, 'x', 14);
+  for (const sx of [-1, 1]) box(headlamp, 0.3, 0.15, 0.04, PX + sx * 0.6, 0.85, PZ + 2.345);
   for (const sx of [-1, 1]) {
     canvasFace((ctx) => {
       const h = ctx.canvas.height;
@@ -404,7 +405,7 @@ export function dressEvidenceLockup(group: THREE.Group): void {
       ctx.font = `bold ${Math.round(h * 0.6)}px Arial`;
       ctx.textAlign = 'center';
       ctx.fillText('POLICE', 256, h * 0.72, 480);
-    }, 1.8, 0.4, PX + sx * 1.03, 0.62, PZ + 0.2, sx * Math.PI / 2, true);
+    }, 1.8, 0.4, PX + sx * 1.06, 0.72, PZ + 0.2, sx * Math.PI / 2, true);
   }
   // the van spot by the back door, a floodlight pole, the dumpster
   box(std(0x46505a, 0.9), 4.2, 0.01, 7.2, -8, 0.072, -26);
@@ -683,6 +684,20 @@ export function dressEvidenceLockup(group: THREE.Group): void {
     }
   }
   box(wood, 2.3, 0.06, 1.1, -3.6, 1.13, 2.6);
+  for (const s of [-1, 1]) {
+    canvasFace((ctx) => {
+      const h = ctx.canvas.height;
+      ctx.fillStyle = '#f4f4ee';
+      ctx.fillRect(0, 0, 512, h);
+      ctx.strokeStyle = '#2f5fa0';
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(30, 40 + i * 40); ctx.lineTo(200 + (i % 3) * 70, 40 + i * 40); ctx.stroke(); }
+      ctx.strokeStyle = '#c0281e';
+      ctx.strokeRect(330, 30, 140, 120);
+    }, 1.9, 1.0, 4.4, 1.25, -0.6 + s * 0.11, s > 0 ? 0 : Math.PI);
+  }
+  for (const dx of [-0.95, 0.95]) for (const dz of [-0.25, 0.25]) cyl(rubber, 0.06, 0.05, 4.4 + dx, 0.06, -0.6 + dz, 'x', 8);
+  for (let k = 0; k < 3; k++) box(tagged(0x9a7a52), 0.84, 0.32, 0.84, 11.8, 0.17 + k * 0.33, -3.2);
   box(darkSteel, 0.4, 0.5, 0.35, -5.5, 1.25, -4.2);
   box(std(0x3a2a1a, 0.3, 0.2), 0.16, 0.18, 0.16, -5.5, 1.1, -4.0);
   for (let i = 0; i < 4; i++) box(std([0xe8e6de, 0xc0281e, 0x2f5fa0, 0xe8e6de][i], 0.5), 0.1, 0.12, 0.1, -5.5, 1.06, -3.5 + i * 0.16);
@@ -929,12 +944,12 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   for (const dx of [-0.4, 0.4]) box(steel, 0.06, 4.4, 0.06, HX + dx, 6.7, HZ - 1.15);
   for (let i = 0; i < 8; i++) box(steel, 0.8, 0.05, 0.05, HX, 4.9 + i * 0.5, HZ - 1.15);
   placard('SECURITY', 'AUTHORIZED STAFF ONLY', 2.2, -5.83, 7.6, -6, Math.PI / 2, '#20282a');
-  box(std(0x30404a, 0.1, 0.4), 0.04, 1.3, 2.8, -5.84, 6.3, -3.2);
-  for (let i = 0; i < 9; i++) box(std(0xd8d2c0, 0.7), 0.03, 0.05, 2.7, -5.81, 6.85 - i * 0.12, -3.2);
+  box(new THREE.MeshBasicMaterial({ color: 0xa8c8d8 }), 0.04, 1.3, 2.8, -5.84, 6.3, -3.2);
+  for (let i = 0; i < 4; i++) box(std(0xd8d2c0, 0.7), 0.03, 0.05, 2.7, -5.81, 6.85 - i * 0.12, -3.2);
   for (const [h, d, dy, dz] of [[0.12, 3.0, 0.7, 0], [0.12, 3.0, -0.7, 0], [1.5, 0.12, 0, -1.45], [1.5, 0.12, 0, 1.45]] as const) box(darkSteel, 0.1, h, d, -5.8, 6.3 + dy, -3.2 + dz);
   reader(-5.83, 5.9, -10.1, 1, 0);
-  box(opal, 0.2, 0.03, 1.5, -12, 8.2, -6);
-  light(0xf4f8ff, 9, 9, -12, 7.6, -6);
+  box(opal, 0.2, 0.03, 1.5, -12, 8.2, -3);
+  light(0xf4f8ff, 9, 9, -12, 7.6, -4);
   for (let i = 0; i < 9; i++) {
     box(std(0x4a5a7a, 0.6, 0.2), 0.04, 1.9, 0.72, -14.88, 5.5, 2.85 + i * 0.75);
     box(steel, 0.02, 0.12, 0.04, -14.86, 5.6, 3.05 + i * 0.75);
@@ -948,7 +963,7 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   /* ---------------- cameras (data/evidenceLockup.ts camera_* nodes) ---------------- */
   const camWhite = std(0xece8df, 0.45);
   for (const [x, y, z, yaw] of [[5.4, 3.2, 12.3, -0.75], [1.9, 3.3, 5.5, 0.25], [-4.5, 3.4, -12.3, -0.25], [-15.3, 3.4, -12.3, 0.25],
-    [-15.3, 3.2, 12.3, 0.75], [4.2, 3.8, 13.4, 0], [-16.4, 3.4, 2.6, -0.5], [2.6, 3.6, -13.4, 1], [-21.6, 2.8, -39.6, 0.75]] as const) {
+    [-15.3, 3.2, 12.3, 0.75], [4.2, 3.8, 13.4, 0], [-16.4, 3.4, 3.4, -0.5], [3.4, 3.6, -13.4, 1], [-21.6, 2.8, -39.6, 0.75]] as const) {
     box(steel, 0.1, 1.1, 0.1, x, y + 0.6, z);
     const back = new THREE.Group();
     back.position.set(x, y + 0.5, z);
