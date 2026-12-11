@@ -242,10 +242,13 @@ export function dressEvidenceLockup(group: THREE.Group): void {
     box(winGlass, 2.2, 2.2, 0.06, x, 6.6, z);
     box(stone, 2.6, 0.16, 0.3, x, 5.42, z);
     box(stone, 2.6, 0.16, 0.3, x, 7.78, z);
-    box(darkSteel, 0.06, 2.2, 0.1, x, 6.6, z + (z > 0 ? 0.03 : -0.03));
+    box(stone, 0.1, 2.2, 0.1, x, 6.6, z + (z > 0 ? 0.04 : -0.04));
+    box(stone, 2.2, 0.1, 0.1, x, 6.9, z + (z > 0 ? 0.04 : -0.04));
   }
   for (const z of [-6, 6]) {
     box(winGlass, 0.06, 2.2, 2.2, -16.06, 6.6, z);
+    box(stone, 0.1, 2.2, 0.1, -16.1, 6.6, z);
+    box(stone, 0.1, 0.1, 2.2, -16.1, 6.9, z);
     box(stone, 0.3, 0.16, 2.6, -16.06, 5.42, z);
   }
   for (const x of [8, 11, 14]) {
@@ -491,6 +494,12 @@ export function dressEvidenceLockup(group: THREE.Group): void {
     box(wood, 0.08, 0.6, 3, x + (x < 0 ? -0.28 : 0.28), 0.8, 10.5);
     for (const dz of [-1.3, 1.3]) box(darkSteel, 0.5, 0.45, 0.06, x, 0.22, 10.5 + dz);
   }
+  sign('SERVING OLD TOWN', 'IN MEMORY OF OFFICERS LOST IN THE LINE OF DUTY', 5.4, 0.9, 5.82, 3.6, 9, -Math.PI / 2);
+  for (let i = 0; i < 4; i++) {
+    box(gold, 0.05, 0.9, 0.7, 5.82, 2.1, 7.2 + i * 1.2);
+    box(std([0x6a5a4a, 0x5a5a62, 0x6a6258, 0x5a5048][i], 0.8), 0.02, 0.76, 0.56, 5.79, 2.1, 7.2 + i * 1.2);
+  }
+  box(std(0x3f6b34, 0.9), 0.6, 0.6, 0.6, 5.3, 0.3, 12.2);
   for (let i = 0; i < 3; i++) {
     canvasFace((ctx) => {
       ctx.fillStyle = '#efe6cf';
@@ -506,7 +515,10 @@ export function dressEvidenceLockup(group: THREE.Group): void {
       ctx.fillText(['$5,000', '$2,500', '$1,000'][i], 256, 480);
     }, 0.7, 0.95, -5.83, 1.9, 7 + i * 1.6, Math.PI / 2);
   }
-  for (const z of [7, 11]) box(opal, 1.6, 0.03, 0.2, 0, 4.2, z);
+  for (const z of [7, 11]) {
+    box(darkSteel, 0.24, 0.08, 2.0, 0, 8.6, z);
+    box(tubeGlow, 0.14, 0.04, 1.8, 0, 8.54, z);
+  }
   light(0xfff6e0, 10, 11, 0, 3.6, 9);
   light(0xfff6e0, 5, 7, -1, 3.2, 3.6);
 
@@ -521,7 +533,14 @@ export function dressEvidenceLockup(group: THREE.Group): void {
     box(steel, 0.45, 0.12, 0.4, x - 0.6, 0.9, 12.4);
   }
   light(0xe8f0ff, 8, 10, 10.8, 3.2, 9);
-  for (const x of [7.6, 14]) box(opal, 0.8, 0.03, 0.2, x, 2.98, 10);
+  for (const x of [7.6, 10.8, 14]) {
+    box(darkSteel, 0.6, 0.2, 0.15, x, 2.6, 12.55);
+    box(warmGlow, 0.5, 0.12, 0.06, x, 2.52, 12.47);
+  }
+  for (const x of [8, 12]) {
+    box(darkSteel, 0.24, 0.08, 2.0, x, 8.6, 9);
+    box(tubeGlow, 0.14, 0.04, 1.8, x, 8.54, 9);
+  }
 
   /* ---------------- the records office ---------------- */
   for (let i = 0; i < 10; i++) {
@@ -540,6 +559,12 @@ export function dressEvidenceLockup(group: THREE.Group): void {
   box(black, 0.45, 0.2, 0.35, -11.5, 0.95, 5);
   box(white, 0.3, 0.02, 0.4, -12.2, 0.87, 5);
   placard('RECORDS', 'CASE FILES  ·  1979 – 1986', 2.4, -10.82, 3.3, -0.83, 0);
+  box(wood, 1.8, 0.06, 0.9, -8, 0.78, 9.5);
+  for (const dx of [-0.8, 0.8]) box(darkSteel, 0.06, 0.75, 0.8, -8 + dx, 0.38, 9.5);
+  box(std(0xcfc8b0, 0.6), 0.5, 0.4, 0.45, -8.3, 1.01, 9.4);
+  box(black, 0.5, 0.08, 0.5, -8, 0.5, 10.5);
+  box(black, 0.5, 0.55, 0.08, -8, 0.8, 10.75);
+  for (let i = 0; i < 6; i++) box(cardboard, 0.5, 0.35, 0.4, -9.6 + (i % 3) * 0.55, 0.18 + Math.floor(i / 3) * 0.36, 11.4);
   box(opal, 1.6, 0.03, 0.2, -11, 4.2, 6);
   light(0xfff0d0, 6, 9, -11, 3.6, 6);
 
