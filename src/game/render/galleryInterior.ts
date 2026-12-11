@@ -212,20 +212,14 @@ export function dressArtGallery(group: THREE.Group): void {
     const brace = box(steel, 2.7, 0.22, 0.2, -18.15, 6.85, z);
     brace.rotation.z = -0.65;
   }
-  for (let x = -21.6; x <= -17.4; x += 1.4) box(steel, 0.08, 1.1, 0.08, x, 8.55, -6.08);
-  box(steel, 4.6, 0.08, 0.08, -19.6, 9.08, -6.08);
-  box(steel, 4.6, 0.06, 0.06, -19.6, 8.6, -6.08);
+  // the walk's south side is the roof's parapet carried out to the stair head, with the same coping
+  box(stone, 5.1, 0.08, 0.5, -19.45, 8.74, -6.15);
   for (const z of [-7.82, -4.98]) box(steel, 0.22, 2.6, 0.22, -16.85, 9.3, z);
   box(steel, 0.26, 0.3, 3.06, -16.85, 10.75, -6.4);
   placard('ROOF', 'FIRE ESCAPE', 2.2, -17.05, 10.75, -6.4, -Math.PI / 2);
   box(steel, 2.6, 1.0, 0.06, -15.5, 8.55, -4.9); // the parapet gate, swung open against the roof
-  const grate = std(0x3b4246, 0.45, 0.5);
-  // the walk reads as one steel grating from the stair head through the gate onto a landing plate on the roof
-  for (let x = -24.8; x <= -17.1; x += 0.35) box(grate, 0.05, 0.012, 2.56, x, 8.006, -7.3);
+  // the walk's edges are steel channels; its deck is roofing, so it reads as the roof carried out to the stair
   for (const z of [-8.65, -5.95]) box(steel, 8.1, 0.24, 0.1, -21, 7.89, z);
-  box(steel, 2.4, 0.03, 2.9, -15.6, 8.015, -6.4);
-  for (let x = -16.6; x <= -14.6; x += 0.35) box(grate, 0.05, 0.012, 2.8, x, 8.035, -6.4);
-  box(std(0xe0b429, 0.6), 0.12, 0.04, 2.9, -16.75, 8.03, -6.4);
   box(steel, 0.08, 0.08, 1.3, -16.85, 9.08, -8.1);
   box(steel, 0.08, 0.08, 1.3, -16.85, 9.08, -4.75);
   placard('FIRE ESCAPE', 'ROOF ACCESS', 2.8, -17.14, 2.4, -3.5, -Math.PI / 2);
