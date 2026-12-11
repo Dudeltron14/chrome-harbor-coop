@@ -74,6 +74,9 @@ const props: PropDef[] = [
   solid('bay_cage_a', 'railing', 8.5, 5, 1.2, 3, 2.2, 0x8a9394),
   solid('bay_cage_b', 'railing', -4.5, 7.5, 3, 1.2, 2.2, 0x8a9394),
   solid('bay_pallets', 'crate', 5, 8.5, 1.6, 1.2, 1.1, 0x9a7a52),
+  solid('bay_pallets_n', 'crate', 0.5, -7.8, 1.2, 1.0, 1.1, 0x9a7a52),
+  solid('bay_pallets_ne', 'crate', 6, -7.8, 1.2, 1.0, 1.1, 0x9a7a52),
+  solid('bay_crates_se', 'crate', 10.6, 8.6, 1.2, 1.2, 1.3, 0x9a7a52),
   solid('bay_bench', 'table', -1, 1.5, 2, 0.8, 0.9, 0x5a5f62),
   // the lobby: a bench and a planter (cover); behind the counter, the dispatcher's desk
   solid('lobby_bench', 'counter', 16.2, 7.5, 0.7, 3, 0.5, 0x6b5a48),
@@ -110,6 +113,9 @@ const props: PropDef[] = [
   // (lx -3.5..3.5) in the road fence where the trucks drive in
   solid('yard_truck_a', 'crate', -13, 23, 2.6, 6.5, 2.9, TRUCK),
   solid('yard_truck_b', 'crate', -8, 23, 2.6, 6.5, 2.9, TRUCK),
+  // the port round the depot: stacked containers east, north and west of it
+  ...[[34, -10, 0], [34, -10, 3], [-5, -27, 0], [-34, 10, 0], [-34, 10, 3]].map(([lx, lz, y], i) =>
+    solid(`port_container_${i}`, 'container', lx, lz, 11, 3, 3, [0xb05b44, 0x3d6f8f, 0x789982, 0xc18d38, 0x946a4e][i], y)),
   solid('yard_dumpster', 'dumpster', 8, 13.2, 3.2, 1.6, 1.5, 0x3d6f8f),
   solid('fence_s_w', 'railing', -12.75, 37.5, 18.5, 0.12, 2.2, FENCE),
   solid('fence_s_e', 'railing', 12.75, 37.5, 18.5, 0.12, 2.2, FENCE),

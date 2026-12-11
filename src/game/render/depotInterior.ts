@@ -29,16 +29,35 @@ export function dressArmoredDepot(group: THREE.Group): void {
   const amberLamp = glowsAtNight(new THREE.MeshStandardMaterial({ color: 0xffb040, emissive: 0xff9a20, roughness: 0.3 }), 'emissiveIntensity', 0.6, 2.4);
   const bulkGlass = new THREE.MeshStandardMaterial({ color: 0xbfe3e8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.28, depthWrite: false });
   const lobbyGlass = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0x30404a), emissive: 0xffe6b0, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.55, depthWrite: false }), 'emissiveIntensity', 0.04, 0.55);
-  const sackGeo = new THREE.SphereGeometry(0.5, 10, 8);
-  /** A tied canvas cash sack with a stencilled $ tag */
+  const sackMats = new Map<THREE.Material, THREE.Material>();
+  const sackFace = (base: THREE.Material) => {
+    if (typeof document === 'undefined') return base;
+    let m = sackMats.get(base);
+    if (m) return m;
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#' + (base as THREE.MeshStandardMaterial).color.getHexString();
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = '#7a2a22';
+    ctx.fillRect(0, 18, 128, 14);
+    ctx.fillStyle = '#2a2a2a';
+    ctx.font = 'bold 76px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('$', 64, 108);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    m = new THREE.MeshStandardMaterial({ map, roughness: 0.95 });
+    sackMats.set(base, m);
+    return m;
+  };
+  /** A cash sack: a soft block with a printed $ band, a gathered neck and a tie */
   const sack = (mat: THREE.Material, x: number, y: number, z: number, s = 1) => {
-    const b = new THREE.Mesh(sackGeo, mat);
-    b.scale.set(0.5 * s, 0.34 * s, 0.4 * s);
-    b.position.set(x, y + 0.17 * s, z);
-    b.receiveShadow = true;
-    group.add(b);
-    box(mat, 0.2 * s, 0.06 * s, 0.12 * s, x, y + 0.36 * s, z);
-    box(std(0x7a2a22, 0.8), 0.51 * s, 0.06 * s, 0.41 * s, x, y + 0.2 * s, z);
+    box(sackFace(mat), 0.44 * s, 0.34 * s, 0.34 * s, x, y + 0.17 * s, z);
+    box(mat, 0.3 * s, 0.08 * s, 0.24 * s, x, y + 0.37 * s, z);
+    box(mat, 0.1 * s, 0.1 * s, 0.1 * s, x, y + 0.45 * s, z);
+    box(std(0x7a2a22, 0.8), 0.13 * s, 0.03, 0.13 * s, x, y + 0.42 * s, z);
   };
   /** A brick of banded notes */
   const brick = (x: number, y: number, z: number, along = true) => {
@@ -212,6 +231,13 @@ export function dressArmoredDepot(group: THREE.Group): void {
     box(black, 0.04, 2.3, 0.02, cx, 1.55, cz - 3.26);
     for (const s of [-1, 1]) for (const y of [0.9, 2.2]) box(darkSteel, 0.12, 0.2, 0.05, cx + s * 1.2, y, cz - 3.27);
     box(darkSteel, 1.8, 0.1, 0.35, cx, 0.45, cz - 3.4);
+    for (const s of [-1, 1]) {
+      box(steel, 0.08, 1.9, 0.06, cx + s * 1.1, 1.6, cz - 3.28);
+      box(steel, 0.25, 0.06, 0.06, cx + s * 0.25, 1.6, cz - 3.29);
+    }
+    for (const x of [-0.9, 0.9]) box(darkSteel, 0.1, 0.8, 0.1, cx + x, 0.7, nose + 0.4);
+    box(darkSteel, 2.0, 0.1, 0.1, cx, 1.05, nose + 0.4);
+    box(darkSteel, 2.0, 0.1, 0.1, cx, 0.6, nose + 0.4);
     box(black, 1.8, 0.12, 0.25, cx, 2.96, nose - 0.4);
     for (const s of [-1, 1]) box(amberLamp, 0.3, 0.1, 0.2, cx + s * 0.6, 3.04, nose - 0.4);
     box(steel, 0.03, 1.1, 0.03, cx + 1, 3.45, cz - 2.5);
@@ -452,10 +478,6 @@ export function dressArmoredDepot(group: THREE.Group): void {
   lid.rotation.x = 0.25;
   box(black, 2.3, 0.02, 2.3, HX, 8.66, HZ);
   cyl(darkSteel, 0.07, 2.4, HX, 9.62, HZ - 1.4, 'x', 10);
-  for (const dx of [-1, 1]) {
-    const strut = box(darkSteel, 0.05, 1.3, 0.05, HX + dx, 10.1, HZ - 1.0);
-    strut.rotation.x = 0.7;
-  }
   // roof plant around the hatch: a duct run and a vent stack
   box(std(0xb8bcbc, 0.5, 0.4), 6, 0.5, 0.6, 7, 9.25, -10.5);
   cyl(std(0xb8bcbc, 0.5, 0.4), 0.3, 1.4, 9.5, 9.7, -5.5, 'y', 12);
@@ -477,6 +499,13 @@ export function dressArmoredDepot(group: THREE.Group): void {
   box(steel, 0.05, 2, 0.05, MX, 17, MZ);
   box(beacon, 0.25, 0.25, 0.25, MX, 18.1, MZ);
   box(darkSteel, 1.2, 0.6, 0.12, MX, 15.2, MZ - 0.35);
+  for (const [w, d, x, z] of [[36, 0.5, 0, 11.85], [0.5, 24, 17.85, 0], [0.5, 24, -17.85, 0], [30, 0.5, 3, -11.85], [3.4, 0.5, -16.3, -11.85]] as const) box(concrete, w, 0.08, d, x, 9.74, z);
+  for (const [x, z] of [[4, 6], [-3, 8], [10, 2]] as const) {
+    box(std(0xb8bcbc, 0.5, 0.4), 1.2, 0.7, 1.2, x, 9.35, z);
+    box(darkSteel, 1.3, 0.08, 1.3, x, 9.74, z);
+  }
+  for (let i = 0; i < 4; i++) box(std(0x5a5f62, 0.6), 0.25, 0.25, 0.25, -6 + i * 3, 9.12, -9);
+  box(std(0x5a5f62, 0.6), 9.5, 0.1, 0.1, -1.5, 9.25, -9);
   // the plant units: fan tops and grilles
   for (const [x, z] of [[0, -2], [-8, 6]] as const) {
     cyl(black, 0.7, 0.08, x, 10.45, z, 'y', 20);
@@ -573,6 +602,11 @@ export function dressArmoredDepot(group: THREE.Group): void {
   cage(8.5, 5, 1.2, 3);
   cage(-4.5, 7.5, 3, 1.2);
   placard('CAGE A', 'SEALED BAGS ONLY', 1.8, 9.14, 2.6, 5, Math.PI / 2);
+  for (const [x, z] of [[0.5, -7.8], [6, -7.8]] as const) {
+    box(std(0x9a7a52, 0.9), 1.3, 0.14, 1.1, x, 0.07, z);
+    for (let i = 0; i < 4; i++) sack(canvasBag, x - 0.3 + (i % 2) * 0.6, 1.1, z - 0.22 + Math.floor(i / 2) * 0.44, 0.85);
+  }
+  box(std(0x9a7a52, 0.9), 1.3, 0.14, 1.3, 10.6, 0.07, 8.6);
   // a pallet of strongboxes, the bench's bag scale
   box(std(0x9a7a52, 0.9), 1.6, 0.14, 1.2, 5, 1.17, 8.5);
   for (let i = 0; i < 4; i++) box(darkSteel, 0.6, 0.4, 0.45, 4.6 + (i % 2) * 0.75, 1.44, 8.25 + Math.floor(i / 2) * 0.55);
@@ -611,6 +645,8 @@ export function dressArmoredDepot(group: THREE.Group): void {
   box(steel, 0.05, 0.6, 1.2, -10.0, 1.4, -7);
   cyl(white, 0.3, 0.05, -12.5, 3.2, -11.58, 'z', 20);
   box(black, 0.03, 0.22, 0.02, -12.5, 3.28, -11.55);
+  const hand = box(black, 0.025, 0.16, 0.02, -12.44, 3.17, -11.55);
+  hand.rotation.z = -2.1;
   placard('COUNT RULES', 'TWO STAFF  ·  NO BAGS  ·  NO PHONES', 2.8, -17.58, 2.4, -7, Math.PI / 2, '#20282a');
   box(std(0x5a6a7a, 0.5, 0.3), 0.6, 0.5, 0.6, -15.5, 1.15, -5.45);
   frame(darkSteel, true, -12.2, -9.8, -2, 0, 0.4);
@@ -736,7 +772,7 @@ export function dressArmoredDepot(group: THREE.Group): void {
   for (const [x, y, z, yaw] of [[17.3, 3.4, -11.3, -0.75], [11.6, 3.2, -11.3, -0.25], [-17.3, 3.2, -1.6, 0.5],
     [-12.8, 3.4, 1.6, 1], [-17.3, 3.2, 11.3, 0.75], [2.6, 3.6, 12.4, 0], [-3.9, 2.6, 37.3, 1], [-18.4, 3.4, -2.6, -0.5],
     [18.4, 3.9, -4.2, 0.5]] as const) {
-    box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
+    box(steel, 0.1, 1.1, 0.1, x, y + 0.6, z);
     const back = new THREE.Group();
     back.position.set(x, y + 0.5, z);
     back.rotation.y = yaw * Math.PI;
