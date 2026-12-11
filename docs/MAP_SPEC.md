@@ -9,9 +9,11 @@ Proposed for [issue #40](https://github.com/Dudeltron14/harbor-heat-86/issues/40
 - Make spatial verification fail on unresolved references, blocked entries or unreachable approaches. Describe each approach by travel mode, connected surfaces and elevations. Give validation and GPS an explicit unreachable result and preserve the current AI fallback. Make the location check fail on hard-coded world locations in simulation, modes and the harness while permitting physics vectors, local offsets and synthetic fixtures.
 - Before the new-map cutover, verify that saves still resolve owned fronts by stable ID and that active raids resolve to their Site on the new map. Supply an explicit migration wherever a saved ID or coordinate needs to change.
 
-## Harbor City (the default map)
+## Harbor City (the game's map)
 
-Run `npm run dev` and open the base URL. Harbor City, which started as the North Exchange preview, is the default map (#176). It uses the `north-exchange` career save, so preview progress carries over. Old-town careers aren't migrated. `?room=` and `?ws=` work as before. `?bay=<1-8>` picks your starter bay. The old town is still at `/?district=legacy` (solo, on its old save) until it's removed. `?district=north-exchange` still works as an alias for the default.
+Run `npm run dev` and open the base URL. Harbor City, which started as the North Exchange preview, is the game's one map (#176). `createNorthExchange()` builds it on top of the original town in `cityConfig.ts`, which is now only its foundation layer: nothing loads that layer on its own. The game, the headless harness, the scenarios and `verify:spatial` all use `HARBOR_CITY` (`src/game/data/harborCity.ts`).
+
+A new career starts at home, in the sedan at starter bay 1 in the Outskirts. `?bay=<1-8>` picks another bay, and `?room=` and `?ws=` work as before. Careers use the `north-exchange` save, so preview progress carries over. Old-town careers aren't loaded.
 
 Start at the Exchange Garage apron. Take the ramp to the garage deck, cross the connector to Harbor Lookout and descend to Exchange Cross Street. The stunt ramp drops into a lower recovery lane. Sunrise Diner, Flip Side Records and Rewind Video each have street and stockroom doors. Press `M` to expand the corner GPS.
 

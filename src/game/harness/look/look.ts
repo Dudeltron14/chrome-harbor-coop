@@ -20,7 +20,6 @@ import { parseWords } from '../commands';
  *
  * Options: --size 1280x720  --do "<harness cmd>" (repeatable, runs before ui/scene captures)
  *          --view <target>:<angle> (scene, repeatable)  --hour <0-24> (pin lighting clock)  --hide-hud  --out <dir>  --headed
- *          --district legacy (load the old town; Harbor City is the default map, #176)
  *          --browser chromium|msedge|chrome
  *          --gpu (render on the machine's GPU instead of SwiftShader: SwiftShader leaks far geometry through near walls, #118)
  *          --query <k=v> (repeatable: extra game URL query, e.g. sessions=3 for a returning player's HUD)
@@ -53,7 +52,6 @@ interface Args {
   doCmds: string[];
   views: string[];
   hideHud: boolean;
-  district?: string;
   headed: boolean;
   /** Render through the machine's GPU (ANGLE Metal on macOS, the platform default elsewhere) instead of SwiftShader */
   gpu: boolean;
@@ -73,7 +71,7 @@ function parseArgs(argv: string[]): Args {
     else if (w === '--view') a.views.push(argv[++i]);
     else if (w === '--hide-hud') a.hideHud = true;
     else if (w === '--hour') a.hour = Number(argv[++i]);
-    else if (w === '--district') a.district = argv[++i];
+    else if (w === '--district') i++; // Harbor City is the only map (#176); old scripts may still pass this
     else if (w === '--query') a.query.push(argv[++i]);
     else if (w === '--headed') a.headed = true;
     else if (w === '--gpu') a.gpu = true;
@@ -126,7 +124,7 @@ function collectErrors(page: Page): string[] {
 }
 
 async function openGame(page: Page, base: string, args: Args): Promise<unknown[]> {
-  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}${args.hour !== undefined ? `&hour=${args.hour}` : ''}${args.district ? `&district=${encodeURIComponent(args.district)}` : ''}${args.query.map((q) => `&${q}`).join('')}`);
+  await page.goto(`${base}/?paused=1&room=look-${Date.now()}${args.hideHud ? '&hideHud=1' : ''}${args.hour !== undefined ? `&hour=${args.hour}` : ''}${args.query.map((q) => `&${q}`).join('')}`);
   await page.waitForFunction(() => Boolean(window.__HARBOR_HEAT_DEBUG__), null, { timeout: 60_000 });
   const results: unknown[] = [];
   for (const line of args.doCmds) {

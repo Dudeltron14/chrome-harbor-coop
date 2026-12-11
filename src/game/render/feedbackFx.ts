@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { playGameSfx } from '../audio/sfxPlayer';
 import type { AgentState, ItemEntity, VehicleState } from '../data/types';
-import { CITY_CONFIG } from '../data/cityConfig';
+import { HARBOR_CITY } from '../data/harborCity';
 import { VEHICLE_ARCHETYPES } from '../data/vehicleConfig';
 import type { SimSnapshot } from '../sim/simulation';
 import type { ItemRig, VehicleRig } from './entityMeshes';
@@ -1390,7 +1390,7 @@ export class FeedbackFx {
 function dropZoneNear(p: THREE.Vector3): Drop['zone'] {
   let zone: Drop['zone'] = null;
   let best = Infinity;
-  for (const n of CITY_CONFIG.freightNodes) {
+  for (const n of HARBOR_CITY.freightNodes) {
     const d = Math.hypot(n.x - p.x, n.z - p.z);
     if (d < n.radius + 4 && d < best) {
       best = d;

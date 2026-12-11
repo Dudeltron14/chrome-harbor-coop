@@ -1,4 +1,3 @@
-import { createNorthExchange } from './data/northExchange';
 import * as THREE from 'three';
 import type { DebugAngleId, DebugTargetId, PlayerInput } from './data/types';
 import { CameraRig } from './render/cameraRig';
@@ -84,17 +83,16 @@ export interface FrameStat {
 
 export function mountHarborHeatGame(container: HTMLElement): () => void {
   const params = new URLSearchParams(window.location.search);
-  // Harbor City (the North Exchange map) is the default (#176). The old town stays under ?district=legacy, solo
-  // and on its old save, for comparison until it's removed.
-  const legacy = params.get('district') === 'legacy';
-  const careerProfile = legacy ? undefined : 'north-exchange';
-  const roomId = legacy ? 'harbor-heat-legacy' : params.get('room') || 'harbor-heat-01';
-  const wsUrl = legacy ? undefined : params.get('ws') || undefined;
+  // Harbor City is the game's one map (#176). Careers live on the 'north-exchange' save it used as a preview, so
+  // preview progress carries over; careers from the old town aren't loaded.
+  const careerProfile = 'north-exchange';
+  const roomId = params.get('room') || 'harbor-heat-01';
+  const wsUrl = params.get('ws') || undefined;
   const showDebug = params.get('debug') === '1';
 
   // 1. Initialize Simulation
-  const preferredBay = !legacy && params.has('bay') ? Number(params.get('bay')) : undefined;
-  const sim = new GameSimulation(roomId, wsUrl, legacy ? undefined : createNorthExchange(), careerProfile, preferredBay);
+  const preferredBay = params.has('bay') ? Number(params.get('bay')) : undefined;
+  const sim = new GameSimulation(roomId, wsUrl, undefined, careerProfile, preferredBay);
 
   // 2. Three.js WebGL Renderer with warm golden-hour harbor atmosphere
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

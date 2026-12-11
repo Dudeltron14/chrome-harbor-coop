@@ -172,7 +172,7 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
 
   return addArtGallery(addJewelryExchange(addHarborBank(addCashOutSites(addStarterGarages(addMarshTrack(addExchangeTerrain(addOldTown(addTidelineBoardwalk(addAlderPoint({
     ...city,
-    name: 'HARBOR CITY - NORTH EXCHANGE',
+    name: 'HARBOR CITY',
     groundDressingHalfX: city.groundDressingHalfX ?? city.worldHalfX,
     groundDressingHalfZ: city.groundDressingHalfZ ?? city.worldHalfZ,
     northSkyline: [
@@ -186,7 +186,6 @@ export function createNorthExchange(city: CityConfig = CITY_CONFIG): CityConfig 
       { x: 193, z: -453, width: 33, depth: 24, height: 23, color: 0xa2927b, capHeight: 5 },
       { x: 246, z: -428, width: 52, depth: 24, height: 12, color: 0x8f9894, windowless: true },
     ],
-    initialDrivePlacementId: 'exchange_playtest_start',
     districts: [...city.districts, { id: 'dist_north_exchange', name: DISTRICT, zone: 'city', minX: -10, maxX: 178, minZ: SOUTH - 2 * PITCH - STREET / 2, maxZ: SOUTH + STREET / 2, color: '#e1b580' }],
     roads,
     roadGraph,
