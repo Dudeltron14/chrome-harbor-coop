@@ -767,7 +767,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'armored-car depot (#104): front, side, dock and roof entries all reach the vault; a heavy bag goes out the dock to the yard',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const site = city.sites.find(({ id }) => id === 'bldg_armored_depot')!;
