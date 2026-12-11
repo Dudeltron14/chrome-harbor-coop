@@ -185,7 +185,7 @@ export function dressCasino(group: THREE.Group): void {
     bush.position.set(x, 1.15, 11.8);
     group.add(bush);
   }
-  placard('HOTEL ENTRANCE', 'KEYCARD AFTER 2 AM', 1.7, 11.85, 2.45, 11.1);
+  placard('HOTEL ENTRANCE', 'KEYCARD AFTER 2AM', 2.0, 11.65, 2.45, 11.1);
   box(brass, 3.9, 0.12, 0.9, 14.6, 3.25, 11.45);
   box(pinkNeon, 3.9, 0.06, 0.06, 14.6, 3.18, 11.9);
   light(0xffe0b0, 3, 7, 14.6, 2.9, 12);
@@ -198,13 +198,16 @@ export function dressCasino(group: THREE.Group): void {
   light(0xffe0b0, 3, 7, -14.5, 3.2, -12);
   const mesh = new THREE.MeshStandardMaterial({ color: eraGrade(0x9aa3a6), roughness: 0.6, metalness: 0.4, transparent: true, opacity: 0.5, depthWrite: false });
   box(mesh, 19, 2.0, 0.03, -12.5, 1.1, -25);
-  // the yard's side runs are block walls up to the building, so the enclosure reads from the street
-  const block = std(0xa89f92, 0.9);
-  for (const [x, z0] of [[-22, -25], [3, -25]] as const) {
-    box(block, 0.24, 2.4, -11.2 - z0, x, 1.2, (z0 - 11.2) / 2);
-    box(stone, 0.36, 0.12, -11.2 - z0, x, 2.46, (z0 - 11.2) / 2);
-    for (let z = z0; z < -11.5; z += 3) box(block, 0.4, 2.5, 0.4, x, 1.25, z);
+  // one chain-link fence all round: the side runs back to the building, and east of the gate on to the corner
+  for (const x of [-22, 3, 17]) {
+    box(mesh, 0.03, 2.0, 13.6, x, 1.1, -18.1);
+    for (const y of [0.12, 2.15]) box(steel, 0.08, 0.08, 13.7, x, y, -18.1);
+    for (let z = -25; z <= -11.3; z += 2.28) box(steel, 0.1, 2.25, 0.1, x, 1.12, z);
+    box(steel, 0.14, 2.3, 0.14, x, 1.15, -11.35);
   }
+  box(mesh, 14, 2.0, 0.03, 10, 1.1, -25);
+  for (const y of [0.12, 2.15]) box(steel, 14.1, 0.08, 0.08, 10, y, -25);
+  for (let x = 3; x <= 17; x += 2.33) box(steel, 0.1, 2.25, 0.1, x, 1.12, -25);
   for (let x = -22; x <= -3; x += 2.375) box(steel, 0.08, 2.2, 0.08, x, 1.1, -25);
   // top and bottom rails tie the chain-link run together, so it reads as one continuous line from the street
   for (const y of [0.12, 2.15]) box(steel, 19.1, 0.08, 0.08, -12.5, y, -25);
@@ -296,9 +299,12 @@ export function dressCasino(group: THREE.Group): void {
   lidPart(lidSteel, 2.6, 2.6, 0.08, 0, 1.35, 0);
   for (const x of [-1.27, 1.27]) lidPart(hazard[0], 0.14, 2.7, 0.2, x, 1.35, 0);
   for (const y of [0.07, 2.63]) lidPart(hazard[0], 2.68, 0.14, 0.2, 0, y, 0);
-  for (const x of [-0.45, 0.45]) lidPart(steel, 0.1, 2.4, 0.12, x, 1.35, -0.09);
+  for (const face of [-1, 1]) {
+    for (const x of [-0.45, 0.45]) lidPart(steel, 0.1, 2.4, 0.08, x, 1.35, face * 0.07);
+    lidPart(steel, 2.4, 0.1, 0.08, 0, 1.35, face * 0.07);
+  }
   for (const x of [-0.9, 0, 0.9]) {
-    const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.55, 12), black);
+    const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.55, 12), brass);
     knuckle.rotation.z = Math.PI / 2;
     knuckle.position.set(x, 0, 0);
     lid.add(knuckle);
@@ -453,39 +459,39 @@ export function dressCasino(group: THREE.Group): void {
   // and bolts on show; a heavy square frame round the opening
   const hinge = new THREE.Group();
   hinge.position.set(-13.15, 1.6, 0.6);
-  hinge.rotation.y = 1.4;
+  hinge.rotation.y = 1.45;
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.45, 32), steel);
   disc.rotation.x = Math.PI / 2;
-  disc.position.set(1.3, 0, 0.25);
+  disc.position.set(1.45, 0, 0.25);
   const wheelV = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 20), brass);
-  wheelV.position.set(1.3, 0, 0.5);
+  wheelV.position.set(1.45, 0, 0.5);
   hinge.add(disc, wheelV);
   for (let i = 0; i < 4; i++) {
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.06), brass);
-    spoke.position.set(1.3, 0, 0.5);
+    spoke.position.set(1.45, 0, 0.5);
     spoke.rotation.z = (i * Math.PI) / 4;
     hinge.add(spoke);
   }
   for (let i = 0; i < 8; i++) {
     const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 8), brass);
     const a = (i * Math.PI) / 4;
-    bolt.position.set(1.3 + Math.cos(a) * 1.3, Math.sin(a) * 1.3, 0.25);
+    bolt.position.set(1.45 + Math.cos(a) * 1.3, Math.sin(a) * 1.3, 0.25);
     bolt.rotation.z = a + Math.PI / 2;
     hinge.add(bolt);
   }
   // the door's back (the side seen when it stands open): a centre boss and the bars that throw the bolts
   const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.12, 16), brass);
   boss.rotation.x = Math.PI / 2;
-  boss.position.set(1.3, 0, -0.02);
+  boss.position.set(1.45, 0, -0.02);
   hinge.add(boss);
   for (let i = 0; i < 4; i++) {
     const throwBar = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.1, 0.08), steel);
-    throwBar.position.set(1.3, 0, -0.03);
+    throwBar.position.set(1.45, 0, -0.03);
     throwBar.rotation.z = (i * Math.PI) / 4;
     hinge.add(throwBar);
   }
   const backRing = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.05, 6, 28), brass);
-  backRing.position.set(1.3, 0, -0.01);
+  backRing.position.set(1.45, 0, -0.01);
   hinge.add(backRing);
   group.add(hinge);
   // the hinge: a thick barrel outside the frame's corner, two heavy knuckle plates bolted to the jamb and two
@@ -495,8 +501,8 @@ export function dressCasino(group: THREE.Group): void {
   group.add(barrel);
   for (const dy of [-0.85, 0.85]) {
     box(steel, 0.42, 0.34, 0.12, -13.3, 1.6 + dy, 0.62);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.26, 0.14), steel);
-    arm.position.set(0.2, dy, 0.1);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.26, 0.14), steel);
+    arm.position.set(0.28, dy, 0.1);
     hinge.add(arm);
   }
   for (const x of [-15.65, -13.35]) box(steel, 0.3, 3.2, 0.6, x, 1.6, 1);
@@ -533,6 +539,9 @@ export function dressCasino(group: THREE.Group): void {
     box(goldNeon, 0.6, 0.25, 0.6, x, 6.05, -10.05);
   }
   light(0xffd9a0, 6, 9, 7, 7.4, -9.3);
+  for (const x of [0, 4, 8, 12, 15.5]) box(opal, 0.9, 0.03, 0.3, x, 4.235, -9.1);
+  for (const z of [-4, 0, 4, 8]) box(opal, 0.3, 0.03, 0.9, -4.25, 4.235, z);
+  for (const [x, z] of [[3, -9], [11, -9], [-4.3, -2], [-4.3, 5]] as const) light(0xffe0b8, 4, 6, x, 3.9, z);
 
   /* ---------------- upstairs: the security hub and the hotel suite ---------------- */
   const feeds = ['FLOOR', 'CAGE DOOR', 'COUNT', 'VAULT DOOR', 'VAULT', 'SIDE DOOR'];
@@ -592,7 +601,7 @@ export function dressCasino(group: THREE.Group): void {
   /* ---------------- cameras ---------------- */
   const camWhite = std(0xece8df, 0.45);
   for (const [x, y, z, yaw] of [[16.4, 3.6, -10.4, -0.75], [-5.6, 3.2, -10.4, -0.25], [-16.4, 3.2, -10.4, 0.25],
-    [-12.6, 3.4, 0.5, -0.5], [-16.4, 3.2, 10.4, 0.75], [12.3, 3.6, 11.35, 0.25], [17.3, 4.0, -6.8, 0.25], [-11.6, 3.4, -11.3, -0.75]] as const) {
+    [-12.6, 3.4, 0.5, -0.5], [-16.4, 3.2, 10.4, 0.75], [12.3, 3.6, 11.35, 0.25], [17.3, 4.1, -4.7, 0.25], [-11.6, 3.4, -11.3, -0.75]] as const) {
     const big = x > 17 ? 1.5 : 1;
     if (big > 1) {
       box(black, 0.12, 0.8, 0.6, 17.06, y + 0.15, z);
@@ -624,6 +633,11 @@ export function dressCasino(group: THREE.Group): void {
     const tally = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), led);
     tally.position.set(0.16, 0.12, 0.36);
     cam.add(barrelLens, glass, tally);
+    if (big > 1) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), led);
+      ring.position.z = 0.54;
+      cam.add(ring);
+    }
     group.add(cam);
   }
   void white;
