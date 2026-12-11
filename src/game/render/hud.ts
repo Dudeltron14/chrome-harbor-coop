@@ -340,7 +340,7 @@ export class GameHUD {
         <div><b>W / S / A / D</b></div><div>Drive / Steer · On foot: Walk + Strafe, Mouse to look (click the game once to capture the mouse, on foot and driving; Esc to release)</div>
         <div><b>ALT (hold)</b></div><div>Driving: look around with the mouse; let go and the camera swings back behind the car</div>
         <div><b>F11</b></div><div>Full screen: keeps browser shortcuts (Ctrl+W, Alt, Tab) out of the game. Hold Esc to leave</div>
-        <div><b>SPACE / SHIFT</b></div><div>Handbrake Drift / Turbo Boost · On foot: Jump / Sprint</div>
+        <div><b>SPACE / SHIFT</b></div><div>Handbrake Drift (Shift does nothing in a car) · On foot: Jump / Sprint</div>
         <div><b>Left / Right Mouse</b></div><div>On foot: Fire 9mm Sidearm (draws it from another slot) / Hold to Aim over the shoulder</div>
         <div><b>F</b></div><div>Exit / Enter Vehicle (Coupe, Sedan, Armored Van, Box Truck)</div>
         <div><b>E</b></div><div>Interact: Rear Trunk, Pick Up, Heist, Chop Shop, Recycling, Racks, Hideout Cash Drop, Fence</div>
@@ -744,7 +744,6 @@ export class GameHUD {
           ${v.hasRamBumper ? '<span class="sr-tag-gold">RAM</span>' : ''}
           ${v.disabled ? '<span class="sr-tag-red">DISABLED</span>' : ''}
         </div>
-        <div class="sr-bar-row"><span>BOOST</span><div class="sr-bar"><div class="sr-bar-fill sr-fill-gold" style="width:${Math.round(v.boost)}%"></div></div></div>
         <div class="sr-bar-row"><span>ARMOR</span><div class="sr-bar"><div class="sr-bar-fill sr-fill-green" style="width:${hpPct}%"></div></div></div>
       `);
     } else {

@@ -29,7 +29,6 @@ export interface VehicleRig {
   bodyGroup: THREE.Group;
   frontWheelPivots: THREE.Group[];
   wheelMeshes: THREE.Mesh[];
-  boostFlames: THREE.Mesh[];
   smokeMesh: THREE.Mesh;
   trunkPivot: THREE.Group;
   /** Van / box-truck barn doors (hinged at the rear corners); `userData.openYaw` is their fully open swing. */
@@ -350,29 +349,6 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     }
   }
 
-  // Boost flame: a soft additive torch out of the tailpipe (hot white core inside an orange plume), so it reads
-  // as fire, not as solid yellow spikes. Built pointing down -Z from the pipe tip; syncVehicleRig flickers it.
-  const boostFlames: THREE.Mesh[] = [];
-  const flameTipZ = -l * 0.5 - 0.2;
-  for (const layer of [
-    { r: 0.17, len: 1.05, color: 0xff6a1f, opacity: 0.55 },
-    { r: 0.085, len: 0.62, color: 0xfff1c4, opacity: 0.9 },
-  ]) {
-    const geo = new THREE.ConeGeometry(layer.r, layer.len, 8, 1, true);
-    geo.translate(0, layer.len * 0.5, 0); // wide base at the pipe, tip trailing behind
-    geo.rotateX(Math.PI / 2);
-    geo.rotateZ(Math.PI); // keep the seam underneath
-    const flame = new THREE.Mesh(
-      geo,
-      new THREE.MeshBasicMaterial({ color: layer.color, transparent: true, opacity: layer.opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })
-    );
-    flame.position.set(-w * 0.3, wheelR - 0.1, flameTipZ);
-    flame.rotation.y = Math.PI;
-    flame.visible = false;
-    flame.renderOrder = 6;
-    bodyGroup.add(flame);
-    boostFlames.push(flame);
-  }
   const smokeMesh = new THREE.Mesh(
     new THREE.DodecahedronGeometry(0.48, 0),
     new THREE.MeshBasicMaterial({ color: 0x4b5563, transparent: true, opacity: 0.65 })
@@ -440,7 +416,6 @@ export function createVehicleRig(v: Pick<VehicleState, 'archetype' | 'color' | '
     bodyGroup,
     frontWheelPivots,
     wheelMeshes,
-    boostFlames,
     smokeMesh,
     trunkPivot,
     rearDoors,
@@ -644,6 +619,8 @@ export function syncVehicleRig(rig: VehicleRig, v: VehicleState, elapsed: number
   rig.root.rotation.y = v.yaw;
   rig.bodyGroup.rotation.x = v.pitch;
   rig.bodyGroup.rotation.z = v.roll;
+  // landing thump (#135): the body sinks on its springs, wheels stay on the road
+  rig.bodyGroup.position.y = -v.suspension;
   rig.ramBumperMesh.visible = v.hasRamBumper;
 
   // Smooth hinged trunk animation
@@ -656,14 +633,6 @@ export function syncVehicleRig(rig: VehicleRig, v: VehicleState, elapsed: number
 
   for (const p of rig.frontWheelPivots) p.rotation.y = -v.steerAngle * 0.45;
   for (const w of rig.wheelMeshes) w.rotation.x = v.wheelSpin;
-  for (let i = 0; i < rig.boostFlames.length; i++) {
-    const f = rig.boostFlames[i];
-    f.visible = v.boosting;
-    if (v.boosting) {
-      const flick = 0.75 + Math.sin(elapsed * 47 + i * 1.7) * 0.18 + Math.sin(elapsed * 83 + i) * 0.1;
-      f.scale.set(0.9 + flick * 0.15, 0.9 + flick * 0.15, flick);
-    }
-  }
   rig.smokeMesh.visible = v.health < v.maxHealth * 0.45 || v.disabled;
   if (rig.smokeMesh.visible) {
     rig.smokeMesh.position.y = 1.2 + ((elapsed * 1.4) % 0.8);

@@ -14,7 +14,6 @@ export interface BotDriveCommand {
   throttle: number;
   steer: number;
   handbrake: boolean;
-  boost: boolean;
   shiftUp: boolean;
   shiftDown: boolean;
   recover: boolean;
@@ -24,7 +23,6 @@ const IDLE_CMD: BotDriveCommand = {
   throttle: 0,
   steer: 0,
   handbrake: true,
-  boost: false,
   shiftUp: false,
   shiftDown: false,
   recover: false,
@@ -47,7 +45,6 @@ function steerToward(vehicle: VehicleState, target: Vec3, desiredSpeed: number, 
     throttle,
     steer,
     handbrake: sharpTurn && vehicle.speed > 10,
-    boost: aggressive && Math.abs(diff) < 0.25 && dist > 14 && vehicle.boost > 35,
     shiftUp: false,
     shiftDown: false,
     recover: false,
@@ -138,7 +135,6 @@ export function createEmptyPlayerInput(): PlayerInput {
     lookDeltaX: 0,
     lookDeltaY: 0,
     handbrake: false,
-    boost: false,
     sprint: false,
     shiftUp: false,
     shiftDown: false,

@@ -21,6 +21,7 @@ import { parseWords } from '../commands';
  * Options: --size 1280x720  --do "<harness cmd>" (repeatable, runs before ui/scene captures)
  *          --view <target>:<angle> (scene, repeatable)  --hour <0-24> (pin lighting clock)  --hide-hud  --out <dir>  --headed
  *          --browser chromium|msedge|chrome
+ *          --gpu (render on the machine's GPU instead of SwiftShader: SwiftShader leaks far geometry through near walls, #118)
  *          --query <k=v> (repeatable: extra game URL query, e.g. sessions=3 for a returning player's HUD)
  */
 
@@ -52,6 +53,8 @@ interface Args {
   views: string[];
   hideHud: boolean;
   headed: boolean;
+  /** Render through the machine's GPU (ANGLE Metal on macOS, the platform default elsewhere) instead of SwiftShader */
+  gpu: boolean;
   browser?: string;
   hour?: number;
   /** Extra URL query for the game page, e.g. sessions=3 (repeatable) */
@@ -61,15 +64,17 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { mode: argv[0] ?? 'help', targets: [], doCmds: [], views: [], hideHud: false, query: [], headed: false, size: { width: 1280, height: 720 }, out: resolve(ROOT, 'agent-captures') };
+  const a: Args = { mode: argv[0] ?? 'help', targets: [], doCmds: [], views: [], hideHud: false, headed: false, gpu: false, query: [], size: { width: 1280, height: 720 }, out: resolve(ROOT, 'agent-captures') };
   for (let i = 1; i < argv.length; i++) {
     const w = argv[i];
     if (w === '--do') a.doCmds.push(argv[++i]);
     else if (w === '--view') a.views.push(argv[++i]);
     else if (w === '--hide-hud') a.hideHud = true;
     else if (w === '--hour') a.hour = Number(argv[++i]);
+    else if (w === '--district') i++; // Harbor City is the only map (#176); old scripts may still pass this
     else if (w === '--query') a.query.push(argv[++i]);
     else if (w === '--headed') a.headed = true;
+    else if (w === '--gpu') a.gpu = true;
     else if (w === '--browser') a.browser = argv[++i];
     else if (w === '--out') a.out = resolve(argv[++i]);
     else if (w === '--size') {
@@ -84,7 +89,12 @@ const slug = (s: string) => s.replace(/[^a-z0-9._+-]+/gi, '_').replace(/^_+|_+$/
 
 async function launch(args: Args): Promise<Browser> {
   // Swiftshader keeps WebGL working on machines/CI runners without a GPU
-  const opts = { headless: !args.headed, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] };
+  // SwiftShader needs no GPU, but at the horizon it lets far geometry through near walls as stray dots (#118), so
+  // judge interiors with --gpu on a machine that has one.
+  const gl = args.gpu
+    ? [`--use-angle=${process.platform === 'darwin' ? 'metal' : 'default'}`, '--enable-gpu']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const opts = { headless: !args.headed, args: [...gl, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] };
   const order = args.browser ? [args.browser] : ['chromium', 'msedge', 'chrome'];
   const errors: string[] = [];
   for (const b of order) {

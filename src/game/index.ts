@@ -1,4 +1,3 @@
-import { createNorthExchange } from './data/northExchange';
 import * as THREE from 'three';
 import type { DebugAngleId, DebugTargetId, PlayerInput } from './data/types';
 import { CameraRig } from './render/cameraRig';
@@ -22,6 +21,7 @@ import { GunFx } from './render/gunFx';
 import { LOOK_SENS_X, LOOK_SENS_Y, PITCH_LIMIT } from './sim/agentPhysics';
 import { bindAudioUnlock } from './audio/sfxPlayer';
 import { buildCityScene } from './render/sceneBuilder';
+import { createInteriorLightPool } from './render/interiorLightPool';
 import { createPostFx, createSkyDome, createTimeOfDayLighting } from './render/atmosphere';
 import { gameHours } from './modes/economy';
 import { createEmptyPlayerInput } from './sim/botAI';
@@ -83,13 +83,16 @@ export interface FrameStat {
 
 export function mountHarborHeatGame(container: HTMLElement): () => void {
   const params = new URLSearchParams(window.location.search);
-  const preview = params.get('district') === 'north-exchange';
-  const roomId = preview ? 'harbor-heat-north-exchange' : params.get('room') || 'harbor-heat-01';
-  const wsUrl = preview ? undefined : params.get('ws') || undefined;
+  // Harbor City is the game's one map (#176). Careers live on the 'north-exchange' save it used as a preview, so
+  // preview progress carries over; careers from the old town aren't loaded.
+  const careerProfile = 'north-exchange';
+  const roomId = params.get('room') || 'harbor-heat-01';
+  const wsUrl = params.get('ws') || undefined;
   const showDebug = params.get('debug') === '1';
 
   // 1. Initialize Simulation
-  const sim = new GameSimulation(roomId, wsUrl, preview ? createNorthExchange() : undefined, preview ? 'north-exchange' : undefined);
+  const preferredBay = params.has('bay') ? Number(params.get('bay')) : undefined;
+  const sim = new GameSimulation(roomId, wsUrl, undefined, careerProfile, preferredBay);
 
   // 2. Three.js WebGL Renderer with warm golden-hour harbor atmosphere
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -128,6 +131,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     const stats = batchStaticMeshes(cityScene.root, [cityScene.secretBeacons, cityScene.rackGroup, cityScene.bridgeHandles]);
     if (params.get('debug') === '1') console.info('[staticBatcher]', stats);
   }
+  // Interior point lights are drawn through a fixed pool of the nearest ones (#130; ?lightpool=0 for A/B checks)
+  const interiorLights = params.get('lightpool') === '0' ? null : createInteriorLightPool(cityScene.root);
   scene.add(cityScene.root);
 
   // 4. Camera Rig & Diegetic HUD
@@ -340,8 +345,8 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
       inp.lookDeltaY = mouseLookY;
       // Driving, the chase camera follows the car; hold Alt to swing it around with the mouse (#138)
       cameraRig.setVehicleFreeLook(Boolean(sim.getLocalVehicle()) && (keys.has('AltLeft') || keys.has('AltRight')), mouseLookX, mouseLookY);
-      inp.boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
-      inp.sprint = inp.boost;
+      // Shift sprints on foot; in a car it does nothing (no nitro, #135)
+      inp.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
       inp.shiftUp = edgePress.has('KeyQ');
       inp.shiftDown = edgePress.has('KeyZ');
       inp.enterExitVehicle = edgePress.has('KeyF');
@@ -532,6 +537,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     hud.updateObjectiveMarker(cameraRig.camera);
     feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
     updateLighting();
+    interiorLights?.update(cameraRig.camera.position);
     postFx.render();
   };
 
@@ -683,6 +689,7 @@ export function mountHarborHeatGame(container: HTMLElement): () => void {
     hud.updateObjectiveMarker(cameraRig.camera);
     feedbackFx.updateOverlay(cameraRig.camera, sim.elapsedSec);
     updateLighting();
+    interiorLights?.update(cameraRig.camera.position);
     postFx.render();
     recordFrameStat(rawDtMs, steps, performance.now() - cpuStart);
   };

@@ -25,11 +25,16 @@ export type DoorSide = 'north' | 'south' | 'east' | 'west';
 
 export interface InteriorDef {
   doorSide: DoorSide;
+  secondaryDoorSide?: DoorSide;
+  additionalDoorSides?: DoorSide[];
+  detailedBank?: boolean;
+  /** A hand-dressed Big Score (ADR-020): its roof is walkable decks and its detail comes from a dressing function */
+  dressing?: 'jewelry_exchange' | 'art_gallery';
   doorWidth: number;
   doorHeight: number;
   wallThickness: number;
   floorColor: number;
-  role: 'hideout' | 'bank_vault' | 'fence' | 'lab' | 'front_shop';
+  role: 'hideout' | 'bank_vault' | 'fence' | 'lab' | 'front_shop' | 'quick_stop' | 'big_score';
   label: string;
 }
 
@@ -47,6 +52,10 @@ export interface BuildingDef {
   accentColor?: number;
   roofDriveable?: boolean;
   hasRoofDetails?: boolean;
+  houseRoof?: { color: number; rise: number; axis: 'x' | 'z'; front: DoorSide };
+  shopfront?: { trim: number; awning: number };
+  paintedShopSign?: boolean;
+  garageBayNumber?: number;
   hasHelipad?: boolean;
   crownHeight?: number;
   crownInset?: number;
@@ -55,6 +64,7 @@ export interface BuildingDef {
 }
 
 export interface DeckSlabDef {
+  vehicleApron?: boolean;
   id: string;
   label: string;
   x: number;
@@ -106,6 +116,7 @@ export interface RampDef {
   /** Launch multiplier tuning the arc vector off the ramp lip */
   launchImpulse: number;
   solidBase: boolean;
+  stairs?: boolean;
   color: number;
   stripeColor: number;
   landingTargetId?: string;
@@ -149,6 +160,7 @@ export interface StreetGantryDef {
 }
 
 export interface DistrictDef {
+  naturalGround?: boolean;
   id: string;
   name: string;
   zone: 'city' | 'outskirts';
@@ -221,11 +233,13 @@ export interface RoadDef {
   width: number;
   depth: number;
   orientation: 'ns' | 'ew';
+  shape?: 'circle';
+  surface?: 'dirt';
 }
 
 export interface PropDef {
   id: string;
-  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad';
+  kind: 'container' | 'crate' | 'bollard' | 'lamp' | 'table' | 'dumpster' | 'rack_pad' | 'planter' | 'partition' | 'counter' | 'tree' | 'parasol' | 'reeds' | 'railing';
   x: number;
   baseY: number;
   z: number;
@@ -260,10 +274,14 @@ export interface RoadGraphNode {
 }
 
 export interface CityConfig {
-  initialDrivePlacementId?: string;
   gpsExits?: Record<string, { roadNodeId: string; via: Vec3[] }>;
   wayfindingSigns?: { label: string; sublabel: string; pos: Vec3; baseY: number; yaw: number; width: number; color: string }[];
+  initialDrivePlacementId?: string;
+  groundDressingHalfX?: number;
+  groundDressingHalfZ?: number;
+  northSkyline?: { x: number; z: number; width: number; depth: number; height: number; color: number; capHeight?: number; windowless?: boolean }[];
   terrain?: import('./terrain').Heightfield;
+  landingStrips?: RoadDef[];
   sites: import('./sites').Site[];
   placements: Record<string, import('./placements').Placement>;
   name: string;
@@ -300,7 +318,6 @@ export interface VehicleArchetypeSpec {
   height: number;
   radius: number;
   maxSpeed: number;
-  boostSpeed: number;
   accelForce: number;
   mass: number;
   maxHealth: number;
@@ -359,8 +376,11 @@ export interface VehicleState {
   wheelSpin: number;
   gear: number;
   rpm: number;
-  boost: number;
-  boosting: boolean;
+  /** Air control: the player's W/S nose tilt while airborne (radians, + = nose down); 0 on the ground (#135) */
+  airTilt: number;
+  /** Landing thump: suspension compression (m, + = body sunk) and its rate; visual only (#135) */
+  suspension: number;
+  suspensionVel: number;
   drifting: boolean;
   grounded: boolean;
   health: number;
@@ -510,7 +530,6 @@ export interface PlayerInput {
   lookDeltaX: number;
   lookDeltaY: number;
   handbrake: boolean;
-  boost: boolean;
   sprint: boolean;
   shiftUp: boolean;
   shiftDown: boolean;

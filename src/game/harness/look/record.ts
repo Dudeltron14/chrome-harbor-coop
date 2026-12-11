@@ -6,7 +6,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
 import type { CommandResponse, HarnessCommand } from '../commands';
 import type { VehicleArchetypeId } from '../../data/types';
-import { CITY_CONFIG } from '../../data/cityConfig';
+import { HARBOR_CITY } from '../../data/harborCity';
 import { resolveCityPlacementVec3 } from '../../data/sites';
 import { streetLayout } from '../../data/streetLayout';
 
@@ -15,6 +15,7 @@ import { streetLayout } from '../../data/streetLayout';
  *
  *   npm run record -- freight           # -> agent-captures/video/freight.webm
  *   npm run record -- freight --headed
+ *   npm run record -- jumps --fps60 --clip --gpu   # the crew sedan off each stunt ramp (jump feel)
  *   npm run record -- freight --stills=agent-captures/stills   # also save PNG frames at the key beats
  *   npm run record -- freight --fps60      # true 60 fps: one rendered frame per 1/60 s of sim time (960x540 low-memory; --full for 1280x720)
  *                                          #   -> agent-captures/review-videos/freight-60fps.webm (needs ffmpeg)
@@ -132,6 +133,20 @@ class Driver {
       await this.frame();
       t += step;
     }
+  }
+
+  /** Fixed free camera [x,y,z,lookX,lookY,lookZ], or null to hand the view back to the chase camera. */
+  async freeCam(pose: number[] | null): Promise<void> {
+    await this.page.evaluate((p) => window.__HARBOR_HEAT_DEBUG__!.setFreePose(p), pose);
+  }
+
+  async hud(visible: boolean): Promise<void> {
+    await this.page.evaluate((v) => window.__HARBOR_HEAT_DEBUG__!.setHudVisible(v), visible);
+  }
+
+  /** Put the player's car at a spot, facing `yaw`, at rest (debug hook). */
+  async placeCar(x: number, y: number, z: number, yaw: number): Promise<void> {
+    await this.page.evaluate(([px, py, pz, pyaw]) => window.__HARBOR_HEAT_DEBUG__!.teleportLocalCar(px, py, pz, pyaw), [x, y, z, yaw]);
   }
 
   async wait(seconds: number): Promise<void> {
@@ -337,7 +352,7 @@ async function streets(d: Driver): Promise<string[]> {
 async function garage(d: Driver): Promise<string[]> {
   const log: string[] = [];
   d.rec(false);
-  const start = resolveCityPlacementVec3(CITY_CONFIG, 'garage_drive_in');
+  const start = resolveCityPlacementVec3(HARBOR_CITY, 'garage_drive_in');
   await d.run({ cmd: 'cheat', teleport: { x: start.x, z: start.z } });
   await d.wait(0.5);
   d.rec(true);
@@ -365,10 +380,10 @@ async function props(d: Driver): Promise<string[]> {
   const log: string[] = [];
   d.rec(false);
   // the first lamp on a long north-south road: drive north to south along its kerb line, over the lamps
-  const lamp = streetLayout(CITY_CONFIG).props.find(
-    (p) => p.asset === 'street_lamp' && CITY_CONFIG.roads.some((r) => r.orientation === 'ns' && Math.abs(Math.abs(p.x - r.x) - (r.width / 2 + 0.7)) < 0.01 && Math.abs(p.z - r.z) < r.depth / 2 - 25)
+  const lamp = streetLayout(HARBOR_CITY).props.find(
+    (p) => p.asset === 'street_lamp' && HARBOR_CITY.roads.some((r) => r.orientation === 'ns' && Math.abs(Math.abs(p.x - r.x) - (r.width / 2 + 0.7)) < 0.01 && Math.abs(p.z - r.z) < r.depth / 2 - 25)
   )!;
-  const road = CITY_CONFIG.roads.find((r) => r.orientation === 'ns' && Math.abs(Math.abs(lamp.x - r.x) - (r.width / 2 + 0.7)) < 0.01)!;
+  const road = HARBOR_CITY.roads.find((r) => r.orientation === 'ns' && Math.abs(Math.abs(lamp.x - r.x) - (r.width / 2 + 0.7)) < 0.01)!;
   await d.run({ cmd: 'cheat', teleport: { x: lamp.x + Math.sign(road.x - lamp.x) * 0.9, z: lamp.z + 16 } });
   await d.wait(0.6);
   d.rec(true);
@@ -381,7 +396,52 @@ async function props(d: Driver): Promise<string[]> {
   return log;
 }
 
-const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets, garage, props };
+/**
+ * The crew sedan off each stunt ramp at full throttle (#135): W held up the run-up and released at take-off, so the
+ * flight shows the car's natural arc. Same inputs on any build, for before/after reviews of jump feel.
+ */
+async function jumps(d: Driver): Promise<string[]> {
+  const log: string[] = [];
+  // run-up (m) and when the sedan leaves the lip (s), measured in the sim
+  const runs: [string, string, number, number][] = [
+    ['ramp_rooftop_sky', 'Rooftop sky ramp', 30, 2.1],
+    ['ramp_canal_stunt', 'Canal crossing', 48, 2.8],
+    ['ramp_plaza', 'Plaza ramp', 60, 3.2],
+    ['ramp_alley', 'Alley ramp', 60, 3.1],
+  ];
+  await d.hud(false); // judge the car, not the HUD
+  for (const [id, label, runUp, takeOff] of runs) {
+    const r = HARBOR_CITY.ramps.find((ramp) => ramp.id === id)!;
+    const back = r.length / 2 + runUp;
+    // each jump twice: from the chase camera, then from the side. The side camera runs alongside the car at a
+    // fixed height (it follows along the run, not up and down), so the rise, hang and drop read against the skyline.
+    const sideCam = (p: { x: number; z: number }, y: number) => [p.x + r.dirZ * 16, r.topY + 1.5, p.z - r.dirX * 16, p.x + r.dirX * 2, y, p.z + r.dirZ * 2];
+    for (const view of ['chase', 'side'] as const) {
+      d.rec(false);
+      const sx = r.x - r.dirX * back;
+      const sz = r.z - r.dirZ * back;
+      await d.freeCam(view === 'side' ? sideCam({ x: sx, z: sz }, r.baseY) : null);
+      await d.placeCar(sx, r.baseY, sz, Math.atan2(r.dirX, r.dirZ));
+      await d.wait(0.4);
+      await d.caption(`${label} (${view})`);
+      d.rec(true);
+      for (let t = 0; t < takeOff + 3.6; t += d.slice) {
+        const res = await d.run({ cmd: 'hold', input: { throttle: t < takeOff ? 1 : 0 }, seconds: d.slice });
+        const p = res.obs?.player.pos;
+        if (view === 'side' && p) await d.freeCam(sideCam(p, p.y + 0.6));
+        await d.frame();
+      }
+      await d.still(`jump_${id}_${view}`);
+      d.rec(false);
+      log.push(`${id} ${view}: ${JSON.stringify((await d.run({ cmd: 'observe' })).obs!.vehicle)}`);
+    }
+    await d.freeCam(null);
+  }
+  await d.hud(true);
+  return log;
+}
+
+const LOOPS: Record<string, (d: Driver) => Promise<string[]>> = { freight, vehicles, streets, garage, props, jumps };
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);

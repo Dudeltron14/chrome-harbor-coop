@@ -1,5 +1,6 @@
 import type { BuildingDef, CityConfig, RoadDef } from './types';
 import type { PropAssetId, PropInstance } from './propLibrary';
+import { findStreetLampPositions, isInsideRoad } from './streetLamps';
 
 /**
  * Where the street dressing goes: sidewalk runs, building entrances, and every placed prop (street lamps,
@@ -95,7 +96,10 @@ function buildLayout(city: CityConfig): StreetLayout {
   /* ---------------- what to keep clear of ---------------- */
   const roads = city.roads;
   const roadRects = roads.map((r) => rectOf(r.x, r.z, r.width, r.depth));
-  const inRoad = (x: number, z: number, pad = 0, skip = -1) => roads.some((r, i) => i !== skip && Math.abs(x - r.x) < r.width / 2 + pad && Math.abs(z - r.z) < r.depth / 2 + pad);
+  const inRoad = (x: number, z: number, pad = 0, skip = -1) => roads.some((r, i) => i !== skip && isInsideRoad(r, x, z, pad));
+  // no sidewalks, kerbs or kerbside furniture on circular cul-de-sacs, dirt tracks or landing strips
+  const runwayIds = new Set(city.landingStrips?.map((strip) => strip.id));
+  const noKerb = (r: RoadDef) => r.shape === 'circle' || r.surface === 'dirt' || runwayIds.has(r.id);
   const buildingRects = city.buildings.map((bd) => rectOf(bd.x, bd.z, bd.width, bd.depth));
   const interiorRects = city.buildings.filter((bd) => bd.interior).map((bd) => rectOf(bd.x, bd.z, bd.width, bd.depth, 1.5));
   const blockers: Rect[] = [
@@ -132,7 +136,14 @@ function buildLayout(city: CityConfig): StreetLayout {
   const kerbAxis = new Map<PropInstance, 'x' | 'z'>();
   const inAnyRoad = (x: number, z: number, skip: number) =>
     roads.some((r, i) => i !== skip && Math.abs(x - r.x) < r.width / 2 + 0.2 && Math.abs(z - r.z) < r.depth / 2 + 0.2);
-  roads.forEach((r, ri) => {
+  const circularRoads = roads.some((r) => r.shape === 'circle');
+  if (circularRoads) {
+    for (const lamp of findStreetLampPositions(city)) {
+      put('street_lamp', lamp.x, 0, lamp.z, 0);
+      if (lamp.axis) kerbAxis.set(props[props.length - 1], lamp.axis);
+    }
+  }
+  if (!circularRoads) roads.forEach((r, ri) => {
     const step = 26;
     if (r.orientation === 'ns') {
       for (let z = r.z - r.depth / 2 + 8; z < r.z + r.depth / 2 - 4; z += step) {
@@ -162,6 +173,7 @@ function buildLayout(city: CityConfig): StreetLayout {
   // a garage deck or a walk-in interior. Runs are sampled every metre.
   const sidewalkRuns: SidewalkRun[] = [];
   roads.forEach((r, ri) => {
+    if (noKerb(r)) return;
     const ns = r.orientation === 'ns';
     const half = (ns ? r.depth : r.width) / 2;
     const off = (ns ? r.width : r.depth) / 2 + SIDEWALK_W / 2;
@@ -193,14 +205,18 @@ function buildLayout(city: CityConfig): StreetLayout {
   const DOOR_NORMAL = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] } as const;
   for (const bd of city.buildings) {
     if (!bd.interior || bd.baseY > 0.5) continue;
-    const [nx, nz] = DOOR_NORMAL[bd.interior.doorSide];
-    doorways.push({ buildingId: bd.id, x: bd.x + nx * (bd.width / 2 + 1.6), z: bd.z + nz * (bd.depth / 2 + 1.6), r: bd.interior.doorWidth / 2 + 2 });
+    const sides = new Set([bd.interior.doorSide, bd.interior.secondaryDoorSide, ...(bd.interior.additionalDoorSides ?? [])]);
+    for (const side of sides) {
+      if (!side) continue;
+      const [nx, nz] = DOOR_NORMAL[side];
+      doorways.push({ buildingId: bd.id, x: bd.x + nx * (bd.width / 2 + 1.6), z: bd.z + nz * (bd.depth / 2 + 1.6), r: bd.interior.doorWidth / 2 + 2 });
+    }
   }
   const backs: { bd: BuildingDef; back: { nx: number; nz: number } }[] = [];
   const distToRoad = (x: number, z: number) =>
     Math.min(...roadRects.map((rc) => Math.hypot(Math.max(rc.x0 - x, 0, x - rc.x1), Math.max(rc.z0 - z, 0, z - rc.z1))));
   city.buildings.forEach((bd, i) => {
-    if (bd.interior || bd.baseY > 0.5 || bd.width < 5 || bd.depth < 5) return;
+    if (bd.interior || bd.houseRoof || bd.shopfront || bd.baseY > 0.5 || bd.width < 5 || bd.depth < 5) return;
     // the face nearest a road gets the entrance
     const faces = [
       { nx: 0, nz: 1, w: bd.width },
@@ -249,10 +265,12 @@ function buildLayout(city: CityConfig): StreetLayout {
   for (let i = props.length - 1; i >= 0; i--) {
     const lamp = props[i];
     if (lamp.asset !== 'street_lamp' || !inKeepOut(lamp.x, lamp.z)) continue;
-    // slide along the kerb only (never across it, onto the sidewalk or into a lot), both ways at each distance
-    const along = kerbAxis.get(lamp) === 'x';
+    // slide along the kerb only (never across it, onto the sidewalk or into a lot), both ways at each distance;
+    // a lamp on a cul-de-sac ring has no straight kerb, so it gives way instead
+    const axis = kerbAxis.get(lamp);
+    const along = axis === 'x';
     let moved = false;
-    for (let d = 1; d <= 10 && !moved; d++) {
+    for (let d = 1; d <= 10 && !moved && axis; d++) {
       for (const [dx, dz] of along ? [[d, 0], [-d, 0]] : [[0, d], [0, -d]]) {
         const x = lamp.x + dx;
         const z = lamp.z + dz;

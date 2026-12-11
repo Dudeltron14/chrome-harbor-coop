@@ -37,7 +37,7 @@ Raw HTTP works too: `curl -s 127.0.0.1:4180 -d '{"cmd":"goto","target":"hideout"
 | `pois` | `pois` | All named destinations |
 | `goto` | `goto <target> [--fast] [timeout=90] [radius=] [--stay-in-car]` | Road-graph autopilot (walks or drives). Targets: POI id, alias (`hideout`, `fence`, `bank`, `lab`, `laundromat`, `chop_shop`, `recycling`), `job`, `waypoint`, a vehicle/item id, or `x,z`. Driving to a narrow-door interior parks at the door, hops out, and walks in. Returns `arrived`/`timeout`/`stuck`/`busted` |
 | `press` | `press <button>` | `interact` (E), `enter_exit` (F), `drop` (G), `hand_off` (T), `toggle_mask` (X), `fire`, `recover` (R, heat 0 only), `lock` (K), `shift_up`, `shift_down`, `slot_1..3` |
-| `hold` | `hold throttle=1 steer=0.3 for=2 [--boost] [--handbrake] [--sprint] [turn=90]` | Raw driving/walking. `steer>0` = right; `turn>0` = turn right on foot |
+| `hold` | `hold throttle=1 steer=0.3 for=2 [--handbrake] [--sprint] [turn=90]` | Raw driving/walking. `steer>0` = right; `turn>0` = turn right on foot |
 | `wait` | `wait <seconds>` | Heists progress while you stay close; heat cools in the Outskirts |
 | `menu` | `menu <action>` | HUD buttons: `accept_freight`, `buy_sidearm`, `pay_debt`, `take_stash`, `end_day`, `repair_respray`, `ram_bumper`, `upgrade_estate`, `hire_ai_fleet`, `toggle_smuggling`, `buy_tool:<tool>`, `buy_rack:<rack>`, `buy_front:<id>` |
 | `reset` | `reset [seed]` | Fresh career and world |
@@ -88,7 +88,7 @@ Code: `src/game/harness/look/` (`look.ts` CLI, `viewer.html`/`viewer.ts` studio 
 | `scene` | `npm run look -- scene --view exit_bridges:approach --view play --do "goto fence --fast"` | Full in-game frames (HUD included unless `--hide-hud`) from camera presets or the player camera after harness moves |
 | `sound` | `npm run look -- sound sfx:cash_in sfx/new_hit.wav` | Waveform + log-frequency spectrogram PNG, a WAV a human can play, and numbers: duration, peak/RMS dBFS, clipping, attack, decay, silence, pitch and note, spectral centroid, band energy, timeline, a plain-language `summary`, and `warnings` |
 
-Options: `--do "<harness command>"` (repeatable; any command from the table above, run against the live in-browser sim before `ui`/`scene` captures), `--view <target>:<angle>` (repeatable), `--hide-hud`, `--size 1600x900`, `--out <dir>`, `--headed`, `--browser chromium|msedge|chrome`.
+Options: `--do "<harness command>"` (repeatable; any command from the table above, run against the live in-browser sim before `ui`/`scene` captures), `--view <target>:<angle>` (repeatable), `--hide-hud`, `--size 1600x900`, `--out <dir>`, `--headed`, `--browser chromium|msedge|chrome`, `--gpu`.
 
 ## Adding new content so agents can check it
 
@@ -102,7 +102,7 @@ The sound report is a proxy. It reliably catches silence, clipping, late starts,
 
 ## Browser
 
-Playwright's bundled Chromium is used when installed (`npx playwright install chromium`). Otherwise it falls back to installed Edge or Chrome. WebGL runs on SwiftShader, so no GPU is needed; `--headed` uses a real window. SwiftShader can hide GPU-only rendering bugs (a black 3D view on real GPUs once slipped through this way), so check render-pipeline changes with `--headed` or the launcher on a real GPU too.
+Playwright's bundled Chromium is used when installed (`npx playwright install chromium`). Otherwise it falls back to installed Edge or Chrome. WebGL runs on SwiftShader, so no GPU is needed; `--headed` uses a real window. SwiftShader can hide GPU-only rendering bugs (a black 3D view on real GPUs once slipped through this way), so check render-pipeline changes with `--headed` or the launcher on a real GPU too. SwiftShader also draws far geometry through near walls: rows of tiny dark or red dots along the horizon line on interior walls (#118). The game itself doesn't do this. Pass `--gpu` to render through the machine's GPU (ANGLE Metal on macOS) when judging interiors or making blind-review captures.
 
 ## Video of the AI playing
 

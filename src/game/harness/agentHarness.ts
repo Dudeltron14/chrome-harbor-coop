@@ -43,7 +43,6 @@ export interface HoldInput {
   steer?: number;
   strafe?: number;
   handbrake?: boolean;
-  boost?: boolean;
   sprint?: boolean;
   /** Hold aim (right mouse) on foot */
   aim?: boolean;
@@ -86,7 +85,7 @@ export interface GotoOptions {
   timeoutSec?: number;
   /** Arrival radius in metres (default 2.5 on foot, 6 in a vehicle) */
   radius?: number;
-  /** Sprint on foot / boost in vehicles on straights */
+  /** Sprint on foot (cars have no nitro, #135) */
   fast?: boolean;
   /** When driving to a walk-in interior with a narrow door: park at the door, exit, and walk in (default true) */
   walkInside?: boolean;
@@ -220,7 +219,6 @@ export class AgentHarness {
       inp.steer = input.steer ?? 0;
       inp.strafe = input.strafe ?? 0;
       inp.handbrake = Boolean(input.handbrake);
-      inp.boost = Boolean(input.boost);
       inp.sprint = Boolean(input.sprint);
       inp.aim = Boolean(input.aim);
       // On foot, yaw -= lookDeltaX * 0.0026 (mouse look). Clockwise = yaw decreasing.
@@ -480,7 +478,6 @@ export class AgentHarness {
           } else {
             inp.throttle = v.speed < desired ? (sharp ? 0.4 : 1) : v.speed > desired + 3 ? -0.6 : 0.15;
             inp.handbrake = sharp && v.speed > 10;
-            inp.boost = Boolean(opts.fast) && !wp.final && Math.abs(diff) < 0.2 && dWp > 40;
           }
         }
       } else {
@@ -699,7 +696,6 @@ export class AgentHarness {
       speedKmh: Math.round(Math.abs(v.speed) * 3.6),
       health: Math.round((v.health / v.maxHealth) * 100),
       disabled: v.disabled,
-      boost: Math.round(v.boost),
       trunk: v.trunkSlots.map((id) => this.sim.items.find((i) => i.id === id)?.label ?? id),
       trunkCapacity: spec.trunkCapacity,
       canHoldBulk: spec.canHoldBulk,
@@ -711,9 +707,10 @@ export class AgentHarness {
   // Cheats (test setup only — clearly separated from normal play)
   // ---------------------------------------------------------------------------
 
-  public cheatTeleport(x: number, z: number, y = 0): void {
+  public cheatTeleport(x: number, z: number, y = 0, yaw?: number): void {
     const v = this.sim.getLocalVehicle();
     const me = this.sim.getLocalAgent();
+    if (yaw !== undefined) me.yaw = yaw;
     if (v) {
       v.pos = { x, y, z };
       v.vel = { x: 0, y: 0, z: 0 };

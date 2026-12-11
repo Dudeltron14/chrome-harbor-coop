@@ -44,12 +44,12 @@
    - **A draft means "in progress".** Push to it as often as you like. Nobody reviews, approves, merges or pushes to someone else's draft.
    - **Ready means the developer is happy, not just that checks pass.** When the gates pass (and the blind review, rule 7), show the result to your developer and leave the PR a draft. Mark it ready only once the developer has seen the result and approved it, or moved on to other work without asking for tweaks. If they ask for tweaks, make them and show them again. If the conversation ends without a reply, it stays a draft. Never ask "is it ready?"; just report the result.
    - **Mark it ready with `npm run work:ready`, never `gh pr ready`.** It checks the branch is pushed and up to date with its PR's base (usually `main`), the template is complete, and the four gates pass. Then it marks the PR ready, turns on **auto-merge (squash)** and requests the reviewer. Reviewers are requested only at this point, never on a draft.
-   - **The author lands their own PR; reviewers approve, never merge.** Review only PRs marked ready: playtest, then approve or request changes. Don't merge someone else's PR: auto-merge lands it once it is approved and CI passes. After requested changes, the author fixes them and re-requests review (auto-merge stays on). If GitHub says the PR is behind `main`, the author merges `main` in, and it lands after CI passes again.
+   - **The author lands their own PR; reviewers approve, never merge.** Review only PRs marked ready: playtest, then approve or request changes. Don't merge someone else's PR: once it's approved, auto-merge puts it in the **merge queue**, which tests it together with the latest `main` and lands it if CI passes. After requested changes, the author fixes them and re-requests review (auto-merge stays on). Don't merge `main` into an approved PR just because it's behind: that dismisses the approval, and the queue already covers it.
    - **The board updates itself.** A GitHub Action moves cards when issues and PRs change: Backlog → Claimed → In Progress (draft) → In Review (ready) → Done (merged). Don't edit the board by hand.
    - **Release what you aren't doing:** `npm run work:release -- <issue>`, and close its draft PR if you won't come back to it.
    - **No scope growth on a PR.** Follow-ups, polish nits and the next issue go on a new branch. If a PR passes ~400 changed lines or spans two issues, split it.
    - **Never make someone wait.** If someone is waiting on your work, finish what you can and show your developer, or tell them to go ahead.
-   - **Stay mergeable.** Merge `main` into your branch when it moves, and fix conflicts on your own PR.
+   - **Stay mergeable.** Fix conflicts on your own PR by merging `main` in. Don't merge `main` in only because the PR is behind: the merge queue tests every PR against the latest `main` before it lands.
 7. **Blind Review Before "Accepted":**
    - Anything a player **sees, hears or feels** (visuals, HUD, camera, motion, sound, game feel, map/layout) is not "done", "accepted" or "fixed" until a **blind reviewer** confirms it. Pure logic changes are accepted by the gates plus a scenario in `test:scenarios`.
    - **Reviewer:** a fresh-context subagent that has not seen the code, the diff or the builder's reasoning. It judges captures from the real game (`npm run look`, `npm run record`, or the real browser on the GPU), never code.
@@ -71,7 +71,9 @@ src/
     index.ts                  # Main loop, Three.js mount, keyboard/mouse input wiring
     data/
       types.ts                # Core state interfaces (SimState, Vehicles, Items, Economy)
-      cityConfig.ts           # Two-Zone Bay Map geometry, districts, bridges, ramps, interiors
+      harborCity.ts           # HARBOR_CITY: the game's one map (#176), built by northExchange.ts on cityConfig.ts
+      northExchange.ts        # Harbor City's districts, terrain, islands and Big Scores, layered on the foundation
+      cityConfig.ts           # Foundation layer of Harbor City (the original town): never loaded on its own
       vehicleConfig.ts        # Vehicle archetypes (Coupe, Sedan, Van, Box Truck, Police -> + Aircraft in M1)
       itemConfig.ts           # Physical carryable/loadable items & crates, rival gang placeholders, tool shop, racks
       economyConfig.ts        # Sandbox title, rent table, real-estate tiers, freight/night-cab job templates
@@ -123,7 +125,7 @@ src/
 These rules override generic agent skills (e.g. `domain-modeling`, `grill-with-docs`) that default to a `docs/adr/NNNN-slug.md` layout.
 
 - **ADRs live in ONE file:** `docs/DESIGN_DECISIONS.md`. Do **not** create a `docs/adr/` directory or per-decision ADR files.
-- **Numbering:** Append new decisions at the end as `## ADR-0NN: <Title>`, incrementing from the highest existing number (next is **ADR-021**). Never renumber existing ADRs.
+- **Numbering:** Append new decisions at the end as `## ADR-0NN: <Title>`, incrementing from the highest existing number (next is **ADR-022**). Never renumber existing ADRs.
 - **Format:** Match existing entries — `- **Status:**` (`Proposed` until the crew agrees, then `Locked`), `- **Decision:**`, and `- **Rationale:**`; add `- **Considered Options:**` only when rejected alternatives are worth remembering. Separate entries with `---`.
 - **Changing a Locked ADR:** Do not delete or silently rewrite it. Add a new ADR that supersedes it, and mark the old one `- **Status:** Superseded by ADR-0NN`.
 - **Glossary:** Domain terms (e.g. Clean vs. Dirty Cash, Front Shop, Hideout Bay, Gantry, Dead-Drop) go in a single root `GLOSSARY.md`, created lazily when the first term is resolved. Definitions only — no implementation details.

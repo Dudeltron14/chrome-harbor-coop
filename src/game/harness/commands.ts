@@ -16,7 +16,7 @@ export type HarnessCommand =
   | ({ cmd: 'goto'; target: string } & GotoOptions)
   | { cmd: 'menu'; action: MenuAction }
   | { cmd: 'reset'; seed?: number }
-  | { cmd: 'cheat'; teleport?: { x: number; z: number; y?: number }; clean?: number; dirty?: number; heat?: number; exposure?: number; raidAtSec?: number; giveItem?: ItemKind; giveTool?: UtilityToolId; giveVehicle?: VehicleArchetypeId };
+  | { cmd: 'cheat'; teleport?: { x: number; z: number; y?: number; yaw?: number }; clean?: number; dirty?: number; heat?: number; exposure?: number; raidAtSec?: number; giveItem?: ItemKind; giveTool?: UtilityToolId; giveVehicle?: VehicleArchetypeId };
 
 export interface CommandResponse {
   ok: boolean;
@@ -33,7 +33,7 @@ export const HELP = {
     pois: '{cmd:"pois"} — every named place you can goto (interiors, heists, freight/chop/recycling/taxi, fronts, secret stashes, bridges, bays)',
     goto: '{cmd:"goto", target, timeoutSec?:90, radius?, fast?:false, walkInside?:true} — autopilot along roads. target = POI id | alias (hideout, fence, bank, lab, laundromat, chop_shop, recycling) | job | waypoint | vehicle/item id | "x,z"',
     press: '{cmd:"press", button} — one-tick button: interact(E) enter_exit(F) drop(G) hand_off(T) toggle_mask(X) fire jump(Space) recover(R) lock(K) shift_up shift_down slot_1..3',
-    hold: '{cmd:"hold", input:{throttle?,steer?,strafe?,handbrake?,boost?,sprint?,aim?,turnDeg?}, seconds} — raw driving/walking. steer>0 turns RIGHT in a vehicle; turnDeg>0 turns right on foot',
+    hold: '{cmd:"hold", input:{throttle?,steer?,strafe?,handbrake?,sprint?,aim?,turnDeg?}, seconds} — raw driving/walking. steer>0 turns RIGHT in a vehicle; turnDeg>0 turns right on foot',
     wait: '{cmd:"wait", seconds} — let time pass (heists progress while you stay close, heat cools in Outskirts)',
     menu: '{cmd:"menu", action} — HUD buttons: accept_freight buy_sidearm pay_debt take_stash take_hidden end_day repair_respray ram_bumper upgrade_estate hire_ai_fleet toggle_smuggling buy_tool:<mask|lockpick|keycard|jammer|drill> buy_rack:<money_printer|cyber_bench|power_cooler> buy_front:<front_id>',
     reset: '{cmd:"reset", seed?} — fresh career & world',
@@ -81,7 +81,7 @@ export function runCommand(h: AgentHarness, c: HarnessCommand): CommandResponse 
       case 'cheat': {
         const done: string[] = [];
         if (c.teleport) {
-          h.cheatTeleport(Number(c.teleport.x), Number(c.teleport.z), c.teleport.y);
+          h.cheatTeleport(Number(c.teleport.x), Number(c.teleport.z), c.teleport.y, c.teleport.yaw);
           done.push('teleport');
         }
         if (c.clean !== undefined || c.dirty !== undefined) {
@@ -161,7 +161,6 @@ export function parseWords(words: string[]): HarnessCommand {
           strafe: num(flags.strafe),
           turnDeg: num(flags.turn),
           handbrake: bool(flags.handbrake),
-          boost: bool(flags.boost),
           sprint: bool(flags.sprint),
           aim: bool(flags.aim),
         },
@@ -183,7 +182,7 @@ export function parseWords(words: string[]): HarnessCommand {
       const tp = typeof flags.teleport === 'string' ? flags.teleport.split(',').map(Number) : null;
       return {
         cmd: 'cheat',
-        teleport: tp ? { x: tp[0], z: tp[1] } : undefined,
+        teleport: tp ? { x: tp[0], z: tp[1], ...(tp.length > 2 ? { y: tp[2] } : {}), ...(tp.length > 3 ? { yaw: tp[3] } : {}) } : undefined,
         clean: num(flags.clean),
         dirty: num(flags.dirty),
         heat: num(flags.heat),

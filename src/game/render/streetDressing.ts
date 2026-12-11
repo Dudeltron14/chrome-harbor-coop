@@ -146,7 +146,9 @@ export function buildStreetDressing(city: CityConfig): StreetDressing {
     }
   }
   // solid white edge lines, 0.5 m inside each road edge, broken at junctions (same width everywhere)
+  const runwayIds = new Set(city.landingStrips?.map((strip) => strip.id));
   city.roads.forEach((r, ri) => {
+    if (r.shape === 'circle' || r.surface === 'dirt' || runwayIds.has(r.id)) return; // no edge lines on cul-de-sacs, dirt or strips
     const ns = r.orientation === 'ns';
     const half = (ns ? r.depth : r.width) / 2;
     const off = (ns ? r.width : r.depth) / 2 - 0.5;
@@ -228,10 +230,18 @@ export function buildStreetDressing(city: CityConfig): StreetDressing {
   const CELL = 6;
   const kinds = [M.grass, M.dirt, M.gravel, M.lotTar, M.grass];
   const cellKinds = new Map<string, THREE.Material>();
+  const groundHalfX = city.groundDressingHalfX ?? city.worldHalfX;
+  const groundHalfZ = city.groundDressingHalfZ ?? city.worldHalfZ;
   for (let x = -city.worldHalfX + CELL; x < city.worldHalfX - CELL; x += CELL)
     for (let z = -city.worldHalfZ + CELL; z < city.worldHalfZ - CELL; z += CELL) {
       const cx = x + CELL / 2;
       const cz = z + CELL / 2;
+      if ((Math.abs(cx) > groundHalfX || Math.abs(cz) > groundHalfZ) && !city.districts.some((district) =>
+        x >= district.minX && x + CELL <= district.maxX && z >= district.minZ && z + CELL <= district.maxZ
+      )) continue;
+      if (city.districts.some((district) => district.naturalGround &&
+        cx >= district.minX && cx <= district.maxX && cz >= district.minZ && cz <= district.maxZ
+      )) continue;
       const corners = [[x, z], [x + CELL, z], [x, z + CELL], [x + CELL, z + CELL], [cx, cz]];
       const free = corners.every(([px, pz]) =>
         !inRoad(px, pz, SIDEWALK_W + 0.6) &&

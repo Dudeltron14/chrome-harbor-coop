@@ -330,6 +330,7 @@ export function createDistantSkyline(city: CityConfig): THREE.Group {
   const n = 90;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + hash(i) * 0.05;
+    if (city.northSkyline && Math.sin(a) < -0.22) continue;
     const rx = city.worldHalfX + 70 + hash(i + 50) * 110;
     const rz = city.worldHalfZ + 70 + hash(i + 90) * 110;
     const w = 18 + hash(i + 3) * 26;
@@ -341,6 +342,24 @@ export function createDistantSkyline(city: CityConfig): THREE.Group {
     m.position.set(Math.cos(a) * rx, h * 0.5 - 4, Math.sin(a) * rz);
     m.rotation.y = hash(i + 23) * 3;
     g.add(m);
+  }
+  for (const tower of city.northSkyline ?? []) {
+    const geometry = new THREE.BoxGeometry(tower.width, tower.height, tower.depth);
+    if (!tower.windowless) applyWindowUVs(geometry, tower.width, tower.height, tower.depth);
+    const material = tower.windowless
+      ? new THREE.MeshStandardMaterial({ color: eraGrade(tower.color), roughness: 0.9 })
+      : createWindowMaterial(tower.color, 1.1);
+    const body = new THREE.Mesh(geometry, material);
+    body.position.set(tower.x, tower.height / 2 - 0.35, tower.z);
+    g.add(body);
+    if (tower.capHeight) {
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(tower.width * 0.67, tower.capHeight, tower.depth * 0.72),
+        new THREE.MeshStandardMaterial({ color: eraGrade(tower.color), roughness: 0.82 }),
+      );
+      cap.position.set(tower.x, tower.height + tower.capHeight / 2 - 0.35, tower.z);
+      g.add(cap);
+    }
   }
   // Ground apron under the ring: the play area's ground slabs end ~20 m past the world edge, so without it the
   // skyline floated on bare sky from any raised viewpoint (rooftops, garage deck, ramp jumps). Four slabs frame

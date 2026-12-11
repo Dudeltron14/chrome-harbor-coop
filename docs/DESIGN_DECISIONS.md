@@ -251,3 +251,19 @@ This document records every locked design decision made for **Harbor Heat '86** 
 - **Considered Options:**
   - Free-form interiors per building (rejected: inconsistent, and hard to review blind).
   - One entry plus a vault (rejected: no choice of approach, which is the core of a heist).
+
+---
+
+## ADR-021: Real-Gravity Driving: Take-Off Comes From the Lip Angle
+- **Status:** Proposed
+- **Decision:**
+  - Vehicles fall at real gravity (9.8 m/s²). Nitro is removed: Shift does nothing in a car.
+  - A grounded car rides its surface. At a lip, a crest or a deck edge, the suspension soaks up the first 5 m/s of upward speed the ground would throw the car with, and half of any excess becomes air. Whether a car flies depends on the lip angle and its speed. A ramp has no extra "launch" boost.
+  - Driveable ramps (about 15° or less) keep cars planted at normal speed. A 35° lip catches some air, and big jumps need kickers that curve up to 45–55°.
+  - In the air, A/D turns a little and W/S tips the nose. Cars land on their wheels with one bounce of the springs, keep most of their speed, and only a very hard nose-down landing costs health.
+  - AI drivers use the same physics.
+  - Map design follows the rules in `docs/MAP_SPEC.md` ("Vehicle vertical movement").
+- **Rationale:** The driving should feel like GTA V (#132). With heavy gravity and a launch boost, cars felt sucked onto ramps and every ramp could fling them. Real gravity gives hang time, and tying take-off to the lip angle keeps garage ramps and hills drivable while jumps come from purpose-built kickers. Noah tuned the rule by driving it (#135).
+- **Considered Options:**
+  - Real gravity with the old ramps' launch boost, kept so cars still reached the old landing zones (rejected: low, flat arcs that blind review rated worse than the old jumps).
+  - Real gravity where every ramp launches at its full angle (rejected after driving it: ordinary garage ramps threw cars into the air).
