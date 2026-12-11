@@ -127,9 +127,11 @@ export function dressCasino(group: THREE.Group): void {
     box(granite, w, 0.6, d, x, 0.3, z);
     box(stone, w + 0.3, 0.45, d + 0.3, x, 8.85, z);
   }
+  const blindGlow = glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xd9c8a6), emissive: 0xffc98a, roughness: 0.9 }), 'emissiveIntensity', 0.2, 0.45);
   for (const z of [-11.05, 11.05]) {
     for (const x of [-14, -9.5, -1, 4, 9, 14]) {
-      box(warmGlow, 2.4, 1.6, 0.06, x, 6.6, z);
+      box(z < 0 ? blindGlow : warmGlow, 2.4, 1.6, 0.06, x, 6.6, z);
+      if (z < 0) for (let i = 0; i < 4; i++) box(stone, 2.4, 0.05, 0.03, x, 6.0 + i * 0.4, z - 0.04);
       box(stone, 2.7, 0.12, 0.3, x, 5.75, z);
     }
   }
@@ -183,7 +185,7 @@ export function dressCasino(group: THREE.Group): void {
     bush.position.set(x, 1.15, 11.8);
     group.add(bush);
   }
-  placard('HOTEL ENTRANCE', 'GUESTS  ·  KEYCARD AFTER 2 AM', 3, 9.5, 2.2, 11.1);
+  placard('HOTEL ENTRANCE', 'KEYCARD AFTER 2AM', 2.0, 11.65, 2.45, 11.1);
   box(brass, 3.9, 0.12, 0.9, 14.6, 3.25, 11.45);
   box(pinkNeon, 3.9, 0.06, 0.06, 14.6, 3.18, 11.9);
   light(0xffe0b0, 3, 7, 14.6, 2.9, 12);
@@ -194,13 +196,54 @@ export function dressCasino(group: THREE.Group): void {
   placard('DELIVERIES', 'STAFF ONLY  ·  RING BELL', 2.6, -14.5, 3.6, -11.1, Math.PI, '#20282a');
   box(std(0xf5e08a, 0.4), 0.1, 0.1, 0.06, -12.1, 1.9, -11.08);
   light(0xffe0b0, 3, 7, -14.5, 3.2, -12);
-  const mesh = new THREE.MeshStandardMaterial({ color: eraGrade(0x9aa3a6), roughness: 0.6, metalness: 0.4, transparent: true, opacity: 0.35, depthWrite: false });
+  const mesh = new THREE.MeshStandardMaterial({ color: eraGrade(0x9aa3a6), roughness: 0.6, metalness: 0.4, transparent: true, opacity: 0.5, depthWrite: false });
   box(mesh, 19, 2.0, 0.03, -12.5, 1.1, -25);
-  box(mesh, 0.03, 2.0, 14, -22, 1.1, -18);
-  box(mesh, 0.03, 2.0, 13.5, 3, 1.1, -18.15);
-  for (let z = -25; z <= -11.5; z += 2.25) box(steel, 0.08, 2.2, 0.08, 3, 1.1, z);
+  // one chain-link fence all round: the side runs back to the building, and east of the gate on to the corner
+  for (const x of [-22, 3, 17]) {
+    box(mesh, 0.03, 2.0, 13.6, x, 1.1, -18.1);
+    for (const y of [0.12, 2.15]) box(steel, 0.08, 0.08, 13.7, x, y, -18.1);
+    for (let z = -25; z <= -11.3; z += 2.28) box(steel, 0.1, 2.25, 0.1, x, 1.12, z);
+    box(steel, 0.14, 2.3, 0.14, x, 1.15, -11.35);
+  }
+  box(mesh, 14, 2.0, 0.03, 10, 1.1, -25);
+  // barbed wire along the top of every run, so it reads as a secure yard rather than a railing
+  for (const [x0, x1, z0, z1] of [[-22, -3, -25, -25], [3, 17, -25, -25], [-22, -22, -25, -11.4], [3, 3, -25, -11.4], [17, 17, -25, -11.4]] as const) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const alongX = x1 !== x0;
+    for (let i = 0; i < 3; i++) box(steel, alongX ? len : 0.03, 0.03, alongX ? 0.03 : len, (x0 + x1) / 2, 2.3 + i * 0.13, (z0 + z1) / 2);
+    for (let t = 0; t <= len; t += 2.3) box(steel, 0.05, 0.5, 0.05, alongX ? x0 + t : x0, 2.4, alongX ? z0 : z0 + t);
+  }
+  for (const y of [0.12, 2.15]) box(steel, 14.1, 0.08, 0.08, 10, y, -25);
+  for (let x = 3; x <= 17; x += 2.33) box(steel, 0.1, 2.25, 0.1, x, 1.12, -25);
   for (let x = -22; x <= -3; x += 2.375) box(steel, 0.08, 2.2, 0.08, x, 1.1, -25);
-  for (let z = -25; z <= -11; z += 2.33) box(steel, 0.08, 2.2, 0.08, -22, 1.1, z);
+  // top and bottom rails tie the chain-link run together, so it reads as one continuous line from the street
+  for (const y of [0.12, 2.15]) box(steel, 19.1, 0.08, 0.08, -12.5, y, -25);
+  // the gate's two framed leaves, swung inward against the posts: a steel frame, a diagonal brace, a chain-link infill
+  for (const side of [-1, 1]) {
+    const leaf = new THREE.Group();
+    leaf.position.set(side * 2.7, 0, -24.85);
+    leaf.rotation.y = side * Math.PI / 2;
+    const part = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, rz = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, 0);
+      m.rotation.z = rz;
+      leaf.add(m);
+    };
+    for (const x of [-0.05, -2.75]) part(steel, 0.15, 2.35, 0.15, x * side, 1.2);
+    for (const y of [0.1, 2.3]) part(steel, 2.8, 0.15, 0.15, -1.4 * side, y);
+    part(steel, 3.3, 0.08, 0.08, -1.4 * side, 1.2, side * 0.68);
+    part(mesh, 2.7, 2.1, 0.03, -1.4 * side, 1.2);
+    part(hazard[0], 2.8, 0.14, 0.11, -1.4 * side, 1.25);
+    group.add(leaf);
+  }
+  // yard floodlights: a wall pack over the van bay and lamps on the gate posts, so the yard reads at night
+  for (const x of [-9, -3]) {
+    box(steel, 0.5, 0.3, 0.4, x, 4.3, -11.35);
+    box(warmGlow, 0.42, 0.06, 0.32, x, 4.13, -11.38);
+  }
+  light(0xffe2b8, 7, 16, -6, 3.6, -15.5);
+  for (const x of [-3, 3]) box(bulbs, 0.3, 0.3, 0.3, x, 4.85, -25);
+  light(0xffe2b8, 7, 12, 0, 4.6, -23.5);
   // the dumpster: a hinged lid, side ribs, wheels and a stencilled name
   box(std(0x2d5a76, 0.6, 0.2), 3.3, 0.1, 1.7, -2, 1.56, -12.7);
   for (const x of [-3.2, -2, -0.8]) box(std(0x2d5a76, 0.6, 0.2), 0.1, 1.3, 1.65, x, 0.8, -12.7);
@@ -248,8 +291,43 @@ export function dressCasino(group: THREE.Group): void {
   for (const [w, d, x, z] of [[2.7, 0.2, -9.75, -9.6], [2.7, 0.2, -9.75, -6.9], [0.2, 2.7, -11.1, -8.25], [0.2, 2.7, -8.4, -8.25]] as const) {
     for (let i = 0; i < 6; i++) box(hazard[i % 2], w > d ? w / 6 : d, 0.6, w > d ? d : d / 6, w > d ? x - w / 2 + w / 12 + (i * w) / 6 : x, 9.3, w > d ? z : z - d / 2 + d / 12 + (i * d) / 6);
   }
-  const lid = box(steel, 2.4, 2.3, 0.1, -9.75, 10.75, -9.75);
-  lid.rotation.x = 0.25;
+  // the lid: hinged on the north kerb and propped open, a steel plate in a raised frame with cross stiffeners,
+  // three hinge knuckles along its foot, a grab handle on each face and a yellow hold-open strut
+  const lid = new THREE.Group();
+  lid.position.set(-9.75, 9.78, -9.62);
+  lid.rotation.x = -0.22;
+  const lidPart = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    lid.add(m);
+    return m;
+  };
+  const lidSteel = std(0x58636a, 0.45, 0.5);
+  lidPart(lidSteel, 2.4, 2.4, 0.08, 0, 1.25, 0);
+  for (const x of [-1.2, 1.2]) lidPart(hazard[0], 0.14, 2.54, 0.2, x, 1.27, 0);
+  for (const y of [0.07, 2.47]) lidPart(hazard[0], 2.54, 0.14, 0.2, 0, y, 0);
+  for (const face of [-1, 1]) {
+    for (const x of [-0.45, 0.45]) lidPart(steel, 0.1, 2.2, 0.08, x, 1.25, face * 0.07);
+    lidPart(steel, 2.2, 0.1, 0.08, 0, 1.25, face * 0.07);
+  }
+  for (const x of [-0.9, 0, 0.9]) {
+    const knuckle = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.6, 12), black);
+    knuckle.rotation.z = Math.PI / 2;
+    knuckle.position.set(x, 0, 0);
+    lid.add(knuckle);
+    // strap hinges: a dark leaf from each knuckle up both faces of the lid, bolted on
+    for (const face of [-1, 1]) {
+      lidPart(black, 0.22, 1.0, 0.05, x, 0.55, face * 0.13);
+      for (const by of [0.35, 0.75]) lidPart(brass, 0.07, 0.07, 0.04, x, by, face * 0.17);
+    }
+  }
+  for (const face of [-1, 1]) {
+    for (const x of [-0.45, 0.45]) lidPart(white, 0.1, 0.1, 0.26, x, 2.05, face * 0.17);
+    lidPart(white, 1.0, 0.1, 0.1, 0, 2.05, face * 0.3);
+  }
+  const strut = lidPart(hazard[0], 0.06, 1.3, 0.06, 1.05, 0.9, 0.35);
+  strut.rotation.x = 0.55;
+  group.add(lid);
   box(black, 2.3, 0.02, 2.3, -9.75, 8.66, -8.25); // the shaft below reads dark from the roof
   for (const dx of [-0.4, 0.4]) {
     box(hazard[0], 0.08, 1.5, 0.08, -9.75 + dx, 9.75, -9.4);
@@ -261,11 +339,21 @@ export function dressCasino(group: THREE.Group): void {
   for (const dx of [-1, 1]) box(steel, 0.08, 0.9, 0.08, -9.75 + dx, 9.25, -6.68);
   for (const [x, z] of [[-11.2, -9.7], [-8.3, -9.7], [-11.2, -6.8], [-8.3, -6.8]] as const) box(hazard[0], 0.1, 1.1, 0.1, x, 9.55, z);
   for (const [w, d, x, z] of [[2.9, 0.08, -9.75, -9.7], [0.08, 2.9, -8.3, -8.25]] as const) box(hazard[0], w, 0.08, d, x, 10.1, z);
-  for (const dz of [-0.9, 0.9]) box(steel, 0.1, 1.6, 0.1, -12.3, 9.8, -8.25 + dz);
-  sign('ROOF ACCESS', 'HATCH  ·  SECURITY BELOW', 2.6, 1.0, -12.3, 10.9, -8.25, -Math.PI / 2);
-  sign('ROOF ACCESS', 'HATCH  ·  SECURITY BELOW', 2.6, 1.0, -12.22, 10.9, -8.25, Math.PI / 2);
+  // the sign's stand: two steel legs on base plates, braced back to the roof, a cap rail and a lamp over the face
+  for (const dz of [-1.2, 1.2]) {
+    box(steel, 0.16, 2.45, 0.16, -6.2, 10.2, -8.25 + dz);
+    box(steel, 0.55, 0.06, 0.55, -6.2, 9.03, -8.25 + dz);
+    for (const dx of [-1, 1]) {
+      const brace = box(steel, 0.08, 1.5, 0.08, -6.2 + dx * 0.5, 9.6, -8.25 + dz);
+      brace.rotation.z = dx * 0.6;
+    }
+  }
+  box(steel, 0.2, 0.1, 2.6, -6.2, 10.36, -8.25);
+  box(steel, 0.24, 0.1, 2.75, -6.2, 11.45, -8.25);
+  sign('ROOF ACCESS', 'HATCH  ·  SECURITY BELOW', 2.6, 1.0, -6.28, 10.9, -8.25, -Math.PI / 2);
+  sign('ROOF ACCESS', 'HATCH  ·  SECURITY BELOW', 2.6, 1.0, -6.12, 10.9, -8.25, Math.PI / 2);
   for (const [x, z] of [[4, -4], [10, 5]] as const) {
-    const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.08, 20), black);
+    const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.08, 20), black);
     fan.position.set(x, 10.45, z);
     group.add(fan);
     for (let i = 0; i < 6; i++) box(steel, 2.4, 0.05, 0.05, x, 9.6 + i * 0.13, z + 1.02);
@@ -315,7 +403,7 @@ export function dressCasino(group: THREE.Group): void {
     }
   }
   box(pinkNeon, 3.8, 0.4, 0.2, 1, 2.15, 6.5);
-  for (const [cx, cz, n] of [[5.5, -7.2, 4], [6.2, 6.5, 3]] as const) {
+  for (const [cx, cz, n] of [[5.5, -7.2, 4], [6.2, 6.5, 3], [1.2, -1.65, 3], [8.75, 1.65, 2], [4.6, 1.65, 2], [5, -1.65, 2]] as const) {
     for (let i = 0; i < n; i++) {
       for (const side of [-1, 1]) {
         box(slotScreens[(i + (side > 0 ? 3 : 0)) % slotScreens.length], 0.7, 0.55, 0.04, cx - (n - 1) / 2 + i, 1.35, cz + side * 0.47);
@@ -381,30 +469,53 @@ export function dressCasino(group: THREE.Group): void {
   // the blast door: a round steel door a foot thick, swung open on its hinge into the vault, its locking wheel
   // and bolts on show; a heavy square frame round the opening
   const hinge = new THREE.Group();
-  hinge.position.set(-13.45, 1.6, 1.3);
-  hinge.rotation.y = -1.2;
+  hinge.position.set(-13.15, 1.6, 0.6);
+  hinge.rotation.y = 1.45;
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.45, 32), steel);
   disc.rotation.x = Math.PI / 2;
-  disc.position.set(1.3, 0, 0.25);
+  disc.position.set(1.45, 0, 0.25);
   const wheelV = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 20), brass);
-  wheelV.position.set(1.3, 0, 0.5);
+  wheelV.position.set(1.45, 0, 0.5);
   hinge.add(disc, wheelV);
   for (let i = 0; i < 4; i++) {
     const spoke = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.06), brass);
-    spoke.position.set(1.3, 0, 0.5);
+    spoke.position.set(1.45, 0, 0.5);
     spoke.rotation.z = (i * Math.PI) / 4;
     hinge.add(spoke);
   }
   for (let i = 0; i < 8; i++) {
     const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 8), brass);
     const a = (i * Math.PI) / 4;
-    bolt.position.set(1.3 + Math.cos(a) * 1.3, Math.sin(a) * 1.3, 0.25);
+    bolt.position.set(1.45 + Math.cos(a) * 1.3, Math.sin(a) * 1.3, 0.25);
     bolt.rotation.z = a + Math.PI / 2;
     hinge.add(bolt);
   }
+  // the door's back (the side seen when it stands open): a centre boss and the bars that throw the bolts
+  const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.12, 16), brass);
+  boss.rotation.x = Math.PI / 2;
+  boss.position.set(1.45, 0, -0.02);
+  hinge.add(boss);
+  for (let i = 0; i < 4; i++) {
+    const throwBar = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.1, 0.08), steel);
+    throwBar.position.set(1.45, 0, -0.03);
+    throwBar.rotation.z = (i * Math.PI) / 4;
+    hinge.add(throwBar);
+  }
+  const backRing = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.05, 6, 28), brass);
+  backRing.position.set(1.45, 0, -0.01);
+  hinge.add(backRing);
   group.add(hinge);
-  for (const dy of [-0.8, 0.8]) box(steel, 0.35, 0.3, 0.45, -13.4, 1.6 + dy, 1.4);
-  box(brass, 0.12, 2.6, 0.12, -13.45, 1.6, 1.3);
+  // the hinge: a thick barrel outside the frame's corner, two heavy knuckle plates bolted to the jamb and two
+  // arms out to the door, so it reads as swung open on its hinge clear of the frame
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 2.7, 14), brass);
+  barrel.position.set(-13.08, 1.6, 0.55);
+  group.add(barrel);
+  for (const dy of [-0.85, 0.85]) {
+    box(steel, 0.42, 0.34, 0.12, -13.3, 1.6 + dy, 0.62);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.26, 0.14), steel);
+    arm.position.set(0.28, dy, 0.1);
+    hinge.add(arm);
+  }
   for (const x of [-15.65, -13.35]) box(steel, 0.3, 3.2, 0.6, x, 1.6, 1);
   box(steel, 2.6, 0.35, 0.6, -14.5, 3.2, 1);
   for (let i = 0; i < 8; i++) box(hazard[i % 2], 0.22, 0.42, 0.16, -15.65, 0.21 + i * 0.42, 0.7);
@@ -439,6 +550,9 @@ export function dressCasino(group: THREE.Group): void {
     box(goldNeon, 0.6, 0.25, 0.6, x, 6.05, -10.05);
   }
   light(0xffd9a0, 6, 9, 7, 7.4, -9.3);
+  for (const x of [0, 4, 8, 12, 15.5]) box(opal, 0.9, 0.03, 0.3, x, 4.235, -9.1);
+  for (const z of [-4, 0, 4, 8]) box(opal, 0.3, 0.03, 0.9, -4.25, 4.235, z);
+  for (const [x, z] of [[3, -9], [11, -9], [-4.3, -2], [-4.3, 5]] as const) light(0xffe0b8, 4, 6, x, 3.9, z);
 
   /* ---------------- upstairs: the security hub and the hotel suite ---------------- */
   const feeds = ['FLOOR', 'CAGE DOOR', 'COUNT', 'VAULT DOOR', 'VAULT', 'SIDE DOOR'];
@@ -498,18 +612,43 @@ export function dressCasino(group: THREE.Group): void {
   /* ---------------- cameras ---------------- */
   const camWhite = std(0xece8df, 0.45);
   for (const [x, y, z, yaw] of [[16.4, 3.6, -10.4, -0.75], [-5.6, 3.2, -10.4, -0.25], [-16.4, 3.2, -10.4, 0.25],
-    [-12.6, 3.4, 0.5, -0.5], [-16.4, 3.2, 10.4, 0.75], [12.3, 3.6, 11.35, 0.25], [17.3, 4.4, -5.6, 0.25], [-11.6, 3.4, -11.3, -0.75]] as const) {
-    box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
+    [-12.6, 3.4, 0.5, -0.5], [-16.4, 3.2, 10.4, 0.75], [12.3, 3.6, 11.35, 0.25], [17.3, 3.7, -5.2, 0.25], [-11.6, 3.4, -11.3, -0.75]] as const) {
+    const big = x > 17 ? 1.3 : Math.abs(z) > 11 ? 1.3 : 1;
+    if (x > 17) {
+      box(black, 0.12, 0.8, 0.6, 17.06, y + 0.15, z);
+      box(black, x - 17.0 + 0.1, 0.18, 0.18, (x + 17.0) / 2, y + 0.4, z);
+    }
+    if (x <= 17) {
+      box(black, 0.16 * big, 0.6 * big, 0.16 * big, x, y + 0.38 * big, z);
+      box(black, 0.4 * big, 0.08, 0.4 * big, x, y + 0.7 * big, z);
+    }
     const cam = new THREE.Group();
     cam.position.set(x, y, z);
     cam.rotation.y = yaw * Math.PI;
     cam.rotation.x = -0.35;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.8), camWhite);
-    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.06), std(0x111111, 0.2));
-    lens.position.z = 0.42;
-    const tally = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), led);
-    tally.position.set(0.12, 0.12, 0.3);
-    cam.add(body, lens, tally);
+    cam.scale.setScalar(big);
+    const part = (mat: THREE.Material, w: number, h: number, d: number, px: number, py: number, pz: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(px, py, pz);
+      cam.add(m);
+    };
+    part(camWhite, 0.44, 0.4, 0.75, 0, 0, 0);
+    part(camWhite, 0.54, 0.05, 0.95, 0, 0.24, 0.08);
+    for (const sx of [-0.25, 0.25]) part(camWhite, 0.04, 0.16, 0.9, sx, 0.15, 0.08);
+    part(black, 0.2, 0.2, 0.18, 0, 0, -0.42);
+    const barrelLens = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.16, 14), black);
+    barrelLens.rotation.x = Math.PI / 2;
+    barrelLens.position.z = 0.45;
+    const glass = new THREE.Mesh(new THREE.CircleGeometry(0.11, 14), std(0x2a3a52, 0.1, 0.6));
+    glass.position.z = 0.535;
+    const tally = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), led);
+    tally.position.set(0.16, 0.12, 0.36);
+    cam.add(barrelLens, glass, tally);
+    if (x > 17) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), led);
+      ring.position.z = 0.54;
+      cam.add(ring);
+    }
     group.add(cam);
   }
   void white;

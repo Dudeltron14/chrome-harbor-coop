@@ -75,6 +75,11 @@ const props: PropDef[] = [
   solid('slots_stair', 'partition', 1, 6.5, 4, 0.9, 1.9, 0x6b2a4e),
   solid('slots_pit', 'partition', 5.5, -7.2, 4, 0.9, 1.9, 0x6b2a4e),
   solid('slots_craps', 'partition', 6.2, 6.5, 3, 0.9, 1.9, 0x6b2a4e),
+  // slot banks either side of the centre aisle: standing cover between the table rows (#164)
+  solid('slots_centre_w', 'partition', 1.2, -1.65, 3, 0.9, 1.9, 0x6b2a4e),
+  solid('slots_centre_e', 'partition', 8.75, 1.65, 2, 0.9, 1.9, 0x6b2a4e),
+  solid('slots_centre_mid_s', 'partition', 4.6, 1.65, 2, 0.9, 1.9, 0x6b2a4e),
+  solid('slots_centre_mid_n', 'partition', 5, -1.65, 2, 0.9, 1.9, 0x6b2a4e),
   ...[-5.5, 5.5].map((lz) => solid(`slots_${lz}`, 'partition', 11.5, lz, 4, 0.9, 1.9, 0x6b2a4e)),
   solid('hotel_desk', 'counter', 14.5, -9.6, 3.6, 1, 1.1, 0x5a3f2e),
   solid('under_stair', 'partition', 0.3, STAIR_Z, 5.6, 2.4, 1.9, 0x7a5266),
@@ -108,6 +113,10 @@ const props: PropDef[] = [
   solid('yard_fence_n', 'railing', -12.5, -25, 19, 0.12, 2.2, 0x8a9396),
   solid('yard_fence_w', 'railing', -22, -18, 0.12, 14, 2.2, 0x8a9396),
   solid('yard_fence_e', 'railing', 3, -18.15, 0.12, 13.5, 2.2, 0x8a9396),
+  // east of the gate the same fence carries on to the building's north-east corner, so from the street the yard
+  // reads as one closed run either side of the gate (#164)
+  solid('yard_fence_ne', 'railing', 10, -25, 14, 0.12, 2.2, 0x8a9396),
+  solid('yard_fence_ne_e', 'railing', 17, -18.15, 0.12, 13.5, 2.2, 0x8a9396),
 ];
 
 const deck = (id: string, label: string, lx0: number, lx1: number, lz0: number, lz1: number, topY: number,
@@ -142,8 +151,11 @@ const ramps: RampDef[] = [
 
 const pillars: PillarDef[] = [
   // columns under the mezzanine and gallery edges (cover on the floor), and the fire stair's posts
-  ...[[1.5, -7.75], [9.5, -7.75], [-2.75, 1.5]].map(([lx, lz], i): PillarDef =>
+  ...[[1.5, -7.75], [9.5, -7.75], [-2.75, 1.5], [-2.75, -4], [-2.75, 5.5]].map(([lx, lz], i): PillarDef =>
     ({ id: `cas_column_${i}`, ...at(lx, lz), baseY: 0, topY: UPPER - 0.25, width: 0.6, depth: 0.6, color: 0xe2c98f })),
+  // two full-height columns either side of the front aisle: standing cover just inside the doors (#164)
+  ...[-3.6, 3.6].map((lz, i): PillarDef =>
+    ({ id: `cas_column_front_${i}`, ...at(13.6, lz), baseY: 0, topY: H - 0.35, width: 0.7, depth: 0.7, color: 0xe2c98f })),
   { id: 'cas_stair_post_landing', ...at(-24.7, 9.7), baseY: 0, topY: UPPER - 0.25, width: 0.35, depth: 0.35, color: 0x4b5153 },
   { id: 'cas_stair_post_walk', ...at(-24.7, -8.3), baseY: 0, topY: H - 0.35, width: 0.35, depth: 0.35, color: 0x4b5153 },
 ];
@@ -187,7 +199,7 @@ const site: Site = {
     camera_vault_door: node(-12.6, 0.5, -Math.PI * 0.5, 3.4),
     camera_vault: node(-16.4, 10.4, Math.PI * 0.75, 3.2),
     camera_side_door: node(12.3, 11.35, Math.PI * 0.25, 3.6),
-    camera_front: node(17.3, -5.6, Math.PI * 0.25, 4.4),
+    camera_front: node(17.3, -5.2, Math.PI * 0.25, 3.7),
     camera_service: node(-11.6, -11.3, -Math.PI * 0.75, 3.4),
   },
 };
