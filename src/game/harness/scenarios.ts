@@ -623,7 +623,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'jewelry exchange (#101): front, service and roof entries all reach the strongroom; a heavy bag goes out to the getaway',
+    name: 'jewelry exchange (#101, #150): front, side, service and roof entries all reach the strongroom; a heavy bag goes out to the getaway',
     run: (h) => {
       const city = h.sim.city;
       const site = city.sites.find(({ id }) => id === 'bldg_jewelry_exchange')!;
@@ -685,7 +685,15 @@ const scenarios: Scenario[] = [
       walk('roof route', keycardToVault);
       expect(atLoot(), 'the roof route should reach the strongroom loot');
 
-      // 4. Carry-out: a heavy bag from the strongroom to the van spot in the alley
+      // 4. Side door (#150): the private door on the harbor face, by the foot of the grand stair, then the
+      //    showroom and the keycard door to the strongroom
+      place(2.9, 16);
+      walk('side door', [[2.9, 12], [2.9, 9.2]]);
+      expect(local.insideBuildingId === site.id, 'the side door should lead into the showroom');
+      walk('side door', [[3, 0], ...keycardToVault]);
+      expect(atLoot(), 'the side-door route should reach the strongroom loot');
+
+      // 5. Carry-out: a heavy bag from the strongroom to the van spot in the alley
       const bagId = h.cheatGiveItem('vault_duffel');
       expect(bagId !== null, 'the bag should go into your hands');
       walk('carry-out', [[9.2, -4.5], [9.2, -8.6], [0, -8.6], [0, -12], [0, -16]]);
@@ -695,7 +703,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'art gallery (#102): front, service and roof entries all reach the vault; a heavy bag goes straight out to the van bay',
+    name: 'art gallery (#102, #150): front, harbor, service and roof entries all reach the vault; a heavy bag goes straight out to the van bay',
     run: (h) => {
       const city = h.sim.city;
       const site = city.sites.find(({ id }) => id === 'bldg_art_gallery')!;
@@ -756,7 +764,16 @@ const scenarios: Scenario[] = [
       walk('roof route', hallToVault);
       expect(atLoot(), 'the roof route should reach the vault');
 
-      // 4. Carry-out: a heavy bag out of the vault, straight down the corridor to the van bay
+      // 4. Harbor door (#150): the promenade, the harbor walk under the fire escape, in by the foot of the
+      //    grand stair, then the hall and the keycard door to the vault
+      place(-27, -1, 0.12);
+      walk('harbor walk', [[-27, 11], [0, 11], [0, 9]]);
+      walk('harbor door', [[0, 5], [2, -1]]);
+      expect(local.insideBuildingId === site.id, 'the harbor door should lead into the exhibition hall');
+      walk('harbor door', hallToVault);
+      expect(atLoot(), 'the harbor-door route should reach the vault');
+
+      // 5. Carry-out: a heavy bag out of the vault, straight down the corridor to the van bay
       const bagId = h.cheatGiveItem('vault_duffel');
       expect(bagId !== null, 'the bag should go into your hands');
       walk('carry-out', [[9, 0], [17.5, 0], [25, 0]]);

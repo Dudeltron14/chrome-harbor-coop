@@ -8,8 +8,8 @@ import type { BuildingDef, CityConfig, DeckSlabDef, PillarDef, PropDef, RampDef 
  * Avenue in North Exchange. Everything is authored in local metres around the lot centre (east = +x,
  * south = +z), so the building can move by changing CX/CZ.
  *
- * Ground floor: a double-height public showroom (front door, west), a staff corridor along the north wall
- * (service door from the alley), and a secure strongroom in the south-east behind a blast door.
+ * Ground floor: a double-height public showroom (front door, west; a private side door on the harbor face,
+ * south, by the foot of the grand stair, #150), a staff corridor along the north wall (service door from the alley), and a secure strongroom in the south-east behind a blast door.
  * Upper floor (4 m): a public balcony and gallery over the showroom, reached by a grand stair; staff offices
  * behind a keycard door; the security room and the manager's office. Roof (8.5 m): an east fire escape
  * and a hatch dropping into the security room. Getaway: the north alley off the East Coast Road.
@@ -25,6 +25,8 @@ const ROAD = 'exchange_coast_junction';
 /** Grand stair centre line: 1.2 m clear of the south wall for the stair's approach check */
 const STAIR_Z = 9.2;
 const FRONT_ROAD = 'exchange_2_0';
+/** The side door on the harbor (south) face: between the foot of the grand stair (lx 1) and the strongroom wall (lx 4.8) */
+const SIDE_DOOR_X = 2.9;
 
 const at = (lx: number, lz: number) => ({ x: CX + lx, z: CZ + lz });
 const p3 = (lx: number, lz: number, y = 0) => ({ ...at(lx, lz), y });
@@ -33,7 +35,7 @@ const building: BuildingDef = {
   id: ID, name: 'Harbor Gem Exchange', district: 'North Exchange', ...at(0, 0), baseY: 0,
   width: W, depth: D, height: H, color: 0xcfc6b4, accentColor: 0xd9b25a,
   interior: {
-    doorSide: 'west', secondaryDoorSide: 'north', doorWidth: 3.6, doorHeight: 3, wallThickness: 0.36,
+    doorSide: 'west', secondaryDoorSide: 'north', additionalDoorSides: ['south'], doorOffsets: { south: SIDE_DOOR_X }, doorWidth: 3.6, doorHeight: 3, wallThickness: 0.36,
     floorColor: 0x3d3a38, role: 'big_score', label: 'SHOWROOM & STRONGROOM', dressing: 'jewelry_exchange',
   },
 };
@@ -125,17 +127,18 @@ const ramps: RampDef[] = [
 ];
 
 const pillars: PillarDef[] = [
-  // showroom columns under the gallery corners (cover), and the fire-escape posts
+  // showroom columns under the gallery corners (cover). The fire escape has no posts: it hangs off the east
+  // wall on knee braces (#126, dressing in render/jewelryInterior.ts)
   { id: 'gem_column_west', ...at(-10.6, -1.4), baseY: 0, topY: UPPER - 0.25, width: 0.6, depth: 0.6, color: 0xd9cfbd },
   { id: 'gem_column_east', ...at(2, -1.4), baseY: 0, topY: UPPER - 0.25, width: 0.6, depth: 0.6, color: 0xd9cfbd },
-  { id: 'gem_escape_post_landing', ...at(19.1, -7.6), baseY: 0, topY: 4, width: 0.35, depth: 0.35, color: 0x4b5153 },
-  { id: 'gem_escape_post_walk', ...at(19.1, 11), baseY: 0, topY: H - 0.35, width: 0.35, depth: 0.35, color: 0x4b5153 },
 ];
 
 // Routes from the road, checked step by step by the spatial validator (SITE_ENTRY_*): every entry and the
 // carry-out route from the strongroom to the alley.
 const alleyIn = [p3(-37, -27), p3(0, -27)];
 const frontIn = [p3(-25, 15), p3(-22, 0)];
+// the side door: round the south-west corner and along the harbor face
+const sideIn = [p3(-25, 15), p3(SIDE_DOOR_X, 15)];
 const roofPath = [
   p3(24, -27), p3(24, 12.5), p3(16, 12.5), p3(16, 9.1), p3(16, -4.1, 4.25), p3(16, -6, 4.25), p3(17.9, -6, 4.25),
   p3(17.9, -4.1, 4.25), p3(17.9, 9.1, H), p3(17.2, 10, H), p3(7, 10, H),
@@ -147,6 +150,7 @@ const site: Site = {
   nodes: {
     front_entry: node(-14, 0, Math.PI / 2, 0, { roadNodeId: FRONT_ROAD, via: frontIn }),
     back_entry: node(0, -11, 0, 0, { roadNodeId: ROAD, via: alleyIn }),
+    side_entry: node(SIDE_DOOR_X, 11, Math.PI, 0, { roadNodeId: FRONT_ROAD, via: sideIn }),
     roof_entry: node(7.2, -7.8, Math.PI, H, { roadNodeId: ROAD, via: roofPath }),
     getaway: node(0, -16, Math.PI / 2, 0, { roadNodeId: ROAD, via: [alleyIn[0], p3(0, -24)] }),
     counter: node(-5, -3.2, Math.PI),
@@ -165,6 +169,7 @@ const site: Site = {
     camera_alley_door: node(2.2, -10.6, Math.PI / 2, 3.2),
     camera_corridor: node(13.2, -10.2, -Math.PI / 2, 3.2),
     camera_vault_door: node(5.6, -5.9, Math.PI * 0.25, 3.2),
+    camera_side_door: node(4.6, 7, -Math.PI * 0.2, 3.2),
     camera_strongroom: node(13.2, 10.2, Math.PI * 0.75, 3.2),
   },
 };

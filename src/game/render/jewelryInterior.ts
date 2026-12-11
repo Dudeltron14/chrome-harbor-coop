@@ -83,6 +83,38 @@ export function dressJewelryExchange(group: THREE.Group): void {
     group.add(face);
   };
 
+  /** A flat lit label: plain text lines on a coloured plate (no lighting, so it reads by day and night) */
+  const label = (lines: string[], bg: string, fg: string, width: number, height: number, x: number, y: number, z: number,
+    yaw: number, frame = false) => {
+    const plate = box(std(0x16110d, 0.6), width, height, 0.1, x, y, z);
+    plate.rotation.y = yaw;
+    if (typeof document === 'undefined') return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = Math.round((1024 * height) / width);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (frame) {
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 10;
+      ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = fg;
+    const rows = lines.length;
+    const size = Math.floor((canvas.height * (frame ? 0.62 : 0.72)) / rows);
+    ctx.font = `bold ${size}px Arial`;
+    lines.forEach((line, i) => ctx.fillText(line, 512, (canvas.height * (i + 0.5)) / rows + size * 0.04, 960));
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map }));
+    face.position.set(x + Math.sin(yaw) * 0.055, y, z + Math.cos(yaw) * 0.055);
+    face.rotation.y = yaw;
+    group.add(face);
+  };
+
   // Grand stair (data: x -11..1 at STAIR_Z 9.2, rising west): walnut stringers and a solid stepped base.
   const stairLen = Math.hypot(12, 4);
   for (const dz of [-1.38, 1.38]) {
@@ -110,7 +142,7 @@ export function dressJewelryExchange(group: THREE.Group): void {
       for (const dx of [-0.9, 0.9]) box(brass, 0.5, 0.25, 0.04, lx + dx, 1.27, lz + 0.42);
     }
   }
-  for (const [x, z, w, d] of [[-13.6, -4.1, 0.05, 4.4], [-13.6, 6.4, 0.05, 9], [-4.5, 10.6, 18, 0.05], [4.55, 2.5, 0.05, 16]] as const) {
+  for (const [x, z, w, d] of [[-13.6, -4.1, 0.05, 4.4], [-13.6, 6.4, 0.05, 9], [-6.3, 10.6, 14.6, 0.05], [4.55, 2.5625, 0.05, 16.125]] as const) {
     box(walnut, w, 1.15, d, x, 0.6, z);
     box(brass, w === 0.05 ? 0.06 : w, 0.05, w === 0.05 ? d : 0.06, x, 1.2, z);
   }
@@ -134,7 +166,7 @@ export function dressJewelryExchange(group: THREE.Group): void {
     light(0xffe6c0, 4, 6, x, 3.4, z);
   }
   placard('DIAMONDS', 'CERTIFIED  ·  APPRAISED', 3.2, -9, 2.6, 10.58, Math.PI);
-  placard('FINE GOLD', '14K  ·  18K  ·  24K', 3.2, 0, 2.6, 10.58, Math.PI);
+  placard('FINE GOLD', '14K  ·  18K  ·  24K', 3.2, -1, 2.6, 10.58, Math.PI); // clear of the side door (lx 1.1)
   for (const [x, y, z, yaw] of [[-13.6, 5.6, 4, Math.PI / 2], [-13.6, 5.6, 8.5, Math.PI / 2], [-4.5, 5.8, 10.6, Math.PI], [-10, 5.8, 10.6, Math.PI]] as const) {
     const frame = box(brass, yaw === Math.PI ? 2.2 : 0.06, 1.6, yaw === Math.PI ? 0.06 : 2.2, x, y, z);
     frame.rotation.y = 0;
@@ -191,7 +223,9 @@ export function dressJewelryExchange(group: THREE.Group): void {
   box(granite, 0.25, 0.7, 9.2, -14.12, 0.35, -6.4);
   box(granite, 0.25, 0.7, 9.2, -14.12, 0.35, 6.4);
   box(granite, 0.25, 0.7, 22.5, 14.12, 0.35, 0);
-  box(granite, 28.5, 0.7, 0.25, 0, 0.35, 11.12);
+  // the harbor face's granite base stops either side of the private side door (lx 1.1 to 4.7, #150)
+  box(granite, 15.35, 0.7, 0.25, -6.575, 0.35, 11.12);
+  box(granite, 9.55, 0.7, 0.25, 9.475, 0.35, 11.12);
   for (const x of [-8.2, 8.2]) box(granite, 12.2, 0.7, 0.25, x, 0.35, -11.12);
   box(stone, 0.6, 0.45, 22.8, -14.2, 8.3, 0);
   box(stone, 0.6, 0.45, 22.8, 14.2, 8.3, 0);
@@ -211,10 +245,22 @@ export function dressJewelryExchange(group: THREE.Group): void {
   for (const x of [-1.95, 1.95]) box(steel, 0.25, 3.1, 0.3, x, 1.55, -11.2);
   box(steel, 4.2, 0.3, 0.3, 0, 3.05, -11.2);
   box(std(0x8f9396, 0.5, 0.4), 3.6, 0.55, 0.12, 0, 2.7, -11.12);
-  box(std(0x8b979c, 0.45, 0.45), 1.75, 2.85, 0.08, -2.95, 1.43, -11.24);
-  box(darkGlass, 0.4, 0.6, 0.02, -2.95, 2.1, -11.29);
-  for (const y of [0.4, 1.4, 2.5]) box(steel, 0.12, 0.2, 0.12, -2.05, y, -11.26);
-  box(steel, 1.2, 0.08, 0.1, -2.95, 1.05, -11.32);
+  // beside the delivery door (#126): the electric meter cabinet, with its conduit up the wall, and the bell intercom
+  const cabinet = std(0x6f7d70, 0.55, 0.3);
+  box(cabinet, 1.3, 1.7, 0.36, -3.3, 1.05, -11.2);
+  box(cabinet, 1.4, 0.08, 0.44, -3.3, 1.94, -11.2);
+  box(steel, 0.12, 2.2, 0.12, -3.0, 3.0, -11.1);
+  box(steel, 0.12, 2.2, 0.12, -3.6, 3.0, -11.1);
+  for (const x of [-3.6, -3.0]) {
+    box(std(0xf0ece0, 0.4), 0.34, 0.34, 0.02, x, 1.55, -11.39);
+    box(std(0x111111, 0.4), 0.03, 0.16, 0.01, x + 0.03, 1.58, -11.4);
+  }
+  for (const y of [0.4, 0.55, 0.7]) box(std(0x2a2f2c, 0.7), 0.9, 0.05, 0.02, -3.3, y, -11.39);
+  box(steel, 0.06, 0.22, 0.06, -2.75, 1.05, -11.41);
+  label(['DANGER', 'HIGH VOLTAGE'], '#f2c418', '#111111', 0.62, 0.4, -3.3, 1.05, -11.39, Math.PI);
+  box(std(0x2a2a2a, 0.5, 0.3), 0.24, 0.36, 0.08, -2.42, 1.45, -11.06);
+  box(new THREE.MeshBasicMaterial({ color: 0xffc457 }), 0.09, 0.09, 0.02, -2.42, 1.38, -11.11);
+  for (const y of [1.52, 1.57, 1.62]) box(std(0x111111, 0.6), 0.14, 0.02, 0.01, -2.42, y, -11.11);
   for (const x of [-9, -4.5, 4.5, 9]) {
     box(x < 0 ? litWindow : darkGlass, 2.2, 1.9, 0.06, x, 6.0, -11.04);
     box(stone, 0.1, 1.9, 0.14, x, 6.0, -11.1);
@@ -226,11 +272,43 @@ export function dressJewelryExchange(group: THREE.Group): void {
   box(dumpster, 3.25, 0.12, 1.65, 8, 1.56, -15);
   box(std(0x1f5a3d, 0.6), 3.3, 0.08, 1.7, 8, 1.66, -15.05);
   for (const dx of [-1.3, 1.3]) box(std(0x1a1a1a, 0.8), 0.25, 0.25, 0.25, 8 + dx, 0.12, -14.3);
-  for (const [x, z, top] of [[14.6, -7.8, 4], [19.3, -4.2, 4], [14.4, 11.2, 8.15], [19.3, 8.6, 8.15]] as const) box(steel, 0.18, top, 0.18, x, top / 2, z);
-  for (const z of [-7.8, -4.2]) box(steel, 5.2, 0.2, 0.15, 16.8, 3.9, z);
-  for (const z of [8.6, 11.2]) box(steel, 5.4, 0.2, 0.15, 16.7, 8.05, z);
-  for (const z of [-7, 9.8]) box(steel, 0.15, 0.2, 1.6, 14.2, z < 0 ? 3.9 : 8.05, z);
-  placard('FIRE ESCAPE', 'ROOF ACCESS', 2.8, 14.12, 2.4, 6, Math.PI / 2, '#20282a');
+  // The fire escape hangs off the east wall (#126), with no posts to the ground: each flight has steel stringers
+  // tied back to the wall underneath, and the landing and the roof walk sit on beams with diagonal knee braces,
+  // bolted to wall plates. Data: decks escape_landing / escape_roof_walk, ramps gem_escape_lower / _upper.
+  const iron = std(0x41494c, 0.55, 0.45);
+  const wallPlate = (y: number, z: number, h = 0.5) => {
+    box(iron, 0.08, h, 0.46, 14.04, y, z);
+    for (const dy of [-h / 2 + 0.1, h / 2 - 0.1]) for (const dz of [-0.14, 0.14]) box(steel, 0.05, 0.07, 0.07, 14.1, y + dy, z + dz);
+  };
+  const strut = (x0: number, y0: number, x1: number, y1: number, z: number, thick = 0.16) => {
+    const bar = box(iron, Math.hypot(x1 - x0, y1 - y0), thick, 0.14, (x0 + x1) / 2, (y0 + y1) / 2, z);
+    bar.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+  };
+  for (const [deckY, z0, z1, beams, braceY] of [[4.0, -8, -4, [-7.8, -4.2], 1.5], [8.15, 8.4, 11.4, [8.6, 11.2], 5.7]] as const) {
+    box(iron, 0.32, 0.26, z1 - z0, 14.16, deckY - 0.13, (z0 + z1) / 2);
+    for (const z of beams) {
+      box(iron, 5.35, 0.24, 0.16, 16.73, deckY - 0.12, z);
+      strut(14.08, braceY, 19.25, deckY - 0.2, z);
+      wallPlate(braceY, z);
+      wallPlate(deckY - 0.15, z);
+    }
+  }
+  const flightRise = Math.atan2(4.25, 13);
+  for (const [cx, baseY, dir] of [[16, 0, -1], [17.9, 4.25, 1]] as const) {
+    for (const side of [-0.86, 0.86]) {
+      const stringer = box(iron, 0.1, 0.32, Math.hypot(13, 4.25), cx + side, baseY + 4.25 / 2 - 0.17, 2.5);
+      stringer.rotation.x = -dir * flightRise;
+    }
+  }
+  const flightUnder = (baseY: number, dir: number, z: number) => baseY + 4.25 * (dir < 0 ? 9 - z : z + 4) / 13 - 0.4;
+  for (const [cx, baseY, dir, zs] of [[16, 0, -1, [3.5, -1]], [17.9, 4.25, 1, [1, 4.5, 7.5]]] as const) {
+    for (const z of zs) {
+      const y = flightUnder(baseY, dir, z);
+      box(iron, cx + 0.95 - 14.08, 0.14, 0.14, (14.08 + cx + 0.95) / 2, y, z);
+      wallPlate(y, z, 0.4);
+    }
+  }
+  placard('FIRE ESCAPE', 'ROOF ACCESS', 2.8, 14.12, 2.9, 7.6, Math.PI / 2, '#20282a');
   for (const z of [-8, 4]) {
     box(z < 0 ? litWindow : darkGlass, 0.06, 1.9, 2.2, 14.04, 6.0, z);
     box(stone, 0.14, 0.1, 2.3, 14.1, 6.0, z);
@@ -243,17 +321,13 @@ export function dressJewelryExchange(group: THREE.Group): void {
   }
   sign('HARBOR GEM EXCHANGE', 'FINE JEWELRY  ·  EST. 1961', 9, 1.35, 0, 6.6, 11.36, 0);
   for (const dy of [-0.78, 0.78]) box(neonGold, 9.3, 0.08, 0.08, 0, 6.6 + dy, 11.46);
-  // the fire escape stands on two outer steel columns and is bolted to the east wall at each landing
-  for (const z of [-7.8, 11.2]) box(steel, 0.2, 8.15, 0.2, 19.45, 8.15 / 2, z);
-  for (const [y, z] of [[4.1, -7.8], [8.1, 11.2], [8.1, -7.8], [4.1, 11.2]] as const) {
-    box(steel, 0.5, 0.5, 0.06, 14.16, y, z);
-    for (const dy of [-0.15, 0.15]) box(steel, 0.08, 0.08, 0.04, 14.2, y + dy, z + 0.15);
-  }
-  for (const [y, z] of [[1.6, 7], [3.0, 1.5], [3.9, -6], [5.6, -1], [7.2, 5], [8.1, 9.8]] as const) box(steel, 5, 0.14, 0.14, 16.7, y, z);
-  // lamps on the fire escape so the climb reads after dark
-  box(steel, 0.4, 0.2, 0.3, 19.1, 6.6, -7.6);
+  // wall lamps over the landing and the roof walk, so the climb reads after dark
+  box(steel, 0.3, 0.22, 0.4, 14.15, 6.5, -5.4);
+  box(opal, 0.22, 0.04, 0.3, 14.2, 6.38, -5.4);
   light(0xffe6b0, 5, 9, 16.8, 6.3, -6);
-  box(steel, 0.4, 0.2, 0.3, 19.1, 10.6, 11);
+  box(steel, 0.08, 0.7, 0.08, 13.85, 9.55, 8.05);
+  box(steel, 0.5, 0.18, 0.3, 14.05, 9.95, 8.05);
+  box(opal, 0.4, 0.04, 0.22, 14.05, 9.85, 8.05);
   light(0xffe6b0, 5, 9, 16.5, 10.3, 9.5);
   const bayPaint = std(0xe0b429, 0.7);
   for (const z of [-17.7, -14.3]) box(bayPaint, 6.6, 0.012, 0.14, 0, 0.06, z);
@@ -437,10 +511,23 @@ export function dressJewelryExchange(group: THREE.Group): void {
   light(0xfff4e0, 8, 10, -4, 7.3, -8.75);
   placard('ACCOUNTS', 'STAFF OFFICES', 2.6, -9, 6.6, -6.67, Math.PI);
 
+  // The private side door on the harbor face (#150): a brass frame, a keycard reader, a lamp and a plaque
+  // outside, so it reads as a locked way in; a camera inside on the strongroom wall watches it.
+  for (const x of [1.04, 4.76]) box(brass, 0.14, 3.06, 0.5, x, 1.53, 10.86);
+  box(brass, 3.86, 0.14, 0.5, 2.9, 3.0, 10.86);
+  box(std(0x1d2224, 0.5, 0.4), 0.3, 0.46, 0.08, 5.3, 1.4, 11.07);
+  box(readerGlow, 0.2, 0.05, 0.02, 5.3, 1.54, 11.12);
+  box(led, 0.05, 0.05, 0.02, 5.38, 1.28, 11.12);
+  box(std(0x0e0e0e, 0.4), 0.18, 0.16, 0.02, 5.3, 1.38, 11.12);
+  placard('PRIVATE ENTRANCE', 'BY APPOINTMENT  ·  KEYCARD', 2.8, 2.9, 3.75, 11.1);
+  box(brass, 0.5, 0.12, 0.35, 2.9, 4.3, 11.2);
+  box(opal, 0.36, 0.05, 0.22, 2.9, 4.23, 11.22);
+  light(0xffe0b0, 3, 7, 2.9, 4.0, 11.8);
+
   // Cameras watching the staff and strongroom doors.
   const camWhite = std(0xece8df, 0.45);
   for (const [x, y, z, yaw] of [[-13.2, 3.2, 10.2, -0.75], [-7.6, 3.2, -6.1, 0.85], [2.2, 3.2, -10.6, 0.5],
-    [13.2, 3.2, -10.2, -0.5], [5.6, 3.2, -5.9, 0.25], [13.2, 3.2, 10.2, 0.75]] as const) {
+    [13.2, 3.2, -10.2, -0.5], [5.6, 3.2, -5.9, 0.25], [13.2, 3.2, 10.2, 0.75], [4.6, 3.2, 7, -0.2]] as const) {
     box(steel, 0.12, 0.45, 0.12, x, y + 0.3, z);
     const cam = new THREE.Group();
     cam.position.set(x, y, z);
@@ -465,8 +552,10 @@ export function dressJewelryExchange(group: THREE.Group): void {
   box(houseMat, 2.9, 0.2, 2.6, 7.2, 10.95, -9.55);
   box(steel, 3.0, 0.08, 2.7, 7.2, 11.08, -9.55);
   box(houseMat, 2.3, 2.4, 0.2, 7.2, 9.7, -10.7);
-  box(neonGoldBeacon(), 0.26, 0.26, 0.26, 7.2, 11.26, -9.55);
-  placard('ROOF ACCESS', 'HATCH  ·  SECURITY BELOW', 2.6, 7.2, 10.5, -8.33, 0, '#20282a');
+  box(steel, 0.08, 0.5, 0.08, 7.2, 11.35, -9.55);
+  box(neonGoldBeacon(), 0.3, 0.3, 0.3, 7.2, 11.72, -9.55);
+  // a big lit ROOF ACCESS fascia over the opening, readable from across the roof (#126)
+  label(['ROOF ACCESS'], '#141a1c', '#ffe27a', 3.4, 0.9, 7.2, 10.95, -8.25, 0, true);
   for (const x of [6.12, 8.28]) for (let i = 0; i < 5; i++) box(hazard[i % 2], 0.06, 0.4, 0.06, x, 8.7 + i * 0.4, -8.38);
   box(std(0xfff1cf, 0.5), 0.5, 0.12, 0.3, 7.2, 10.75, -9.2);
   light(0xffe6b0, 8, 9, 7.2, 10.4, -8.6);

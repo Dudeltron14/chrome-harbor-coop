@@ -1,4 +1,4 @@
-import type { BuildingDef, CityConfig, RampDef, Vec3 } from '../data/types';
+import type { BuildingDef, CityConfig, DoorSide, RampDef, Vec3 } from '../data/types';
 import { sampleHeightfield } from '../data/terrain';
 
 export interface SurfaceHit {
@@ -206,35 +206,36 @@ function pushHollowBuildingWalls(b: BuildingDef, boxes: SolidBox[]): void {
   const maxY = b.baseY + b.height;
   const halfDoor = intr.doorWidth * 0.5;
   const openings = [intr.doorSide, intr.secondaryDoorSide, ...(intr.additionalDoorSides ?? [])];
+  const off = (side: DoorSide) => intr.doorOffsets?.[side] ?? 0;
 
   // North wall (z = minZ..minZ+t)
   if (openings.includes('north')) {
-    boxes.push({ id: `${b.id}_wn_l`, minX, maxX: b.x - halfDoor, minY, maxY, minZ, maxZ: minZ + t });
-    boxes.push({ id: `${b.id}_wn_r`, minX: b.x + halfDoor, maxX, minY, maxY, minZ, maxZ: minZ + t });
+    boxes.push({ id: `${b.id}_wn_l`, minX, maxX: b.x + off('north') - halfDoor, minY, maxY, minZ, maxZ: minZ + t });
+    boxes.push({ id: `${b.id}_wn_r`, minX: b.x + off('north') + halfDoor, maxX, minY, maxY, minZ, maxZ: minZ + t });
   } else {
     boxes.push({ id: `${b.id}_wn`, minX, maxX, minY, maxY, minZ, maxZ: minZ + t });
   }
 
   // South wall (z = maxZ-t..maxZ)
   if (openings.includes('south')) {
-    boxes.push({ id: `${b.id}_ws_l`, minX, maxX: b.x - halfDoor, minY, maxY, minZ: maxZ - t, maxZ });
-    boxes.push({ id: `${b.id}_ws_r`, minX: b.x + halfDoor, maxX, minY, maxY, minZ: maxZ - t, maxZ });
+    boxes.push({ id: `${b.id}_ws_l`, minX, maxX: b.x + off('south') - halfDoor, minY, maxY, minZ: maxZ - t, maxZ });
+    boxes.push({ id: `${b.id}_ws_r`, minX: b.x + off('south') + halfDoor, maxX, minY, maxY, minZ: maxZ - t, maxZ });
   } else {
     boxes.push({ id: `${b.id}_ws`, minX, maxX, minY, maxY, minZ: maxZ - t, maxZ });
   }
 
   // West wall (x = minX..minX+t)
   if (openings.includes('west')) {
-    boxes.push({ id: `${b.id}_ww_n`, minX, maxX: minX + t, minY, maxY, minZ, maxZ: b.z - halfDoor });
-    boxes.push({ id: `${b.id}_ww_s`, minX, maxX: minX + t, minY, maxY, minZ: b.z + halfDoor, maxZ });
+    boxes.push({ id: `${b.id}_ww_n`, minX, maxX: minX + t, minY, maxY, minZ, maxZ: b.z + off('west') - halfDoor });
+    boxes.push({ id: `${b.id}_ww_s`, minX, maxX: minX + t, minY, maxY, minZ: b.z + off('west') + halfDoor, maxZ });
   } else {
     boxes.push({ id: `${b.id}_ww`, minX, maxX: minX + t, minY, maxY, minZ, maxZ });
   }
 
   // East wall (x = maxX-t..maxX)
   if (openings.includes('east')) {
-    boxes.push({ id: `${b.id}_we_n`, minX: maxX - t, maxX, minY, maxY, minZ, maxZ: b.z - halfDoor });
-    boxes.push({ id: `${b.id}_we_s`, minX: maxX - t, maxX, minY, maxY, minZ: b.z + halfDoor, maxZ });
+    boxes.push({ id: `${b.id}_we_n`, minX: maxX - t, maxX, minY, maxY, minZ, maxZ: b.z + off('east') - halfDoor });
+    boxes.push({ id: `${b.id}_we_s`, minX: maxX - t, maxX, minY, maxY, minZ: b.z + off('east') + halfDoor, maxZ });
   } else {
     boxes.push({ id: `${b.id}_we`, minX: maxX - t, maxX, minY, maxY, minZ, maxZ });
   }
