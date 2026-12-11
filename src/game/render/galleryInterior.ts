@@ -162,7 +162,8 @@ export function dressArtGallery(group: THREE.Group): void {
   box(granite, 34.4, 0.6, 0.3, 0, 0.3, -8.12);
   box(warmGlow, 33, 0.14, 0.08, 0, 7.75, -8.1);
   box(glowsAtNight(new THREE.MeshStandardMaterial({ color: eraGrade(0xf3efe6), emissive: 0xfff6e8, roughness: 0.85 }), 'emissiveIntensity', 0.28, 0.04), 34, 4.0, 0.01, 0, 5.8, -8.012);
-  for (const [w, d, x, z] of [[34.6, 0.6, 0, -8.2], [34.6, 0.6, 0, 8.2], [0.6, 16.6, -17.2, 0], [0.6, 16.6, 17.2, 0]] as const) box(stone, w, 0.45, d, x, 8.3, z);
+  // the west cornice breaks where the fire escape's walk comes onto the roof, so the walk runs straight on
+  for (const [w, d, x, z] of [[34.6, 0.6, 0, -8.2], [34.6, 0.6, 0, 8.2], [0.6, 0.6, -17.2, -8.0], [0.6, 12.97, -17.2, 1.815], [0.6, 16.6, 17.2, 0]] as const) box(stone, w, 0.45, d, x, 8.3, z);
   // a frieze under the cornice, proud of the wall, so the roof slab's edge doesn't fight the facade (#161)
   for (const [w, d, x, z] of [[34.12, 0.06, 0, -8.03], [34.12, 0.06, 0, 8.03], [0.06, 16.12, -17.03, 0], [0.06, 16.12, 17.03, 0]] as const) box(stone, w, 0.42, d, x, 7.82, z);
 
@@ -218,6 +219,7 @@ export function dressArtGallery(group: THREE.Group): void {
   // both railings stand on a curb with the roof parapet's coping, so the walk reads as the roof carried out
   box(stone, 4.9, 0.2, 0.3, -19.45, 8.1, -6.15);
   box(stone, 8, 0.2, 0.3, -21, 8.1, -8.45);
+  box(stone, 0.08, 0.37, 2.72, -25.04, 7.83, -7.3);
   for (const z of [-7.82, -4.98]) box(steel, 0.22, 2.6, 0.22, -16.85, 9.3, z);
   box(steel, 0.26, 0.3, 3.06, -16.85, 10.75, -6.4);
   placard('ROOF', 'FIRE ESCAPE', 2.2, -17.05, 10.75, -6.4, -Math.PI / 2);
@@ -225,7 +227,6 @@ export function dressArtGallery(group: THREE.Group): void {
   // the walk's edges are steel channels; its deck is roofing, so it reads as the roof carried out to the stair
   for (const z of [-8.65, -5.95]) box(steel, 8.1, 0.24, 0.1, -21, 7.89, z);
   box(steel, 0.08, 0.08, 1.3, -16.85, 9.08, -8.1);
-  box(steel, 0.08, 0.08, 1.3, -16.85, 9.08, -4.75);
   placard('FIRE ESCAPE', 'ROOF ACCESS', 2.8, -17.14, 2.4, -3.5, -Math.PI / 2);
 
   /* ---------------- outside: the east yard (service door, van bay) ---------------- */
