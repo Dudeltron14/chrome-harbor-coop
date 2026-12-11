@@ -784,7 +784,6 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'casino (#103): front, side, service and roof entries all reach the vault; a heavy bag goes out to the van bay',
-    city: createNorthExchange,
     run: (h) => {
       const city = h.sim.city;
       const site = city.sites.find(({ id }) => id === 'bldg_pierlight_casino')!;
