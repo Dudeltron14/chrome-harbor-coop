@@ -15,6 +15,7 @@ import { HARBOR_CITY } from '../data/harborCity';
 import { GameSimulation } from '../sim/simulation';
 import { buildSolidColliders, querySupportSurface } from '../sim/math';
 import { createNorthExchange } from '../data/northExchange';
+import { QUICK_STOP_LOTS } from '../data/quickStops';
 import { stepAgentOnFoot } from '../sim/agentPhysics';
 import { stepVehiclePhysics } from '../sim/vehiclePhysics';
 import { validateCitySpatialInvariants } from '../sim/spatialValidator';
@@ -469,6 +470,48 @@ const scenarios: Scenario[] = [
         }
         reached = Math.hypot(counter.x - foot.pos.x, counter.z - foot.pos.z) < 0.8 && foot.insideBuildingId === shop.id;
         expect(reached, `should reach the counter of ${shop.id} (stopped at ${foot.pos.x.toFixed(1)}, ${foot.pos.z.toFixed(1)})`);
+      }
+    },
+  },
+  {
+    name: 'quick stops (#107): the waterfront, port and marsh have eight; each one walks front to back and reaches its counter',
+    run: (h) => {
+      const city = h.sim.city;
+      const ids = new Set(QUICK_STOP_LOTS.map(({ id }) => id));
+      const shops = city.sites.filter((site) => ids.has(site.id) && site.tierHint === 'quick_stop');
+      expect(shops.length === 8, `expected 8 waterfront, port and marsh Quick Stops, found ${shops.length}`);
+      expect(new Set(shops.map((shop) => shop.district)).size === 3, 'the Quick Stops should span the docks, the port and the marsh');
+      const colliders = buildSolidColliders(city);
+      const foot = h.sim.getLocalAgent();
+      foot.vehicleId = null;
+      const walk = (points: { x: number; z: number }[]) => {
+        for (const wp of points) {
+          for (let tick = 0; tick < 600; tick++) {
+            const dx = wp.x - foot.pos.x;
+            const dz = wp.z - foot.pos.z;
+            if (Math.hypot(dx, dz) < 0.4) break;
+            foot.yaw = Math.atan2(dx, dz);
+            stepAgentOnFoot(foot, { ...createEmptyPlayerInput(), throttle: 1 }, city, colliders, 1 / 60);
+          }
+        }
+      };
+      const outside = (node: { x: number; z: number; yaw: number }, metres: number) =>
+        ({ x: node.x - Math.sin(node.yaw) * metres, z: node.z - Math.cos(node.yaw) * metres });
+      for (const shop of shops) {
+        const { front_entry: front, back_entry: back, counter } = shop.nodes;
+        const start = outside(front, 1.5);
+        foot.pos = { x: start.x, y: 0, z: start.z };
+        foot.vel = { x: 0, y: 0, z: 0 };
+        let inside = false;
+        walk([front, { x: front.x + (back.x - front.x) * 0.25, z: front.z + (back.z - front.z) * 0.25 }, counter]);
+        inside = foot.insideBuildingId === shop.id;
+        expect(inside && Math.hypot(counter.x - foot.pos.x, counter.z - foot.pos.z) < 0.8,
+          `should reach the counter of ${shop.id} (stopped at ${foot.pos.x.toFixed(1)}, ${foot.pos.z.toFixed(1)})`);
+        // then straight through the stockroom curtain and out of the back door
+        const exit = outside(back, 1.5);
+        walk([{ x: front.x + (back.x - front.x) * 0.25, z: front.z + (back.z - front.z) * 0.25 }, back, exit]);
+        expect(Math.hypot(exit.x - foot.pos.x, exit.z - foot.pos.z) < 0.8 && foot.insideBuildingId === null,
+          `should leave ${shop.id} by its back door (stopped at ${foot.pos.x.toFixed(1)}, ${foot.pos.z.toFixed(1)})`);
       }
     },
   },

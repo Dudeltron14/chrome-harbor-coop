@@ -262,7 +262,24 @@ function buildLayout(city: CityConfig): StreetLayout {
   // Street lamps were placed before doors and routes were known. A lamp standing in front of a door or on a
   // route slides along its kerb until it's clear (keeping the light), and only goes if no spot nearby works.
   const keepOut = [...doorways, ...routeClear];
-  const inKeepOut = (x: number, z: number) => keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
+  // ...and lamps also stay out of the view of a Quick Stop's shop front: the strip as wide as its front,
+  // (and a little past each corner) from the front wall out across the kerb, so no pole stands in front of the sign
+  const shopFronts: Rect[] = city.buildings.flatMap((bd) => {
+    if (bd.interior?.role !== 'quick_stop' || bd.baseY > 0.5) return [];
+    const [nx, nz] = DOOR_NORMAL[bd.interior.doorSide];
+    const hw = bd.width / 2;
+    const hd = bd.depth / 2;
+    const reach = 22;
+    const wing = 3; // past the corners too, so a pole beside the shop doesn't cut the sign from an angle
+    if (nz) {
+      const z0 = bd.z + nz * hd;
+      return [{ x0: bd.x - hw - wing, x1: bd.x + hw + wing, z0: Math.min(z0, z0 + nz * reach), z1: Math.max(z0, z0 + nz * reach) }];
+    }
+    const x0 = bd.x + nx * hw;
+    return [{ x0: Math.min(x0, x0 + nx * reach), x1: Math.max(x0, x0 + nx * reach), z0: bd.z - hd - wing, z1: bd.z + hd + wing }];
+  });
+  const inHardKeepOut = (x: number, z: number) => keepOut.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
+  const inKeepOut = (x: number, z: number) => inHardKeepOut(x, z) || shopFronts.some((r) => inRect(r, x, z));
   for (let i = props.length - 1; i >= 0; i--) {
     const lamp = props[i];
     if (lamp.asset !== 'street_lamp' || !inKeepOut(lamp.x, lamp.z)) continue;
@@ -285,7 +302,9 @@ function buildLayout(city: CityConfig): StreetLayout {
         }
       }
     }
-    if (!moved) props.splice(i, 1);
+    // a lamp only in a shop front's view keeps its light where it stands if it can't slide clear;
+    // only a door or a route forces one out
+    if (!moved && inHardKeepOut(lamp.x, lamp.z)) props.splice(i, 1);
   }
 
   /* ---------------- street furniture along the sidewalks ---------------- */
