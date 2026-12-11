@@ -944,6 +944,86 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'evidence lockup (#105): front, side, back and roof entries all reach the evidence cage; a heavy bag goes out to the sally port',
+    run: (h) => {
+      const city = h.sim.city;
+      const site = city.sites.find(({ id }) => id === 'bldg_evidence_lockup')!;
+      const shell = city.buildings.find(({ id }) => id === site.id)!;
+      const local = h.sim.getLocalAgent();
+      const car = h.sim.getLocalVehicle()!;
+      car.driverId = null;
+      local.vehicleId = null;
+      const colliders = buildSolidColliders(city);
+      const input = { ...createEmptyPlayerInput(), throttle: 1 };
+      // the building's own local metres (east +x, south +z), as authored in data/evidenceLockup.ts
+      const L = (lx: number, lz: number) => ({ x: shell.x + lx, z: shell.z + lz });
+      const place = (lx: number, lz: number, y = 0) => {
+        local.pos = { ...L(lx, lz), y };
+        local.vel = { x: 0, y: 0, z: 0 };
+      };
+      const walk = (label: string, path: [number, number][]) => {
+        for (const [lx, lz] of path) {
+          const to = L(lx, lz);
+          let tick = 0;
+          for (; tick < 1500 && Math.hypot(to.x - local.pos.x, to.z - local.pos.z) > 0.3; tick++) {
+            local.yaw = Math.atan2(to.x - local.pos.x, to.z - local.pos.z);
+            stepAgentOnFoot(local, input, city, colliders, 1 / 60);
+          }
+          expect(tick < 1500, `${label}: stalled at (${(local.pos.x - shell.x).toFixed(1)}, ${(local.pos.z - shell.z).toFixed(1)}, y ${local.pos.y.toFixed(2)}) heading for (${lx}, ${lz})`);
+          local.vel = { x: 0, y: 0, z: 0 };
+        }
+        for (let tick = 0; tick < 120; tick++) stepAgentOnFoot(local, createEmptyPlayerInput(), city, colliders, 1 / 60);
+      };
+      const loot = site.nodes.vault;
+      const atLoot = () => Math.hypot(local.pos.x - loot.x, local.pos.z - loot.z) < 0.5 && local.pos.y < 0.2;
+      // across the squad room and through the evidence cage's door
+      const squadToCage: [number, number][] = [[-3, -7.8], [-8, -7.8], [-11.5, -6.8]];
+
+      // 1. Front door (loud): the public lobby, the keycard gate beside the front desk, the squad room
+      place(0, 17);
+      walk('front', [[0, 11]]);
+      expect(local.insideBuildingId === site.id, 'the front door should lead into the lobby');
+      walk('front', [[4.8, 9], [4.8, 1], [-3, 1], ...squadToCage]);
+      expect(atLoot(), 'the front route should reach the evidence cage');
+
+      // 2. Side door (quiet): the alley, the records office, the squad room
+      place(-22, 0);
+      walk('side', [[-14, 0]]);
+      expect(local.insideBuildingId === site.id, 'the side door should lead into the records office');
+      walk('side', [[-5, 0], [-3, 0], ...squadToCage]);
+      expect(atLoot(), 'the side route should reach the evidence cage');
+
+      // 3. Back door: the alley, the sally port's gate, the back door straight into the squad room
+      place(-26, -28);
+      walk('back', [[-22, -28], [-17, -28], [0, -20], [0, -15], [0, -11]]);
+      expect(local.insideBuildingId === site.id, 'the back door should lead into the squad room');
+      walk('back', [[-3, -9], ...squadToCage]);
+      expect(atLoot(), 'the back route should reach the evidence cage');
+
+      // 4. Roof (quiet): the east fire stair, the hatch into the security room, the locker room, the walkway and the
+      //    squad-room stair down, then the cage
+      place(26, -10);
+      walk('fire stair', [[19, -10], [19, -6.3], [19, 6.3], [19, 7.8], [22.5, 7.8], [22.5, 6.3], [22.5, -6.3], [21, -7], [15, -7], [14, -9.2], [-11, -9.2]]);
+      expect(Math.abs(local.pos.y - shell.height) < 0.15 && local.insideBuildingId === null, `the fire stair should reach the roof: y ${local.pos.y.toFixed(2)}`);
+      walk('hatch', [[-11, -8], [-11, -7]]);
+      expect(Math.abs(local.pos.y - 4.5) < 0.15 && local.insideBuildingId === site.id, `the hatch should drop into the security room: y ${local.pos.y.toFixed(2)}`);
+      walk('upstairs', [[-9, -4], [-9, 3], [-9, -4], [-9, -11.6], [-5, -11.6], [14.2, -11.6], [14.2, -10.7]]);
+      expect(Math.abs(local.pos.y - 4.5) < 0.15, `the locker room and the walkway are upstairs: y ${local.pos.y.toFixed(2)}`);
+      walk('stair', [[14.2, 1.6], [10, 3.5]]);
+      expect(local.pos.y < 0.15, `the stair should come down to the squad room: y ${local.pos.y.toFixed(2)}`);
+      walk('roof route', [[4.8, 1], [-3, 1], ...squadToCage]);
+      expect(atLoot(), 'the roof route should reach the evidence cage');
+
+      // 5. Carry-out: a heavy bag back across the squad room, out the back door to the van in the sally port
+      const bagId = h.cheatGiveItem('vault_duffel');
+      expect(bagId !== null, 'the bag should go into your hands');
+      walk('carry-out', [[-8, -7.8], [-3, -7.8], [-3, -9], [0, -11], [0, -15], [0, -20], [-8, -26]]);
+      const getaway = resolveCityPlacementVec3(city, 'lockup_getaway');
+      expect(local.slots.includes(bagId!) && Math.hypot(local.pos.x - getaway.x, local.pos.z - getaway.z) < 0.5,
+        'the bag should reach the van in the sally port still in your hands');
+    },
+  },
+  {
     name: 'cash-out sites: the van has clear parking and the port has a clear patrol lane',
     run: (h) => {
       const city = h.sim.city;

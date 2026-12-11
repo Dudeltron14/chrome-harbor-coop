@@ -32,7 +32,7 @@ export interface InteriorDef {
   doorOffsets?: Partial<Record<DoorSide, number>>;
   detailedBank?: boolean;
   /** A hand-dressed Big Score (ADR-020): its roof is walkable decks and its detail comes from a dressing function */
-  dressing?: 'jewelry_exchange' | 'art_gallery' | 'casino' | 'armored_depot';
+  dressing?: 'jewelry_exchange' | 'art_gallery' | 'casino' | 'armored_depot' | 'evidence_lockup';
   doorWidth: number;
   doorHeight: number;
   wallThickness: number;
